@@ -37,4 +37,38 @@ class DashboardCalculatorTest {
         val settled = DashboardCalculator.calculate(listOf(purchase), listOf(general.copy(transactionId = 1, amount = 100.0)), date("2026-09-07"), zone)
         assertTrue(settled.active.isEmpty())
     }
+    @Test fun `analytics reconcile payments statistics categories and comparable calendar days`() {
+        val txs = listOf(
+            Transaction(id=1, cardId=1, description="Pequeña", amount=100.0, category="Comida", date=date("2026-09-01")),
+            Transaction(id=2, cardId=1, description="Mediana", amount=200.0, category="Comida", date=date("2026-09-03")),
+            Transaction(id=3, cardId=1, description="MSI", amount=900.0, category="Tecnología", isInstallment=true, installmentMonths=3, date=date("2026-09-05")),
+            Transaction(id=4, cardId=1, description="Anterior comparable", amount=300.0, date=date("2026-08-05")),
+            Transaction(id=5, cardId=1, description="Anterior fuera de rango", amount=500.0, date=date("2026-08-20")))
+        val payments = listOf(Payment(id=1,cardId=1,transactionId=3,amount=350.0,date=date("2026-09-06")),
+            Payment(id=2,cardId=1,amount=50.0,date=date("2026-09-07")),
+            Payment(id=3,cardId=1,amount=500.0,date=date("2026-09-10")))
+        val result = DashboardCalculator.calculate(txs,payments,date("2026-09-07"),zone)
+        assertEquals(1200.0,result.monthTotal,0.001)
+        assertEquals(400.0,result.paymentsThisMonth,0.001)
+        assertEquals(300.0,result.previousComparableTotal,0.001)
+        assertEquals(3,result.purchaseCount)
+        assertEquals(400.0,result.averagePurchase,0.001)
+        assertEquals(200.0,result.medianPurchase,0.001)
+        assertEquals(900.0,result.largestPurchase,0.001)
+        assertEquals(result.monthTotal,MoneyMath.sumMajor(result.categories.map { it.amount }),0.001)
+        assertEquals(result.monthTotal,result.dailyCumulative.last().amount,0.001)
+        assertEquals(result.monthTotal,result.activity.last().purchases,0.001)
+        assertEquals(result.paymentsThisMonth,result.activity.last().payments,0.001)
+        assertEquals(MoneyMath.sumMajor(result.active.map { it.remaining }),result.msiRemaining+result.regularRemaining,0.001)
+        assertEquals(12,result.activity.size)
+    }
+
+    @Test fun `empty analytics and short previous months remain finite`() {
+        val empty = DashboardCalculator.calculate(emptyList(),emptyList(),date("2026-03-31"),zone)
+        assertEquals(0.0,empty.medianPurchase,0.0)
+        assertEquals(0.0,empty.averagePurchase,0.0)
+        val tx = Transaction(id=1,cardId=1,description="Febrero",amount=30.0,date=date("2026-02-28"))
+        assertEquals(30.0,DashboardCalculator.calculate(listOf(tx),emptyList(),date("2026-03-31"),zone).previousComparableTotal,0.0)
+    }
+
 }

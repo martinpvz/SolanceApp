@@ -368,21 +368,9 @@ class AddTransactionViewModel @Inject constructor(
             )
         }
         
-        // Si hay dígitos de la tarjeta, intentar encontrar la tarjeta correspondiente
-        if (cardLastDigits != null && cardLastDigits.length == 4) {
-            viewModelScope.launch {
-                val cards = repository.getAllCards().firstOrNull() ?: emptyList()
-                val normalizedBank = bankName.lowercase()
-                val matchingCard = cards.firstOrNull { card ->
-                    card.lastFourDigits == cardLastDigits &&
-                        (card.bankType.getDisplayName().lowercase().contains(normalizedBank) ||
-                            normalizedBank.contains(card.bankType.name.lowercase().replace('_', ' ')))
-                } ?: cards.firstOrNull { card -> card.lastFourDigits == cardLastDigits }
-                
-                if (matchingCard != null) {
-                    selectCard(matchingCard)
-                }
-            }
+        viewModelScope.launch {
+            val cards = repository.getAllCards().firstOrNull().orEmpty()
+            com.example.solanceapp.utils.DetectedCardMatcher.match(cards,cardLastDigits,bankName)?.let(::selectCard)
         }
     }
 

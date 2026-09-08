@@ -74,4 +74,36 @@ class AddPaymentViewModelTest {
         assertNotNull(viewModel.uiState.value.error)
         coVerify(exactly = 0) { repository.savePaymentAtomic(any()) }
     }
+    @Test fun `custom MSI amount stays stable through repository emissions and saving`() = runTest {
+        val card = CreditCard(1,"Prueba",CardType.VISA,BankType.BBVA,"1234",10000.0,15,20)
+        val tx = com.example.solanceapp.data.model.Transaction(id=1,cardId=1,description="MSI",amount=6304.0,isInstallment=true,installmentMonths=3,date=1L)
+        val payments = kotlinx.coroutines.flow.MutableStateFlow<List<com.example.solanceapp.data.model.Payment>>(emptyList())
+        every { repository.getCardById(1) } returns flowOf(card)
+        every { repository.getTransactionById(1) } returns flowOf(tx)
+        every { repository.getTransactionsByCard(1) } returns flowOf(listOf(tx))
+        every { repository.getPaymentsByCard(1) } returns payments
+        coEvery { repository.calculateCardFinancialSnapshot(1,any()) } returns mockk<CardFinancialSnapshot>(relaxed=true)
+        val vm = AddPaymentViewModel(repository,SavedStateHandle(mapOf("cardId" to 1L,"transactionId" to 1L)))
+        dispatcher.scheduler.advanceUntilIdle()
+        vm.updateAmount("200")
+        payments.value = listOf(com.example.solanceapp.data.model.Payment(id=1,cardId=1,transactionId=1,amount=50.0,date=2L))
+        dispatcher.scheduler.advanceUntilIdle()
+        org.junit.Assert.assertEquals("200",vm.uiState.value.amount)
+        vm.setPaymentMode(PaymentMode.CUSTOM_AMOUNT)
+        vm.updateCustomAmount("800")
+        coEvery { repository.savePaymentAtomic(any()) } coAnswers {
+            payments.value = payments.value + firstArg<com.example.solanceapp.data.model.Payment>().copy(id=2)
+            kotlinx.coroutines.yield()
+            org.junit.Assert.assertEquals("800",vm.uiState.value.amount)
+            2L
+        }
+        vm.savePayment()
+        vm.updateAmount("999")
+        vm.savePayment()
+        dispatcher.scheduler.advanceUntilIdle()
+        org.junit.Assert.assertTrue(vm.uiState.value.isSaved)
+        org.junit.Assert.assertEquals("800",vm.uiState.value.amount)
+        coVerify(exactly=1) { repository.savePaymentAtomic(match { it.amount == 800.0 }) }
+    }
+
 }

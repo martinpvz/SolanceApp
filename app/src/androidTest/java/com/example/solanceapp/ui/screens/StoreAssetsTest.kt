@@ -43,10 +43,8 @@ class StoreAssetsTest {
             Transaction(id=2,cardId=1,description="Supermercado",amount=850.0,category="Supermercado"),
             Transaction(id=3,cardId=1,description="Transporte",amount=240.0,category="Transporte")
         )
-        val dashboard = DashboardSummary(
-            active=listOf(ActiveExpense(transactions[0],3654.0),ActiveExpense(transactions[1],850.0),ActiveExpense(transactions[2],240.0)),recent=transactions,
-            months=listOf(ConsumptionBucket("abr 26",2400.0),ConsumptionBucket("may 26",3100.0),ConsumptionBucket("jun 26",1850.0),ConsumptionBucket("jul 26",4200.0),ConsumptionBucket("ago 26",3600.0),ConsumptionBucket("sep 26",7394.0)),
-            categories=listOf(ConsumptionBucket("Tecnología",6304.0),ConsumptionBucket("Supermercado",850.0),ConsumptionBucket("Transporte",240.0)),monthTotal=7394.0,previousMonthTotal=3600.0)
+        val dashboard = DashboardCalculator.calculate(transactions,
+            listOf(Payment(id=1,cardId=1,transactionId=1,amount=2650.0)),cards=listOf(card))
         val vm = mockk<CardsViewModel>(relaxed=true)
         every { vm.uiState } returns MutableStateFlow(CardsUiState(cards=listOf(CardWithStats(card,4744.0,20256.0,18.976f)),recentTransactions=transactions.map { tx -> RecentTx(tx,card,TransactionPaymentAllocation(tx.id,tx.amount,0.0,0.0,0.0,tx.amount)) },dashboard=dashboard))
         compose.setContent { SolanceAppTheme(darkTheme=true,dynamicColor=false) { HomeScreen(vm,{},{}) } }
@@ -60,7 +58,7 @@ class StoreAssetsTest {
         compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("active-expenses-preview"))).performScrollToIndex(0)
         compose.onNodeWithText("SALDO TOTAL", substring=true).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Tu consumo").assertIsDisplayed()
+        compose.onNodeWithText("Panorama financiero").assertIsDisplayed()
         compose.mainClock.advanceTimeBy(1000)
         compose.waitForIdle()
         InstrumentationRegistry.getInstrumentation().waitForIdleSync()

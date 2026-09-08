@@ -36,7 +36,7 @@ class HomeInsightsTest {
                 ConsumptionSheet(DashboardSummary(monthTotal = 100.0, months = listOf(ConsumptionBucket("sep 26", 100.0))), {}, { opened = true })
             }
         }
-        compose.onNodeWithText("Tu consumo").assertIsDisplayed()
+        compose.onNodeWithText("Panorama financiero").assertIsDisplayed()
         compose.onNodeWithText("sep 26").assertExists()
         compose.onNodeWithText("Explorar movimientos").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(true, opened) }

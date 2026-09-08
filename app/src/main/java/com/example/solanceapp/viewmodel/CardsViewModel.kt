@@ -129,7 +129,7 @@ class CardsViewModel @Inject constructor(
                         _uiState.update {
                             it.copy(
                                 cards = sortedCards,
-                                dashboard = com.example.solanceapp.utils.DashboardCalculator.calculate(transactions, payments),
+                                dashboard = com.example.solanceapp.utils.DashboardCalculator.calculate(transactions, payments, cards = cards),
                                 isLoading = false,
                                 error = null
                             )

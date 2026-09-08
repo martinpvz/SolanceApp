@@ -2,6 +2,8 @@ package com.example.solanceapp.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,7 +58,7 @@ fun AddPaymentScreen(
 
     LaunchedEffect(uiState.isSaved) { if (uiState.isSaved) onNavigateBack() }
 
-    Scaffold(containerColor = SolanceDesign.bg) { padding ->
+    Scaffold(containerColor = SolanceDesign.bg, contentWindowInsets = WindowInsets.safeDrawing) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()

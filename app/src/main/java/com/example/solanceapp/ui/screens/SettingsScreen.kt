@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -475,6 +478,7 @@ private fun BiometricSettingsSection(
     val activity = context as? androidx.fragment.app.FragmentActivity
     
     var showNotificationPermissionDialog by remember { mutableStateOf(false) }
+    var showDetectionPreview by remember { mutableStateOf(false) }
     var pendingNotificationPermissionCheck by remember { mutableStateOf(false) }
     var hasSyncedWithSystem by remember { mutableStateOf(false) }
     var userDisabledFeature by remember { mutableStateOf(false) }
@@ -605,6 +609,8 @@ private fun BiometricSettingsSection(
         )
     }
     
+    TextButton(onClick = { showDetectionPreview = true }) { Text("Probar una notificación de compra") }
+    if (showDetectionPreview) PurchaseDetectionPreview { showDetectionPreview = false }
     if (showNotificationPermissionDialog) {
         AlertDialog(
             onDismissRequest = {
@@ -644,4 +650,26 @@ private fun BiometricSettingsSection(
             }
         )
     }
+}
+
+
+@Composable
+private fun PurchaseDetectionPreview(onDismiss: () -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var checked by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<com.example.solanceapp.utils.ParsedBankPurchase?>(null) }
+    AlertDialog(onDismissRequest=onDismiss, title={ Text("Probar detección") }, text={
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Text("Copia una notificación bancaria para revisar el importe, comercio y tarjeta. Es una vista previa local.")
+            OutlinedTextField(value=title,onValueChange={title=it;checked=false},label={Text("Título de la notificación")},modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(value=body,onValueChange={body=it;checked=false},label={Text("Texto de la notificación")},modifier=Modifier.fillMaxWidth(),minLines=3,maxLines=6)
+            if (checked) {
+                val purchase = result
+                if (purchase == null) Text("No se identifica una compra con importe. Revisa que el texto esté completo y que no sea un abono, rechazo o promoción.")
+                else Text("${com.example.solanceapp.utils.FormatUtils.formatCurrency(purchase.amount)} ${purchase.currencyCode}\n${purchase.merchant}\nTarjeta: ${purchase.cardLastDigits ?: "sin terminación; selección manual"}")
+            }
+        }
+    }, confirmButton={ TextButton(onClick={result=com.example.solanceapp.utils.BankPurchaseParser.parse(title,body);checked=true},enabled=body.isNotBlank()) { Text("Probar") } },
+        dismissButton={ TextButton(onClick=onDismiss) { Text("Cerrar") } })
 }

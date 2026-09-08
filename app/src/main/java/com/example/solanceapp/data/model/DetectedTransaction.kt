@@ -63,72 +63,40 @@ object BankApps {
         "mx.com.afirme.afirmeMovil"
     )
     
-    /**
-     * Determina si un package name parece ser de una app bancaria/financiera.
-     * Usa la lista conocida + heurísticas de nombre.
-     */
+    // Brand recognition complements known package IDs without guessing new IDs.
+    private val brandPatterns = linkedMapOf(
+        "Hey Banco" to "hey[ ._-]?(?:banco|bank)",
+        "Banco Azteca" to "(?:banco[ ._-]?)?azteca",
+        "American Express" to "american[ ._-]?express|amex",
+        "Citibanamex" to "citi[ ._-]?banamex|banamex",
+        "BBVA" to "bbva|bancomer",
+        "Santander" to "santander",
+        "Banorte" to "banorte",
+        "HSBC" to "hsbc",
+        "Scotiabank" to "scotia(?:bank)?",
+        "Inbursa" to "inbursa",
+        "Banregio" to "banregio",
+        "Afirme" to "afirme",
+        "Invex" to "invex",
+        "Nu" to "nu|nubank",
+        "Klar" to "klar",
+        "DiDi Card" to "didi",
+        "Mifel" to "mifel",
+        "Openbank" to "openbank",
+        "Liverpool" to "liverpool",
+        "Sears" to "sears",
+        "Stori" to "stori",
+    ).mapValues { (_, pattern) -> Regex("(?:^|[^a-z])(?:$pattern)(?:$|[^a-z])", RegexOption.IGNORE_CASE) }
+
+    private fun brand(packageName: String, appName: String): String? = brandPatterns.entries
+        .firstOrNull { it.value.containsMatchIn(packageName) || it.value.containsMatchIn(appName) }?.key
+
     fun isBankApp(packageName: String, appName: String = ""): Boolean {
-        // 1. Está en la lista conocida
-        if (knownBankPackages.contains(packageName)) {
-            return true
-        }
-        
-        // 2. Heurística: el package name contiene keywords bancarias
-        val pkgLower = packageName.lowercase()
-        val bankKeywords = listOf(
-            "banco", "bank", "banc", "card", "credit", "amex", 
-            "visa", "mastercard", "financial", "wallet", "pay"
-        )
-        if (bankKeywords.any { pkgLower.contains(it) }) {
-            return true
-        }
-        
-        // 3. El nombre de la app contiene keywords bancarias
-        val nameLower = appName.lowercase()
-        if (nameLower.isNotBlank() && bankKeywords.any { nameLower.contains(it) }) {
-            return true
-        }
-        
-        return false
+        if (packageName in knownBankPackages || brand(packageName, appName) != null) return true
+        val words = Regex("banco|bank|banc|card|credit|financial|wallet|pay", RegexOption.IGNORE_CASE)
+        return words.containsMatchIn(packageName) || words.containsMatchIn(appName)
     }
-    
-    /**
-     * Intenta extraer el nombre del banco del package name o app name
-     */
-    fun extractBankName(packageName: String, appName: String = ""): String {
-        // Mapeo de package a nombre bonito
-        val knownNames = mapOf(
-            "com.bancomer.mbanking" to "BBVA",
-            "com.bbva.bbvacontigo" to "BBVA",
-            "com.bbva.nxt_mexico" to "BBVA",
-            "com.americanexpress.android.acctsvcs.us" to "American Express",
-            "com.amexmexico.android" to "American Express",
-            "es.bancosantander.apps" to "Santander",
-            "com.santander.app" to "Santander",
-            "com.banamex.mobile" to "Citibanamex",
-            "com.banamex.mobileapp" to "Citibanamex",
-            "com.banorte.mobile" to "Banorte",
-            "com.banorte.bum" to "Banorte",
-            "mx.com.hsbc.hsbcmexico" to "HSBC",
-            "com.scotiabank.mx.android" to "Scotiabank",
-            "com.nu.production" to "Nu",
-            "mx.com.inbursa.appinbursamx" to "Inbursa",
-            "com.heybanco" to "Hey Banco",
-            "com.banregio.mobile" to "Banregio",
-            "mx.com.afirme.afirmeMovil" to "Afirme"
-        )
-        
-        knownNames[packageName]?.let { return it }
-        
-        // Si no está mapeado, usar el nombre de la app o extraer del package
-        if (appName.isNotBlank()) {
-            return appName
-        }
-        
-        // Intentar extraer del package name
-        val parts = packageName.split(".")
-        return parts.getOrNull(parts.size - 2)?.replaceFirstChar { it.uppercase() } 
-            ?: parts.lastOrNull()?.replaceFirstChar { it.uppercase() }
-            ?: "Banco"
-    }
+
+    fun extractBankName(packageName: String, appName: String = ""): String =
+        brand(packageName, appName) ?: appName.takeIf { it.isNotBlank() } ?: "Banco"
 }

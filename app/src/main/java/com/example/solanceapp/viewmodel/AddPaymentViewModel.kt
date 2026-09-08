@@ -108,6 +108,7 @@ class AddPaymentViewModel @Inject constructor(
 
     private fun applyFinancials(financials: com.example.solanceapp.utils.CardFinancialSnapshot) {
         _uiState.update { state ->
+            if (state.isLoading || state.isSaved) return@update state
             val signedCurrentMinor = MoneyMath.toMinor(financials.currentBalance) -
                 MoneyMath.toMinor(financials.creditBalance)
             val balanceBeforeEditedPaymentMinor = if (state.paymentId != null) {
@@ -170,6 +171,7 @@ class AddPaymentViewModel @Inject constructor(
         } ?: transaction.installmentMonths
 
         _uiState.update { state ->
+            if (state.isLoading || state.isSaved) return@update state
             val suggested = unpaidAmounts.firstOrNull()?.coerceAtMost(remaining) ?: 0.0
             state.copy(
                 targetTransactionId = transaction.id,
@@ -187,7 +189,7 @@ class AddPaymentViewModel @Inject constructor(
                 unpaidInstallmentAmounts = unpaidAmounts,
                 amount = when {
                     state.paymentId != null -> state.amount
-                    transaction.isInstallment -> formatInputAmount(suggested)
+                    transaction.isInstallment && state.targetTransactionId == null && state.amount.isBlank() -> formatInputAmount(suggested)
                     else -> state.amount
                 },
             )
@@ -196,6 +198,7 @@ class AddPaymentViewModel @Inject constructor(
 
     fun setPaymentMode(mode: PaymentMode, prepayMonths: Int = _uiState.value.prepayMonths) {
         val state = _uiState.value
+        if (state.isLoading || state.isSaved) return
         val clampedMonths = prepayMonths.coerceIn(1, state.unpaidInstallmentAmounts.size.coerceAtLeast(1))
         val amount = when (mode) {
             PaymentMode.CURRENT_MONTH -> state.unpaidInstallmentAmounts.firstOrNull() ?: 0.0
@@ -219,7 +222,7 @@ class AddPaymentViewModel @Inject constructor(
     }
 
     fun updateCustomAmount(value: String) {
-        if (!isValidInput(value)) return
+        if (_uiState.value.isLoading || _uiState.value.isSaved || !isValidInput(value)) return
         _uiState.update {
             it.copy(
                 customAmount = value,
@@ -229,7 +232,7 @@ class AddPaymentViewModel @Inject constructor(
     }
 
     fun updateAmount(value: String) {
-        if (!isValidInput(value)) return
+        if (_uiState.value.isLoading || _uiState.value.isSaved || !isValidInput(value)) return
         _uiState.update {
             it.copy(
                 amount = value,
@@ -293,12 +296,11 @@ class AddPaymentViewModel @Inject constructor(
             _uiState.update { it.copy(error = "La fecha del pago no puede ser anterior a la compra") }
             return
         }
-        if (state.isLoading) return
-
+        if (state.isLoading || state.isSaved) return
+        _uiState.update {
+            it.copy(isLoading = true, error = null, showExcessPaymentDialog = false)
+        }
         viewModelScope.launch {
-            _uiState.update {
-                it.copy(isLoading = true, error = null, showExcessPaymentDialog = false)
-            }
             try {
                 repository.savePaymentAtomic(
                     Payment(

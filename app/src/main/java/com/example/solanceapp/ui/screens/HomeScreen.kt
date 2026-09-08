@@ -2,6 +2,8 @@ package com.example.solanceapp.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,6 +95,7 @@ fun HomeScreen(
 
     Scaffold(
         containerColor = SolanceDesign.bg,
+        contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
         Box(
             modifier = Modifier
@@ -148,6 +151,7 @@ private fun HomeContent(
                 summary = dashboard,
                 onDismiss = { showConsumption = false },
                 onMovements = { showConsumption = false; onNavigateToAllTransactions(false) },
+                onCardClick = { showConsumption = false; onCardClick(it) },
             )
         }
         if (showPaymentPicker) {
