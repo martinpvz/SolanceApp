@@ -1,10 +1,10 @@
 # 💳 Solance - App de Finanzas Mexicana
 
-Versión actual: **1.6.1 (36)** · Android 9 o posterior.
+Versión actual: **1.6.2 (37)** · Android 9 o posterior.
 
 Esta versión conserva el diseño avanzado de Solance, la conciliación de pagos generales y específicos, los cálculos MSI y la base local cifrada con SQLCipher. Incluye gastos activos en inicio y gráficas de consumo mensual y por categoría desde el saldo total o «Análisis». Los meses usan la zona horaria del dispositivo y los importes se calculan en centavos.
 
-Los gastos activos se agrupan por tarjeta usando su degradado, nombre, banco y últimos dígitos. Una vista compacta en inicio abre una pantalla de compras pendientes con filtros por tarjeta y acceso al detalle de cada compra.
+El inicio muestra hasta tres compras pendientes en una sola lista de filas de altura uniforme. Cada compra identifica su tarjeta por nombre, color y últimos dígitos. «Ver todos» abre una pantalla independiente con filtros por tarjeta y acceso al detalle.
 
 Los respaldos nuevos se cifran con contraseña; se mantiene la importación de JSON heredado. Para desarrollo, usa JDK 17 y Android SDK 36:
 

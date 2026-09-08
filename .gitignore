@@ -37,3 +37,6 @@ release/*.apk
 # Proyecto independiente y notas locales
 /noventa-store/
 /release/INTEGRACION.md
+
+# Kotlin local compiler sessions
+/.kotlin/

@@ -22,7 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -56,7 +56,7 @@ internal fun ActiveExpensesSection(
             Column(Modifier.weight(1f)) {
                 Eyebrow("Gastos activos")
                 Spacer(Modifier.height(4.dp))
-                Text("Tus pendientes por tarjeta", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
+                Text("Compras con saldo pendiente", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
             }
             if (groups.isNotEmpty()) {
                 OutlinedButton(
@@ -75,28 +75,15 @@ internal fun ActiveExpensesSection(
         if (groups.isEmpty()) {
             Text("No tienes compras pendientes.", Modifier.padding(horizontal = 20.dp), color = SolanceDesign.textDim)
         } else {
-            val width = (LocalConfiguration.current.screenWidthDp.dp - 56.dp).coerceAtMost(360.dp)
-            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(groups, key = { it.id }) { group ->
-                    Column(Modifier.width(width).clip(RoundedCornerShape(24.dp))
-                        .background(SolanceDesign.surface)
-                        .border(1.dp, SolanceDesign.line, RoundedCornerShape(24.dp))) {
-                        GroupHeader(group, { selectedCard = group.id; showAll = true })
-                        Column(Modifier.padding(horizontal = 12.dp)) {
-                            group.expenses.take(2).forEach { expense ->
-                                ExpenseRow(expense, group.card, onTxClick)
-                            }
-                        }
-                        TextButton(
-                            onClick = { selectedCard = group.id; showAll = true },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                            colors = ButtonDefaults.textButtonColors(contentColor = LocalAccent.current),
-                        ) {
-                            Text("Ver compras de " + group.title, style = MaterialTheme.typography.labelMedium)
-                            Spacer(Modifier.width(6.dp))
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(16.dp))
-                        }
-                    }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+                .testTag("active-expenses-preview")
+                .clip(RoundedCornerShape(20.dp))
+                .background(SolanceDesign.surface)
+                .border(1.dp, SolanceDesign.line, RoundedCornerShape(20.dp))) {
+                summary.active.take(3).forEachIndexed { index, expense ->
+                    if (index > 0) HorizontalDivider(
+                        Modifier.padding(horizontal = 16.dp), color = SolanceDesign.line)
+                    ActiveExpensePreviewRow(expense, cards.find { it.card.id == expense.transaction.cardId }?.card, onTxClick)
                 }
             }
         }
@@ -105,6 +92,40 @@ internal fun ActiveExpensesSection(
         ActiveExpensesPage(groups, selectedCard, { selectedCard = it }, { showAll = false }) { card, tx ->
             showAll = false
             onTxClick(card, tx)
+        }
+    }
+}
+
+@Composable
+private fun ActiveExpensePreviewRow(expense: ActiveExpense, card: CreditCard?, onClick: (Long, Long) -> Unit) {
+    val tx = expense.transaction
+    Row(
+        Modifier.fillMaxWidth().height(84.dp).testTag("active-preview-${tx.id}")
+            .clickable { onClick(tx.cardId, tx.id) }.padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
+            .background(categoryAccent(tx.category).copy(alpha = .12f)), contentAlignment = Alignment.Center) {
+            Icon(categoryIcon(tx.category), null, Modifier.size(18.dp), tint = categoryAccent(tx.category))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(tx.description, color = SolanceDesign.text, style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(6.dp).clip(RoundedCornerShape(3.dp))
+                    .background(resolveCardGradient(card?.customGradientId).first()))
+                Text(listOfNotNull(card?.cardNickname ?: "Tarjeta", card?.lastFourDigits?.let { "•• $it" }).joinToString(" · "),
+                    color = SolanceDesign.textDim, style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(FormatUtils.formatCurrency(expense.remaining), color = SolanceDesign.text,
+                fontFamily = SolMono, fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+            Text(if (tx.isInstallment) "${tx.installmentMonths} MSI" else "Pendiente",
+                color = SolanceDesign.textFaint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
     }
 }

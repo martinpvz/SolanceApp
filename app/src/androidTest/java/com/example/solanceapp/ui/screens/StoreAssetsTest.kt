@@ -53,6 +53,11 @@ class StoreAssetsTest {
         compose.waitForIdle()
         compose.onNodeWithText("SALDO TOTAL", substring=true).assertIsDisplayed()
         save(compose.onRoot().captureToImage().asAndroidBitmap(),"1.6-inicio.png")
+        compose.onNodeWithTag("active-expenses-preview").performScrollTo()
+        compose.onRoot().performTouchInput { swipeUp(startY = centerY, endY = centerY - 250f) }
+        compose.waitForIdle()
+        save(compose.onRoot().captureToImage().asAndroidBitmap(),"1.6.2-inicio-pendientes.png")
+        compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("active-expenses-preview"))).performScrollToIndex(0)
         compose.onNodeWithText("SALDO TOTAL", substring=true).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Tu consumo").assertIsDisplayed()
