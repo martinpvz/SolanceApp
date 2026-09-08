@@ -23,7 +23,7 @@ class HomeInsightsTest {
             MaterialTheme { ActiveExpensesSection(DashboardSummary(active = listOf(ActiveExpense(transaction, 3654.0))), emptyList()) { card, tx -> openedCard = card; openedTransaction = tx } }
         }
         compose.onNodeWithText("Gastos activos", ignoreCase = true).assertIsDisplayed()
-        compose.onNodeWithText(FormatUtils.formatCurrency(3654.0)).assertIsDisplayed()
+        compose.onAllNodesWithText(FormatUtils.formatCurrency(3654.0)).onLast().assertIsDisplayed()
         compose.onNodeWithText("Compra de prueba").performClick()
         compose.runOnIdle { assertEquals(7L, openedCard) }
         compose.runOnIdle { assertEquals(1L, openedTransaction) }

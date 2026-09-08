@@ -1,0 +1,67 @@
+package com.example.solanceapp.ui.screens
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.example.solanceapp.data.model.*
+import com.example.solanceapp.viewmodel.CardWithStats
+import com.example.solanceapp.ui.theme.SolanceAppTheme
+import com.example.solanceapp.utils.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.Assert.assertEquals
+import android.content.ContentValues
+import android.provider.MediaStore
+import android.graphics.Bitmap
+import androidx.test.platform.app.InstrumentationRegistry
+
+class ActiveExpensesNavigationTest {
+    @get:Rule val compose = createComposeRule()
+    @Test fun opensDedicatedPageFiltersAndReturnsWithoutExpandingHome() {
+        val first = CreditCard(1,"Diaria",CardType.VISA,BankType.BBVA,"1234",25000.0,15,5,customGradientId="blue_ocean")
+        val second = first.copy(id=2,cardNickname="Viajes",bankType=BankType.NU,lastFourDigits="5678",customGradientId="green_emerald")
+        val expenses = listOf(
+            ActiveExpense(Transaction(id=1,cardId=1,description="Computadora",amount=6304.0,isInstallment=true,installmentMonths=3),3654.0),
+            ActiveExpense(Transaction(id=2,cardId=1,description="Supermercado",amount=850.0),850.0),
+            ActiveExpense(Transaction(id=3,cardId=1,description="Compra tercera",amount=200.0),200.0),
+            ActiveExpense(Transaction(id=4,cardId=2,description="Hotel",amount=1800.0),1200.0)
+        )
+        var selectedTx = 0L
+        compose.setContent {
+            SolanceAppTheme(darkTheme=true) {
+                ActiveExpensesSection(DashboardSummary(active=expenses),
+                    listOf(CardWithStats(first,4704.0,20296.0,18f),CardWithStats(second,1200.0,23800.0,5f))) { _, tx -> selectedTx=tx }
+            }
+        }
+        compose.onNodeWithText("Compra tercera").assertDoesNotExist()
+        compose.onNodeWithText("Ver todos").performClick()
+        compose.onNodeWithText("Compras pendientes").assertIsDisplayed()
+        compose.onNodeWithText("Todas").assertIsSelected()
+        compose.onNodeWithTag("active-expenses-list").performScrollToNode(hasText("Compra tercera"))
+        compose.onNodeWithText("Compra tercera").assertIsDisplayed()
+        compose.onNodeWithTag("active-expenses-list").performScrollToIndex(0)
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.waitForIdleSync()
+        val bitmap = instrumentation.uiAutomation.takeScreenshot()
+        val resolver = instrumentation.targetContext.contentResolver
+        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME,"1.6.1-pendientes-final.png")
+            put(MediaStore.Images.Media.MIME_TYPE,"image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/SolanceStoreTest")
+        }))
+        resolver.openOutputStream(uri)!!.use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+        compose.onNodeWithText("Viajes · 5678").performClick()
+        compose.onNodeWithText("Viajes · 5678").assertIsSelected()
+        compose.onNode(hasText("Hotel") and hasAnyAncestor(hasTestTag("active-expenses-list"))).assertIsDisplayed()
+        compose.onNodeWithText("Compra tercera").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Volver a inicio").performClick()
+        compose.onNodeWithText("Compras pendientes").assertDoesNotExist()
+        compose.onNodeWithText("Compra tercera").assertDoesNotExist()
+        compose.onNodeWithText("Ver compras de Diaria").performClick()
+        compose.onNodeWithText("Diaria · 1234").assertIsSelected()
+        compose.onNode(hasText("Computadora") and hasAnyAncestor(hasTestTag("active-expenses-list"))).performClick()
+        compose.runOnIdle { assertEquals(1L,selectedTx) }
+        compose.onNodeWithText("Compras pendientes").assertDoesNotExist()
+    }
+}

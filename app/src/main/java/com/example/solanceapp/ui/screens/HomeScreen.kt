@@ -220,46 +220,6 @@ private fun HomeContent(
 }
 
 @Composable
-internal fun ActiveExpensesSection(
-    summary: com.example.solanceapp.utils.DashboardSummary,
-    cards: List<CardWithStats>,
-    onTxClick: (Long, Long) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
-        SectionTitle(text = "Gastos activos")
-        Text("Compras con saldo pendiente · " + summary.active.size,
-            color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
-        Spacer(Modifier.height(8.dp))
-        if (summary.active.isEmpty()) {
-            Text("No tienes compras pendientes.", color = SolanceDesign.textDim)
-        } else {
-            SolanceCardSurface {
-                (if (expanded) summary.active else summary.active.take(4)).forEach { expense ->
-                    val card = cards.firstOrNull { it.card.id == expense.transaction.cardId }?.card
-                    Column(Modifier.fillMaxWidth()
-                        .clickable { onTxClick(expense.transaction.cardId, expense.transaction.id) }
-                        .padding(vertical = 12.dp)) {
-                        Text(expense.transaction.description, color = SolanceDesign.text,
-                            fontWeight = FontWeight.SemiBold)
-                        Text(FormatUtils.formatCurrency(expense.remaining), color = LocalAccent.current,
-                            fontFamily = SolMono, style = MaterialTheme.typography.titleLarge)
-                        Text(listOfNotNull(card?.cardNickname,
-                            if (expense.transaction.isInstallment) "Pendiente total · " + expense.transaction.installmentMonths + " MSI" else "Saldo pendiente").joinToString(" · "),
-                            color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-        if (summary.active.size > 4) {
-            Text(if (expanded) "Mostrar menos" else "Ver todos los gastos activos",
-                color = LocalAccent.current,
-                modifier = Modifier.clickable { expanded = !expanded }.padding(vertical = 12.dp))
-        }
-    }
-}
-
-@Composable
 private fun RecentActivitySection(
     recent: List<RecentTx>,
     onSeeAll: () -> Unit,

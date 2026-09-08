@@ -61,7 +61,7 @@ private fun SolanceCardSurface(
     modifier: Modifier = Modifier,
 ) {
     val card = cardWithStats.card
-    val gradient = resolveGradient(card.customGradientId)
+    val gradient = resolveCardGradient(card.customGradientId)
     val accent = gradient.first()
     val usage = (cardWithStats.usagePercentage / 100f).coerceIn(0f, 1f)
 
@@ -264,7 +264,7 @@ private fun CardTypeBadge(cardType: CardType) {
  * - Otherwise fall back to a deterministic accent based on the gradient id
  *   first character so each card stays visually distinct.
  */
-private fun resolveGradient(customGradientId: String?): List<Color> {
+internal fun resolveCardGradient(customGradientId: String?): List<Color> {
     if (customGradientId != null) {
         val g = CardColorPalette.getGradientById(customGradientId)
         if (g != null) {
