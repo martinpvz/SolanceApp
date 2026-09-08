@@ -1,0 +1,361 @@
+package com.example.solanceapp.viewmodel
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.data.repository.FinanceRepository
+import com.example.solanceapp.utils.InstallmentManager
+import com.example.solanceapp.utils.BillingPeriodUtils
+import com.example.solanceapp.utils.MoneyMath
+import com.example.solanceapp.utils.PaymentAllocationCalculator
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class AddPaymentUiState(
+    val amount: String = "",
+    val notes: String = "",
+    val paymentDate: Long = System.currentTimeMillis(),
+    val cardOutstandingBalance: Double = 0.0,
+    val creditBalance: Double = 0.0,
+    val creditLimit: Double = 0.0,
+    val availableCredit: Double = 0.0,
+    val transactionDescription: String? = null,
+    val transactionAmount: Double = 0.0,
+    val transactionDate: Long? = null,
+    val transactionPaid: Double = 0.0,
+    val transactionRemaining: Double = 0.0,
+    val isTransactionPayment: Boolean = false,
+    val paymentId: Long? = null,
+    val originalAmount: Double = 0.0,
+    val targetTransactionId: Long? = null,
+    val isLoading: Boolean = false,
+    val isSaved: Boolean = false,
+    val error: String? = null,
+    val showExcessPaymentDialog: Boolean = false,
+    val excessAmount: Double = 0.0,
+    val isInstallmentTransaction: Boolean = false,
+    val installmentMonthlyAmount: Double = 0.0,
+    val installmentTotalMonths: Int = 0,
+    val installmentRemainingMonths: Int = 0,
+    val installmentCurrentMonth: Int = 1,
+    val unpaidInstallmentAmounts: List<Double> = emptyList(),
+    val prepayMonths: Int = 1,
+    val paymentMode: PaymentMode = PaymentMode.CURRENT_MONTH,
+    val customAmount: String = "",
+)
+
+enum class PaymentMode {
+    CURRENT_MONTH,
+    PREPAY_MONTHS,
+    CUSTOM_AMOUNT,
+}
+
+@HiltViewModel
+class AddPaymentViewModel @Inject constructor(
+    private val repository: FinanceRepository,
+    savedStateHandle: SavedStateHandle,
+) : ViewModel() {
+
+    private val cardId: Long = savedStateHandle.get<Long>("cardId") ?: 0L
+    private val routeTransactionId: Long? = savedStateHandle.get<Long>("transactionId")
+    private val routePaymentId: Long? = savedStateHandle.get<Long>("paymentId")
+
+    private val _uiState = MutableStateFlow(AddPaymentUiState())
+    val uiState: StateFlow<AddPaymentUiState> = _uiState.asStateFlow()
+    val isEdit: Boolean = routePaymentId != null
+
+    init {
+        loadCard()
+        observeBalances()
+        if (routePaymentId != null) {
+            loadPayment(routePaymentId)
+        } else if (routeTransactionId != null) {
+            observeTransaction(routeTransactionId)
+        }
+    }
+
+    private fun loadCard() {
+        viewModelScope.launch {
+            val card = repository.getCardById(cardId).firstOrNull()
+            if (card != null) {
+                _uiState.update { it.copy(creditLimit = card.creditLimit) }
+            } else {
+                _uiState.update { it.copy(error = "La tarjeta ya no existe") }
+            }
+        }
+    }
+
+    private fun observeBalances() {
+        viewModelScope.launch {
+            combine(
+                repository.getTransactionsByCard(cardId),
+                repository.getPaymentsByCard(cardId),
+            ) { _, _ -> repository.calculateCardFinancialSnapshot(cardId) }
+                .collect { financials ->
+                    applyFinancials(financials)
+                }
+        }
+    }
+
+    private fun applyFinancials(financials: com.example.solanceapp.utils.CardFinancialSnapshot) {
+        _uiState.update { state ->
+            val signedCurrentMinor = MoneyMath.toMinor(financials.currentBalance) -
+                MoneyMath.toMinor(financials.creditBalance)
+            val balanceBeforeEditedPaymentMinor = if (state.paymentId != null) {
+                signedCurrentMinor + MoneyMath.toMinor(state.originalAmount)
+            } else {
+                signedCurrentMinor
+            }
+            state.copy(
+                cardOutstandingBalance = MoneyMath.fromMinor(balanceBeforeEditedPaymentMinor.coerceAtLeast(0L)),
+                creditBalance = MoneyMath.fromMinor((-balanceBeforeEditedPaymentMinor).coerceAtLeast(0L)),
+                availableCredit = financials.availableCredit,
+            )
+        }
+    }
+
+    private fun observeTransaction(transactionId: Long) {
+        viewModelScope.launch {
+            combine(
+                repository.getTransactionById(transactionId),
+                repository.getTransactionsByCard(cardId),
+                repository.getPaymentsByCard(cardId),
+            ) { transaction, transactions, payments -> Triple(transaction, transactions, payments) }
+                .collect { (transaction, transactions, payments) ->
+                    if (transaction != null) {
+                        updateTransactionState(transaction, transactions, payments)
+                    } else {
+                        _uiState.update { it.copy(error = "La transacción ya no existe") }
+                    }
+                }
+        }
+    }
+
+    private fun updateTransactionState(
+        transaction: Transaction,
+        cardTransactions: List<Transaction>,
+        cardPayments: List<Payment>,
+    ) {
+        val currentPaymentId = _uiState.value.paymentId
+        val paymentsWithoutCurrent = cardPayments.filter { it.id != currentPaymentId }
+        val allocation = PaymentAllocationCalculator.allocate(
+            cardTransactions,
+            paymentsWithoutCurrent,
+        )[transaction.id]
+        val paidForTransaction = allocation?.totalPaid ?: 0.0
+        val remaining = allocation?.remainingAmount ?: transaction.amount
+        val unpaidAmounts = if (transaction.isInstallment) {
+            InstallmentManager.nextUnpaidMonthAmounts(transaction, paidForTransaction)
+        } else {
+            emptyList()
+        }
+        val paidByMonth = InstallmentManager.appliedInstallmentAmounts(
+            transaction,
+            paidForTransaction,
+        )
+        val firstUnpaidMonth = (1..transaction.installmentMonths).firstOrNull { month ->
+            val target = MoneyMath.toMinor(
+                InstallmentManager.getInstallmentTargetAmount(transaction, month)
+            )
+            MoneyMath.toMinor(paidByMonth.getOrElse(month - 1) { 0.0 }) < target
+        } ?: transaction.installmentMonths
+
+        _uiState.update { state ->
+            val suggested = unpaidAmounts.firstOrNull()?.coerceAtMost(remaining) ?: 0.0
+            state.copy(
+                targetTransactionId = transaction.id,
+                transactionDescription = transaction.description,
+                transactionAmount = transaction.amount,
+                transactionDate = transaction.date,
+                transactionPaid = paidForTransaction,
+                transactionRemaining = remaining,
+                isTransactionPayment = true,
+                isInstallmentTransaction = transaction.isInstallment,
+                installmentMonthlyAmount = suggested,
+                installmentTotalMonths = transaction.installmentMonths,
+                installmentCurrentMonth = firstUnpaidMonth.coerceAtLeast(1),
+                installmentRemainingMonths = unpaidAmounts.size,
+                unpaidInstallmentAmounts = unpaidAmounts,
+                amount = when {
+                    state.paymentId != null -> state.amount
+                    transaction.isInstallment -> formatInputAmount(suggested)
+                    else -> state.amount
+                },
+            )
+        }
+    }
+
+    fun setPaymentMode(mode: PaymentMode, prepayMonths: Int = _uiState.value.prepayMonths) {
+        val state = _uiState.value
+        val clampedMonths = prepayMonths.coerceIn(1, state.unpaidInstallmentAmounts.size.coerceAtLeast(1))
+        val amount = when (mode) {
+            PaymentMode.CURRENT_MONTH -> state.unpaidInstallmentAmounts.firstOrNull() ?: 0.0
+            PaymentMode.PREPAY_MONTHS -> MoneyMath.sumMajor(
+                state.unpaidInstallmentAmounts.take(clampedMonths)
+            )
+            PaymentMode.CUSTOM_AMOUNT -> state.customAmount.toDoubleOrNull() ?: 0.0
+        }.coerceAtMost(state.transactionRemaining)
+
+        _uiState.update {
+            it.copy(
+                paymentMode = mode,
+                prepayMonths = clampedMonths,
+                amount = if (mode == PaymentMode.CUSTOM_AMOUNT) it.customAmount else formatInputAmount(amount),
+            )
+        }
+    }
+
+    fun updatePrepayMonths(months: Int) {
+        setPaymentMode(PaymentMode.PREPAY_MONTHS, months)
+    }
+
+    fun updateCustomAmount(value: String) {
+        if (!isValidInput(value)) return
+        _uiState.update {
+            it.copy(
+                customAmount = value,
+                amount = if (it.paymentMode == PaymentMode.CUSTOM_AMOUNT) value else it.amount,
+            )
+        }
+    }
+
+    fun updateAmount(value: String) {
+        if (!isValidInput(value)) return
+        _uiState.update {
+            it.copy(
+                amount = value,
+                customAmount = if (it.paymentMode == PaymentMode.CUSTOM_AMOUNT) value else it.customAmount,
+            )
+        }
+    }
+
+    fun updateNotes(value: String) = _uiState.update { it.copy(notes = value) }
+
+    fun updatePaymentDate(value: Long) = _uiState.update { it.copy(paymentDate = value) }
+
+    fun savePayment() {
+        val state = _uiState.value
+        if (isEdit && state.paymentId == null) {
+            _uiState.update { it.copy(error = "No se puede editar un pago inexistente") }
+            return
+        }
+        if (state.creditLimit <= 0.0) {
+            _uiState.update { it.copy(error = "La tarjeta ya no existe o no está disponible") }
+            return
+        }
+        val rawAmount = state.amount.toDoubleOrNull()
+        if (rawAmount == null || !MoneyMath.isValidPositiveMajor(rawAmount)) {
+            _uiState.update { it.copy(error = "Ingresa un monto válido") }
+            return
+        }
+        val amount = MoneyMath.normalize(rawAmount)
+        if (state.transactionDate?.let {
+                BillingPeriodUtils.isBeforeCalendarDay(state.paymentDate, it)
+            } == true
+        ) {
+            _uiState.update { it.copy(error = "La fecha del pago no puede ser anterior a la compra") }
+            return
+        }
+        val reference = if (state.isTransactionPayment) {
+            state.transactionRemaining
+        } else {
+            state.cardOutstandingBalance
+        }
+        val excessMinor = MoneyMath.toMinor(amount) - MoneyMath.toMinor(reference)
+        if (excessMinor > 0L && !state.showExcessPaymentDialog) {
+            _uiState.update {
+                it.copy(
+                    showExcessPaymentDialog = true,
+                    excessAmount = MoneyMath.fromMinor(excessMinor),
+                )
+            }
+            return
+        }
+        confirmSavePayment()
+    }
+
+    fun confirmSavePayment() {
+        val state = _uiState.value
+        val amount = state.amount.toDoubleOrNull()?.takeIf(MoneyMath::isValidPositiveMajor) ?: return
+        if (state.transactionDate?.let {
+                BillingPeriodUtils.isBeforeCalendarDay(state.paymentDate, it)
+            } == true
+        ) {
+            _uiState.update { it.copy(error = "La fecha del pago no puede ser anterior a la compra") }
+            return
+        }
+        if (state.isLoading) return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(isLoading = true, error = null, showExcessPaymentDialog = false)
+            }
+            try {
+                repository.savePaymentAtomic(
+                    Payment(
+                        id = state.paymentId ?: 0L,
+                        cardId = cardId,
+                        transactionId = state.targetTransactionId.takeIf { state.isTransactionPayment },
+                        amount = MoneyMath.normalize(amount),
+                        date = state.paymentDate,
+                        notes = state.notes.trim(),
+                    )
+                )
+                _uiState.update { it.copy(isLoading = false, isSaved = true) }
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        error = "Error al guardar: ${error.message ?: "operación no válida"}",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun loadPayment(paymentId: Long) {
+        viewModelScope.launch {
+            val payment = repository.getPaymentById(paymentId).firstOrNull()
+            if (payment != null) {
+                _uiState.update {
+                    it.copy(
+                        paymentId = payment.id,
+                        amount = formatInputAmount(payment.amount),
+                        notes = payment.notes,
+                        paymentDate = payment.date,
+                        originalAmount = payment.amount,
+                        isTransactionPayment = payment.transactionId != null,
+                        targetTransactionId = payment.transactionId,
+                    )
+                }
+                payment.transactionId?.let(::observeTransaction)
+                applyFinancials(repository.calculateCardFinancialSnapshot(cardId))
+            } else {
+                _uiState.update { it.copy(error = "El pago ya no existe") }
+            }
+        }
+    }
+
+    fun dismissExcessDialog() = _uiState.update {
+        it.copy(showExcessPaymentDialog = false, excessAmount = 0.0)
+    }
+
+    fun clearError() = _uiState.update { it.copy(error = null) }
+
+    private fun isValidInput(value: String): Boolean {
+        if (value.isEmpty()) return true
+        if (!value.matches(Regex("\\d{0,9}(?:\\.\\d{0,2})?"))) return false
+        return value.toDoubleOrNull()?.isFinite() == true
+    }
+
+    private fun formatInputAmount(value: Double): String = "%.2f".format(java.util.Locale.US, value)
+}

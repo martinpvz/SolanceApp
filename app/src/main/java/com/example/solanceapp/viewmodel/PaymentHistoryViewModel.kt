@@ -1,0 +1,144 @@
+package com.example.solanceapp.viewmodel
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.data.repository.FinanceRepository
+import com.example.solanceapp.utils.BillingPeriod
+import com.example.solanceapp.utils.BillingPeriodUtils
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class PaymentWithContext(
+    val payment: Payment,
+    val relatedTransaction: Transaction?,
+)
+
+data class PaymentHistoryUiState(
+    val card: CreditCard? = null,
+    val payments: List<PaymentWithContext> = emptyList(),
+    val filteredPayments: List<PaymentWithContext> = emptyList(),
+    val availablePeriods: List<BillingPeriod> = emptyList(),
+    val selectedPeriod: BillingPeriod? = null,
+    val isLoading: Boolean = true,
+    val error: String? = null
+)
+
+@HiltViewModel
+class PaymentHistoryViewModel @Inject constructor(
+    private val repository: FinanceRepository,
+    savedStateHandle: SavedStateHandle
+) : ViewModel() {
+
+    private val cardId: Long = savedStateHandle.get<Long>("cardId") ?: 0L
+    private val initialStart: Long = savedStateHandle.get<Long>("start") ?: 0L
+    private val initialEnd: Long = savedStateHandle.get<Long>("end") ?: 0L
+
+    private val _uiState = MutableStateFlow(PaymentHistoryUiState())
+    val uiState: StateFlow<PaymentHistoryUiState> = _uiState
+
+    init {
+        loadPayments()
+    }
+
+    private fun loadPayments() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            combine(
+                repository.getCardById(cardId),
+                repository.getPaymentsByCard(cardId),
+                repository.getTransactionsByCard(cardId)
+            ) { card, payments, transactions ->
+                Triple(card, payments, transactions)
+            }.catch { error ->
+                _uiState.update {
+                    it.copy(isLoading = false, error = error.message ?: "Error al cargar pagos")
+                }
+            }.collect { (card, payments, transactions) ->
+                if (card != null) {
+                    val periods = BillingPeriodUtils
+                        .getAvailablePeriods(card.cutoffDay, card.paymentDueDay)
+                        .sortedByDescending { it.startDate }
+
+                    // Seleccionar por defecto el período actual (con pago más próximo)
+                    val currentPeriod = BillingPeriodUtils
+                        .getCurrentBillingPeriod(card.cutoffDay, card.paymentDueDay)
+
+                    val transactionMap = transactions.associateBy { it.id }
+                    val paymentDetails = payments
+                        .sortedByDescending { it.date }
+                        .map { payment ->
+                            PaymentWithContext(
+                                payment = payment,
+                                relatedTransaction = payment.transactionId?.let(transactionMap::get)
+                            )
+                        }
+
+                    val routePeriod = periods.firstOrNull { period ->
+                        initialStart <= period.endDate && initialEnd >= period.startDate
+                    } ?: currentPeriod
+                    val defaultPeriod = _uiState.value.selectedPeriod?.let { selected ->
+                        periods.firstOrNull { it.endDate == selected.endDate }
+                    } ?: routePeriod
+
+                    val filtered = filterPayments(paymentDetails, defaultPeriod)
+
+                    _uiState.update {
+                        it.copy(
+                            card = card,
+                            payments = paymentDetails,
+                            filteredPayments = filtered,
+                            availablePeriods = periods,
+                            selectedPeriod = defaultPeriod,
+                            isLoading = false,
+                            error = null
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun selectPeriod(period: BillingPeriod) {
+        _uiState.update {
+            it.copy(
+                selectedPeriod = period,
+                filteredPayments = filterPayments(it.payments, period)
+            )
+        }
+    }
+
+    fun deletePayment(payment: Payment) {
+        viewModelScope.launch {
+            try {
+                repository.deletePaymentAndReconcile(payment.id)
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(error = "Error al eliminar pago: ${e.message}")
+                }
+            }
+        }
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(error = null) }
+    }
+
+    private fun filterPayments(
+        payments: List<PaymentWithContext>,
+        period: BillingPeriod?,
+    ): List<PaymentWithContext> {
+        return if (period != null) {
+            payments.filter { it.payment.date in period.startDate..period.endDate }
+        } else payments
+    }
+}

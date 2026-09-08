@@ -1,0 +1,402 @@
+package com.example.solanceapp.data.repository
+
+import androidx.room.withTransaction
+import com.example.solanceapp.data.dao.CreditCardDao
+import com.example.solanceapp.data.dao.PaymentDao
+import com.example.solanceapp.data.dao.TransactionDao
+import com.example.solanceapp.data.dao.UserProfileDao
+import com.example.solanceapp.data.dao.InstallmentPaymentDao
+import com.example.solanceapp.data.database.AppDatabase
+import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.data.model.UserProfile
+import com.example.solanceapp.data.model.InstallmentPayment
+import com.example.solanceapp.utils.BillingPeriodUtils
+import com.example.solanceapp.utils.CardFinancialSnapshot
+import com.example.solanceapp.utils.FinanceCalculator
+import com.example.solanceapp.utils.InstallmentManager
+import com.example.solanceapp.utils.MoneyMath
+import kotlinx.coroutines.flow.Flow
+
+class FinanceRepository(
+    private val database: AppDatabase,
+    private val creditCardDao: CreditCardDao,
+    private val transactionDao: TransactionDao,
+    private val paymentDao: PaymentDao,
+    private val userProfileDao: UserProfileDao,
+    private val installmentPaymentDao: InstallmentPaymentDao
+) {
+    suspend fun <T> runInTransaction(block: suspend () -> T): T =
+        database.withTransaction { block() }
+
+    // Credit Card operations
+    fun getAllCards(): Flow<List<CreditCard>> = creditCardDao.getAllCards()
+
+    fun getCardById(cardId: Long): Flow<CreditCard?> = creditCardDao.getCardById(cardId)
+
+    suspend fun insertCard(card: CreditCard): Long {
+        require(card.id == 0L) { "Una tarjeta existente debe actualizarse, no insertarse" }
+        return creditCardDao.insertCard(normalizeCard(card))
+    }
+
+    suspend fun updateCard(card: CreditCard) = creditCardDao.updateCard(normalizeCard(card))
+
+    suspend fun deleteCard(card: CreditCard) = creditCardDao.deleteCard(card)
+
+    // Transaction operations
+    fun getTransactionsByCard(cardId: Long): Flow<List<Transaction>> =
+        transactionDao.getTransactionsByCard(cardId)
+
+    fun getAllTransactions(): Flow<List<Transaction>> = transactionDao.getAllTransactions()
+
+    fun getTransactionById(transactionId: Long): Flow<Transaction?> =
+        transactionDao.getTransactionById(transactionId)
+
+    suspend fun insertTransaction(transaction: Transaction): Long {
+        require(transaction.id == 0L) { "Una transacción existente debe actualizarse, no insertarse" }
+        return transactionDao.insertTransaction(normalizeTransaction(transaction))
+    }
+
+    suspend fun updateTransaction(transaction: Transaction) =
+        transactionDao.updateTransaction(normalizeTransaction(transaction))
+
+    suspend fun deleteTransaction(transaction: Transaction) = database.withTransaction {
+        // Un pago es un movimiento real de la cuenta y transactionId solo es contexto.
+        // La FK SET_NULL conserva esos pagos como movimientos generales de la tarjeta.
+        transactionDao.deleteTransaction(transaction)
+    }
+
+    // Payment operations
+    fun getAllPayments(): Flow<List<Payment>> = paymentDao.getAllPayments()
+
+    fun getPaymentsByCard(cardId: Long): Flow<List<Payment>> =
+        paymentDao.getPaymentsByCard(cardId)
+
+    fun getPaymentsByTransaction(transactionId: Long): Flow<List<Payment>> =
+        paymentDao.getPaymentsByTransaction(transactionId)
+
+    fun getPaymentById(paymentId: Long): Flow<Payment?> =
+        paymentDao.getPaymentById(paymentId)
+
+    suspend fun insertPayment(payment: Payment): Long {
+        require(payment.id == 0L) { "Un pago existente debe actualizarse, no insertarse" }
+        return paymentDao.insertPayment(normalizePayment(payment))
+    }
+
+    suspend fun calculateCardFinancialSnapshot(
+        cardId: Long,
+        asOfMillis: Long = System.currentTimeMillis(),
+    ): CardFinancialSnapshot = database.withTransaction {
+        val card = requireNotNull(creditCardDao.getCardByIdOnce(cardId)) { "Tarjeta no encontrada" }
+        FinanceCalculator.calculate(
+            card = card,
+            transactions = transactionDao.getTransactionsByCardOnce(cardId),
+            payments = paymentDao.getPaymentsByCardOnce(cardId),
+            asOfMillis = asOfMillis,
+        )
+    }
+
+    /** Captura consistente para respaldo: todas las tablas se leen en la misma transacción. */
+    suspend fun createBackupSnapshot(): FinanceBackupSnapshot = database.withTransaction {
+        FinanceBackupSnapshot(
+            userProfile = userProfileDao.getUserProfileOnce(),
+            cards = creditCardDao.getAllCardsOnce().map { card ->
+                CardBackupSnapshot(
+                    card = card,
+                    transactions = transactionDao.getTransactionsByCardOnce(card.id),
+                    payments = paymentDao.getPaymentsByCardOnce(card.id),
+                )
+            },
+        )
+    }
+
+    /**
+     * Guarda o edita un pago y reconstruye sus asignaciones MSI en una sola
+     * transacción. El excedente de una compra se conserva como saldo a favor.
+     */
+    suspend fun savePaymentAtomic(payment: Payment): Long = database.withTransaction {
+        val normalized = normalizePayment(payment)
+        val existingPayment = normalized.id.takeIf { it > 0L }
+            ?.let { paymentDao.getPaymentByIdOnce(it) }
+        require(normalized.id <= 0L || existingPayment != null) {
+            "El pago que intentas editar ya no existe"
+        }
+        require(existingPayment == null || existingPayment.cardId == normalized.cardId) {
+            "No se puede mover un pago existente a otra tarjeta"
+        }
+
+        normalized.transactionId?.let { transactionId ->
+            val transaction = requireNotNull(transactionDao.getTransactionByIdOnce(transactionId)) {
+                "La transacción asociada ya no existe"
+            }
+            require(transaction.cardId == normalized.cardId) {
+                "El pago y la transacción pertenecen a tarjetas diferentes"
+            }
+            require(!BillingPeriodUtils.isBeforeCalendarDay(normalized.date, transaction.date)) {
+                "La fecha del pago no puede ser anterior a la compra"
+            }
+        }
+
+        // Se conserva un solo movimiento bancario. transactionId es contexto visual;
+        // las asignaciones MSI se limitan al principal y el resto queda como saldo a favor.
+        val paymentId = if (existingPayment != null) {
+            paymentDao.updatePayment(normalized)
+            normalized.id
+        } else {
+            paymentDao.insertPayment(normalized.copy(id = 0L))
+        }
+
+        listOfNotNull(existingPayment?.transactionId, normalized.transactionId)
+            .distinct()
+            .forEach { affectedTransactionId ->
+                val transaction = transactionDao.getTransactionByIdOnce(affectedTransactionId)
+                    ?: return@forEach
+                if (transaction.isInstallment) {
+                    val card = requireNotNull(creditCardDao.getCardByIdOnce(transaction.cardId)) {
+                        "Tarjeta no encontrada"
+                    }
+                    rebuildInstallmentAllocations(transaction, card)
+                } else {
+                    val linkedPaidMinor = MoneyMath.sumMinor(
+                        paymentDao.getPaymentsByTransactionOnce(transaction.id).map { it.amount }
+                    )
+                    if (transaction.markedAsPaid &&
+                        linkedPaidMinor >= MoneyMath.toMinor(transaction.amount)
+                    ) {
+                        transactionDao.updateTransaction(
+                            transaction.copy(markedAsPaid = false, markedAsPaidDate = null)
+                        )
+                    }
+                }
+            }
+
+        paymentId
+    }
+
+    suspend fun deletePaymentAndReconcile(paymentId: Long) = database.withTransaction {
+        val payment = paymentDao.getPaymentByIdOnce(paymentId) ?: return@withTransaction
+        installmentPaymentDao.deleteInstallmentPaymentsByPayment(paymentId)
+        paymentDao.deletePaymentById(paymentId)
+        payment.transactionId?.let { transactionId ->
+            transactionDao.getTransactionByIdOnce(transactionId)
+                ?.takeIf { it.isInstallment }
+                ?.let { transaction ->
+                    creditCardDao.getCardByIdOnce(transaction.cardId)?.let { card ->
+                        rebuildInstallmentAllocations(transaction, card)
+                    }
+                }
+        }
+    }
+
+    // User Profile operations
+    fun getUserProfile(): Flow<UserProfile?> = userProfileDao.getUserProfile()
+
+    suspend fun upsertUserProfile(profile: UserProfile) =
+        userProfileDao.upsertUserProfile(normalizeProfile(profile))
+    
+    // Installment Payment operations
+    fun getInstallmentPaymentsByTransaction(transactionId: Long): Flow<List<InstallmentPayment>> =
+        installmentPaymentDao.getInstallmentPaymentsByTransaction(transactionId)
+    
+    private suspend fun rebuildInstallmentAllocations(
+        transaction: Transaction,
+        card: CreditCard,
+    ): Int {
+        installmentPaymentDao.deleteInstallmentPaymentsByTransaction(transaction.id)
+        val paidByMonth = mutableMapOf<Int, Long>()
+        val records = mutableListOf<InstallmentPayment>()
+
+        paymentDao.getPaymentsByTransactionOnce(transaction.id)
+            .sortedWith(compareBy<Payment> { it.date }.thenBy { it.id })
+            .forEach { payment ->
+                var remainingMinor = MoneyMath.toMinor(payment.amount)
+                val period = BillingPeriodUtils.getCurrentBillingPeriodAt(
+                    card.cutoffDay,
+                    card.paymentDueDay,
+                    payment.date,
+                )
+                val periodMonth = InstallmentManager.getInstallmentMonthForPeriod(
+                    transaction,
+                    period,
+                    card.cutoffDay,
+                    card.paymentDueDay,
+                )
+
+                for (month in 1..transaction.installmentMonths) {
+                    if (remainingMinor <= 0L) break
+                    val targetMinor = MoneyMath.toMinor(
+                        InstallmentManager.getInstallmentTargetAmount(transaction, month)
+                    )
+                    val alreadyPaid = paidByMonth[month] ?: 0L
+                    val pendingMinor = (targetMinor - alreadyPaid).coerceAtLeast(0L)
+                    if (pendingMinor == 0L) continue
+
+                    val assigned = minOf(remainingMinor, pendingMinor)
+                    records += InstallmentPayment(
+                        transactionId = transaction.id,
+                        paymentId = payment.id,
+                        periodStartDate = period.startDate,
+                        periodEndDate = period.endDate,
+                        monthNumber = month,
+                        amount = MoneyMath.fromMinor(assigned),
+                        isPrepayment = periodMonth?.let { month > it } ?: false,
+                    )
+                    paidByMonth[month] = alreadyPaid + assigned
+                    remainingMinor -= assigned
+                }
+            }
+
+        if (records.isNotEmpty()) installmentPaymentDao.insertInstallmentPayments(records)
+
+        val fullyPaidMonths = (1..transaction.installmentMonths).count { month ->
+            val target = MoneyMath.toMinor(
+                InstallmentManager.getInstallmentTargetAmount(transaction, month)
+            )
+            (paidByMonth[month] ?: 0L) >= target
+        }
+        val prepaidMonths = records.filter { it.isPrepayment }
+            .map { it.monthNumber }
+            .distinct()
+            .count { month ->
+                val target = MoneyMath.toMinor(
+                    InstallmentManager.getInstallmentTargetAmount(transaction, month)
+                )
+                (paidByMonth[month] ?: 0L) >= target
+            }
+        val linkedPaidMinor = MoneyMath.sumMinor(
+            paymentDao.getPaymentsByTransactionOnce(transaction.id).map { it.amount }
+        )
+        transactionDao.updateTransaction(
+            transaction.copy(
+                installmentsPaid = fullyPaidMonths,
+                installmentsPrepaid = prepaidMonths,
+                markedAsPaid = if (linkedPaidMinor >= MoneyMath.toMinor(transaction.amount)) {
+                    false
+                } else {
+                    transaction.markedAsPaid
+                },
+                markedAsPaidDate = if (linkedPaidMinor >= MoneyMath.toMinor(transaction.amount)) {
+                    null
+                } else {
+                    transaction.markedAsPaidDate
+                },
+            )
+        )
+        return records.size
+    }
+
+    suspend fun rebuildInstallmentAllocationsForCard(cardId: Long): Int = database.withTransaction {
+        val card = creditCardDao.getCardByIdOnce(cardId) ?: return@withTransaction 0
+        transactionDao.getTransactionsByCardOnce(cardId)
+            .sumOf { transaction ->
+                if (transaction.isInstallment) {
+                    rebuildInstallmentAllocations(transaction, card)
+                } else {
+                    val linkedPaidMinor = MoneyMath.sumMinor(
+                        paymentDao.getPaymentsByTransactionOnce(transaction.id).map { it.amount }
+                    )
+                    if (transaction.markedAsPaid &&
+                        linkedPaidMinor >= MoneyMath.toMinor(transaction.amount)
+                    ) {
+                        transactionDao.updateTransaction(
+                            transaction.copy(markedAsPaid = false, markedAsPaidDate = null)
+                        )
+                    }
+                    0
+                }
+            }
+    }
+
+    suspend fun hasProfile(): Boolean = userProfileDao.hasProfile() > 0
+
+    suspend fun clearAllData() = database.withTransaction {
+        installmentPaymentDao.deleteAllInstallments()
+        paymentDao.deleteAllPayments()
+        transactionDao.deleteAllTransactions()
+        creditCardDao.deleteAllCards()
+        userProfileDao.deleteAll()
+    }
+
+    private fun normalizeCard(card: CreditCard): CreditCard {
+        val limit = MoneyMath.requireValidMajor(card.creditLimit, "límite de crédito")
+        val nickname = card.cardNickname.trim()
+        require(nickname.isNotEmpty()) { "El nombre de la tarjeta es obligatorio" }
+        require(nickname.length <= 30) { "El nombre de la tarjeta es demasiado largo" }
+        require(limit > 0.0) { "El límite de crédito debe ser mayor a cero" }
+        require(card.cutoffDay in 1..31) { "El día de corte debe estar entre 1 y 31" }
+        require(card.paymentDueDay in 1..31) { "El día de pago debe estar entre 1 y 31" }
+        require(card.lastFourDigits.length == 4 && card.lastFourDigits.all(Char::isDigit)) {
+            "Los últimos dígitos de la tarjeta no son válidos"
+        }
+        require(card.daysBeforeCutoff in 0..31 && card.daysBeforePayment in 0..31) {
+            "Los días de anticipación de las alertas no son válidos"
+        }
+        return card.copy(cardNickname = nickname, creditLimit = limit)
+    }
+
+    private fun normalizeTransaction(transaction: Transaction): Transaction {
+        val amount = MoneyMath.requireValidMajor(transaction.amount)
+        val description = transaction.description.trim()
+        require(description.isNotEmpty()) { "La descripción es obligatoria" }
+        require(amount > 0.0) { "El monto debe ser mayor a cero" }
+        if (transaction.isInstallment) {
+            require(transaction.installmentMonths in 1..60) { "El plazo MSI debe estar entre 1 y 60 meses" }
+            require(MoneyMath.toMinor(amount) >= transaction.installmentMonths) {
+                "El monto MSI no alcanza para repartir al menos un centavo por mes"
+            }
+        }
+        return transaction.copy(
+            description = description,
+            notes = transaction.notes.trim(),
+            amount = amount,
+            installmentMonthlyAmount = if (transaction.isInstallment) {
+                MoneyMath.installmentAmount(amount, transaction.installmentMonths, 1)
+            } else {
+                0.0
+            },
+            installmentMonths = if (transaction.isInstallment) transaction.installmentMonths else 0,
+            installmentsPaid = if (transaction.isInstallment) transaction.installmentsPaid else 0,
+            installmentsPrepaid = if (transaction.isInstallment) transaction.installmentsPrepaid else 0,
+        )
+    }
+
+    private fun normalizePayment(payment: Payment): Payment {
+        val amount = MoneyMath.requireValidMajor(payment.amount)
+        require(amount > 0.0) { "El pago debe ser mayor a cero" }
+        return payment.copy(amount = amount, notes = payment.notes.trim())
+    }
+
+    private fun normalizeProfile(profile: UserProfile): UserProfile {
+        val name = profile.nombre.trim()
+        val lastName = profile.apellidos.trim()
+        val email = profile.email.trim()
+        val phone = profile.telefono.trim()
+        require(name.length <= 80 && lastName.length <= 100) {
+            "El nombre del perfil es demasiado largo"
+        }
+        require(email.length <= 254 && phone.length <= 30) {
+            "Los datos de contacto son demasiado largos"
+        }
+        return profile.copy(
+            id = 1L,
+            nombre = name,
+            apellidos = lastName,
+            email = email,
+            telefono = phone,
+            monedaPreferida = "MXN",
+        )
+    }
+
+}
+
+data class FinanceBackupSnapshot(
+    val userProfile: UserProfile?,
+    val cards: List<CardBackupSnapshot>,
+)
+
+data class CardBackupSnapshot(
+    val card: CreditCard,
+    val transactions: List<Transaction>,
+    val payments: List<Payment>,
+)

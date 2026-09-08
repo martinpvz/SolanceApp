@@ -1,0 +1,39 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Archivos sensibles de seguridad
+*.keystore
+*.jks
+keystore.properties
+release-keystore.properties
+app/google-services.json
+app/src/release/
+
+# Archivos de configuración local
+*.env
+.env.local
+secrets.properties
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Play artifacts
+release/*.aab
+release/*.apk
+
+# Proyecto independiente y notas locales
+/noventa-store/
+/release/INTEGRACION.md

@@ -1,0 +1,9 @@
+/build
+*.iml
+*.bak
+*.bak[0-9]*
+.DS_Store
+/captures
+.externalNativeBuild
+.cxx
+google-services.json

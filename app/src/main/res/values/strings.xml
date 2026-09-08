@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Solance - Finanzas</string>
+    <string name="notification_listener_service_label">Solance - Detección de Compras</string>
+    <string name="notification_listener_service_description">Detecta transacciones bancarias automáticamente desde notificaciones</string>
+</resources>

@@ -1,0 +1,200 @@
+package com.example.solanceapp.utils
+
+import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.Transaction
+import java.util.Calendar
+
+/** Resultado financiero único consumido por Home y Detalle de tarjeta. */
+data class CardFinancialSnapshot(
+    val currentBalance: Double,
+    val creditBalance: Double,
+    val availableCredit: Double,
+    val overLimitAmount: Double,
+    val usagePercentage: Float,
+    val nextStatement: StatementSnapshot,
+    val openCycle: BillingPeriod,
+    val openCycleCharges: Double,
+    val openCyclePayments: Double,
+)
+
+data class StatementSnapshot(
+    val period: BillingPeriod,
+    val isClosed: Boolean,
+    val chargesInPeriod: Double,
+    val closingBalance: Double,
+    val paymentsAfterClose: Double,
+    val amountToAvoidInterest: Double,
+)
+
+/**
+ * Motor puro de contabilidad de tarjeta.
+ *
+ * - El saldo actual usa compras completas (incluido el principal MSI) menos pagos.
+ * - El estado de cuenta factura una compra normal una vez y un MSI por mensualidad.
+ * - Los pagos son a nivel cuenta; transactionId es solo contexto visual/asignación MSI.
+ */
+object FinanceCalculator {
+
+    fun calculate(
+        card: CreditCard,
+        transactions: List<Transaction>,
+        payments: List<Payment>,
+        asOfMillis: Long = System.currentTimeMillis(),
+    ): CardFinancialSnapshot {
+        val effectiveTransactions = transactions.filter { it.date <= asOfMillis }
+        val effectivePayments = payments.filter { it.date <= asOfMillis }
+
+        val chargesMinor = MoneyMath.sumMinor(effectiveTransactions.map { it.amount })
+        val paymentsMinor = MoneyMath.sumMinor(effectivePayments.map { it.amount })
+        val signedBalanceMinor = chargesMinor - paymentsMinor
+        val currentBalanceMinor = signedBalanceMinor.coerceAtLeast(0L)
+        val creditBalanceMinor = (-signedBalanceMinor).coerceAtLeast(0L)
+        val limitMinor = MoneyMath.toMinor(card.creditLimit)
+        val rawAvailableMinor = limitMinor - currentBalanceMinor + creditBalanceMinor
+        val overLimitMinor = (-rawAvailableMinor).coerceAtLeast(0L)
+        val availableMinor = rawAvailableMinor.coerceAtLeast(0L)
+
+        val statementPeriod = BillingPeriodUtils.getCurrentBillingPeriodAt(
+            card.cutoffDay,
+            card.paymentDueDay,
+            asOfMillis,
+        )
+        val openPeriod = BillingPeriodUtils.getOpenBillingPeriodAt(
+            card.cutoffDay,
+            card.paymentDueDay,
+            asOfMillis,
+        )
+
+        val statement = calculateStatement(
+            card,
+            transactions,
+            payments,
+            statementPeriod,
+            asOfMillis,
+        )
+        val openCycleChargesMinor = chargesForPeriodMinor(
+            card,
+            transactions,
+            openPeriod,
+            asOfMillis,
+        )
+        val openCyclePaymentsMinor = MoneyMath.sumMinor(
+            effectivePayments
+                .filter { it.date in openPeriod.startDate..openPeriod.endDate }
+                .map { it.amount }
+        )
+
+        return CardFinancialSnapshot(
+            currentBalance = MoneyMath.fromMinor(currentBalanceMinor),
+            creditBalance = MoneyMath.fromMinor(creditBalanceMinor),
+            availableCredit = MoneyMath.fromMinor(availableMinor),
+            overLimitAmount = MoneyMath.fromMinor(overLimitMinor),
+            usagePercentage = if (limitMinor > 0L) {
+                (currentBalanceMinor.toDouble() * 100.0 / limitMinor.toDouble()).toFloat()
+            } else {
+                0f
+            },
+            nextStatement = statement,
+            openCycle = openPeriod,
+            openCycleCharges = MoneyMath.fromMinor(openCycleChargesMinor),
+            openCyclePayments = MoneyMath.fromMinor(openCyclePaymentsMinor),
+        )
+    }
+
+    fun calculateStatement(
+        card: CreditCard,
+        transactions: List<Transaction>,
+        payments: List<Payment>,
+        period: BillingPeriod,
+        asOfMillis: Long,
+    ): StatementSnapshot {
+        val effectiveClose = minOf(period.endDate, asOfMillis)
+        val billedThroughCloseMinor = transactions.sumOf { transaction ->
+            billedAmountThroughPeriodMinor(card, transaction, period, effectiveClose)
+        }
+        val paymentsThroughCloseMinor = MoneyMath.sumMinor(
+            payments.filter { it.date <= effectiveClose }.map { it.amount }
+        )
+        val closingSignedMinor = billedThroughCloseMinor - paymentsThroughCloseMinor
+        val closingBalanceMinor = closingSignedMinor.coerceAtLeast(0L)
+
+        val paymentsAfterCloseMinor = if (asOfMillis > period.endDate) {
+            MoneyMath.sumMinor(
+                payments.filter { it.date > period.endDate && it.date <= asOfMillis }
+                    .map { it.amount }
+            )
+        } else {
+            0L
+        }
+        val remainingMinor = (closingBalanceMinor - paymentsAfterCloseMinor).coerceAtLeast(0L)
+
+        return StatementSnapshot(
+            period = period,
+            isClosed = asOfMillis > period.endDate,
+            chargesInPeriod = MoneyMath.fromMinor(
+                chargesForPeriodMinor(card, transactions, period, asOfMillis)
+            ),
+            closingBalance = MoneyMath.fromMinor(closingBalanceMinor),
+            paymentsAfterClose = MoneyMath.fromMinor(paymentsAfterCloseMinor),
+            amountToAvoidInterest = MoneyMath.fromMinor(remainingMinor),
+        )
+    }
+
+    private fun chargesForPeriodMinor(
+        card: CreditCard,
+        transactions: List<Transaction>,
+        period: BillingPeriod,
+        asOfMillis: Long,
+    ): Long = transactions.sumOf { transaction ->
+        if (transaction.date > asOfMillis) {
+            0L
+        } else if (transaction.isInstallment) {
+            val month = InstallmentManager.getInstallmentMonthForPeriod(
+                transaction,
+                period,
+                card.cutoffDay,
+                card.paymentDueDay,
+            )
+            month?.let {
+                MoneyMath.toMinor(InstallmentManager.getInstallmentTargetAmount(transaction, it))
+            } ?: 0L
+        } else if (transaction.date <= asOfMillis &&
+            BillingPeriodUtils.isWithinBillingWindow(transaction.date, period)
+        ) {
+            MoneyMath.toMinor(transaction.amount)
+        } else {
+            0L
+        }
+    }
+
+    private fun billedAmountThroughPeriodMinor(
+        card: CreditCard,
+        transaction: Transaction,
+        period: BillingPeriod,
+        effectiveClose: Long,
+    ): Long {
+        if (!transaction.isInstallment) {
+            return if (transaction.date <= effectiveClose) MoneyMath.toMinor(transaction.amount) else 0L
+        }
+        if (transaction.date > effectiveClose || transaction.installmentMonths <= 0) return 0L
+
+        val purchasePeriod = BillingPeriodUtils.getPeriodForTransaction(
+            transaction.date,
+            card.cutoffDay,
+            card.paymentDueDay,
+        )
+        val billedMonths = (monthsBetween(purchasePeriod, period) + 1)
+            .coerceIn(0, transaction.installmentMonths)
+        return (1..billedMonths).sumOf { month ->
+            MoneyMath.toMinor(InstallmentManager.getInstallmentTargetAmount(transaction, month))
+        }
+    }
+
+    private fun monthsBetween(from: BillingPeriod, to: BillingPeriod): Int {
+        val fromCal = Calendar.getInstance().apply { timeInMillis = from.endDate }
+        val toCal = Calendar.getInstance().apply { timeInMillis = to.endDate }
+        return (toCal.get(Calendar.YEAR) - fromCal.get(Calendar.YEAR)) * 12 +
+            toCal.get(Calendar.MONTH) - fromCal.get(Calendar.MONTH)
+    }
+}

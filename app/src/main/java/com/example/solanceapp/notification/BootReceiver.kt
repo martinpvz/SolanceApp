@@ -1,0 +1,47 @@
+package com.example.solanceapp.notification
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import com.example.solanceapp.data.dao.CreditCardDao
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+class BootReceiver : BroadcastReceiver() {
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface BootReceiverEntryPoint {
+        fun creditCardDao(): CreditCardDao
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
+            intent.action != "android.intent.action.QUICKBOOT_POWERON") return
+
+        val entry = EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            BootReceiverEntryPoint::class.java
+        )
+        val creditCardDao = entry.creditCardDao()
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val cards = creditCardDao.getAllCardsOnce()
+                val notificationHelper = NotificationHelper(context)
+                cards.filter { it.notificationsEnabled }
+                    .forEach { notificationHelper.scheduleNotification(it) }
+            } catch (e: Exception) {
+                Log.e("BootReceiver", "No fue posible reprogramar recordatorios", e)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
