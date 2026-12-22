@@ -71,7 +71,7 @@ object MerchantCatalog {
         m("El Globo", FOOD, 0xFF6B3A1E, null, "el globo"),
         // Transporte y gasolina
         m("Uber", TRANSPORT, 0xFF000000, "uber", "uber", "uber trip"),
-        m("DiDi", TRANSPORT, 0xFFFF6B35, null, "didi"),
+        m("DiDi", TRANSPORT, 0xFFFF6B35, null, "didi", "ridedidi"),
         m("Metrobús", TRANSPORT, 0xFFC8102E, null, "metrobus"),
         m("Cabify", TRANSPORT, 0xFF7145D6, null, "cabify"),
         m("inDrive", TRANSPORT, 0xFF7BA800, null, "indrive", "in drive"),
@@ -237,7 +237,7 @@ object MerchantCatalog {
     fun find(description: String): KnownMerchant? = synchronized(cache) {
         if (description in cache) return cache[description]
         val padded = " ${key(description)} "
-        val match = index.firstOrNull { (keyword, _) -> padded.contains(" $keyword ") } ?: glued(padded.trim())
+        val match = index.firstOrNull { (keyword, _) -> padded.contains(" $keyword ") } ?: glued(key(description.replace(processors, "")))
         match?.second.also { cache[description] = it }
     }
 
@@ -250,7 +250,7 @@ object MerchantCatalog {
     }
 
     private val processors = Regex(
-        """^(?:merpago|mercado\s?pago|mercpago|mp|clip\s*mx|clip|paypal|pay\s?pal|sq|sumup|conekta|openpay|stripe|izettle|zettle|getnet|billpocket|payu|dlo|ebanx|rest|toka|kushki)\s*[*]\s*""",
+        """^(?:merpago|mercado\s?pago|mercpago|mp|clip\s*mx|clip|paypal|pay\s?pal|sq|sumup|conekta|openpay|stripe|izettle|zettle|getnet|billpocket|payu|dlo|ebanx|rest|toka|kushki|[a-z]{2,3})\s*[*]\s*(?:pp(?=[a-z]{5}))?""",
         RegexOption.IGNORE_CASE,
     )
     private val tail = Regex(

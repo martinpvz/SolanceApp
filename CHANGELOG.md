@@ -1,5 +1,13 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.1.2 (22 de diciembre, 2026)
+
+- Probada con avisos reales de Openbank, BBVA, Nu, Amex y Google Wallet.
+- BBVA: el monto y la fecha ya no se cuelan en el nombre del comercio.
+- Google Wallet: reconoce la tarjeta Openbank aunque la llame «Open».
+- Nombres limpios con intermediarios: «PAYPAL *PPCINEPOLIS» → Cinépolis, «SUPER RIDEDIDI» → DiDi.
+- Las compras con tarjeta de débito se ignoran.
+
 ## Versión 2.1.1 (22 de diciembre, 2026)
 
 - Reconoce el aviso real de Amex México: terminación de cinco cifras y comercio después de la tarjeta.

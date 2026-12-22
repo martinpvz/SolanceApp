@@ -51,15 +51,51 @@ class PurchaseDetectionTest {
 
     /** Aviso real de Amex México, diciembre de 2026: terminación de cinco cifras y comercio sin espacios. */
     @Test fun `reads a real Amex Mexico notice`() {
-        val text = "Gastaste MX\$6.00 en tu Tarjeta American Express terminación 71008 en METROBUSL1NTAPAMEX."
+        val text = "Gastaste MX\$6.00 en tu Tarjeta American Express terminación 71234 en METROBUSL1NTAPAMEX."
         val read = NoticeReader.read(notice("app.desconocida", "Amex MX", text, app = "Amex MX")).single()
         assertEquals(6.0, read.amount, 0.0)
         assertEquals("MXN", read.currencyCode)
         assertEquals("American Express", read.bankName)
-        assertEquals("1008", read.cardLastDigits)
+        assertEquals("1234", read.cardLastDigits)
         val merchant = MerchantCatalog.resolve(read.merchant)
         assertEquals("Metrobús", merchant.name)
         assertEquals("Transporte", merchant.category)
+    }
+
+    /** Avisos reales de diciembre de 2026, con otra terminación. */
+    @Test fun `reads real notices from Openbank, BBVA, Nu, Amex and Google Wallet`() {
+        class Case(val app: String, val title: String, val text: String, val amount: Double, val digits: String?, val bank: String, val merchant: String, val category: String?)
+        listOf(
+            Case("Openbank MX", "Compra exitosa ✅", "Hiciste una compra en Mobimatter con tu tarjeta terminación ****5678 por \$301.19. Si no la reconoces, llámanos a la Línea Open.",
+                301.19, "5678", "Openbank", "Mobimatter", null),
+            Case("Openbank MX", "Compra exitosa ✅", "Hiciste una compra en PAYPAL *PPCINEPOLIS con tu tarjeta terminación ****5678 por \$590.01. Si no la reconoces, llámanos a la Línea Open.",
+                590.01, "5678", "Openbank", "Cinépolis", "Entretenimiento"),
+            Case("BBVA México", "Compra con TDC", "COMPRA TDC EN SUPER RIDEDIDI \$318.50 18 diciembre 08:49h", 318.5, null, "BBVA", "DiDi", "Transporte"),
+            Case("Amex MX", "Amex MX", "Gastaste MX\$173.00 en tu Tarjeta American Express terminación 71234 en STARBUCKS MIYANA.",
+                173.0, "1234", "American Express", "Starbucks", "Comida y Bebidas"),
+            Case("Nu", "Compra aprobada por \$372.00", "Compraste en BZI*CUPONOPOLIS con tu tarjeta con terminación 4321 por \$372.00.", 372.0, "4321", "Nu", "Cuponopolis", null),
+            Case("Nu", "Compra aprobada por \$113.00", "Compraste en SUPER RAPPI con tu tarjeta con terminación 4321 por \$113.00.", 113.0, "4321", "Nu", "Rappi", "Comida y Bebidas"),
+            Case("Google Wallet", "MERCADOPAGO *ELNAHUAL", "MX\$345.00 with Tarjeta de crédito Open ••5678", 345.0, "5678", "Openbank", "Elnahual", null),
+        ).forEach {
+            val read = NoticeReader.read(notice("app.desconocida", it.title, it.text, app = it.app)).singleOrNull()
+            val merchant = read?.let { found -> MerchantCatalog.resolve(found.merchant) }
+            assertEquals(listOf(it.amount, "MXN", it.digits, it.bank, it.merchant, it.category),
+                listOf(read?.amount, read?.currencyCode, read?.cardLastDigits, read?.bankName, merchant?.name, merchant?.category))
+        }
+        assertTrue(NoticeReader.read(notice("app.desconocida", "¡Recibiste una transferencia!", "Recibiste \$300.00 en tu Cuenta Nu.", app = "Nu")).isEmpty())
+    }
+
+    @Test fun `debit card purchases stay out of a credit card app`() {
+        assertTrue(NoticeReader.read(notice(BBVA, "Compra con TDD", "COMPRA TDD EN OXXO \$50.00 18 diciembre 08:49h")).isEmpty())
+        assertTrue(NoticeReader.read(notice(WALLET, "Oxxo", "MX\$50.00 with Tarjeta de débito ••1111", app = "Google Wallet")).isEmpty())
+    }
+
+    @Test fun `Openbank and Google Wallet reporting one purchase are merged`() {
+        val bank = NoticeReader.read(notice("openbank", "Compra exitosa ✅",
+            "Hiciste una compra en MERCADOPAGO *ELNAHUAL con tu tarjeta terminación ****5678 por \$345.00.", app = "Openbank MX")).single()
+        val wallet = NoticeReader.read(notice(WALLET, "MERCADOPAGO *ELNAHUAL", "MX\$345.00 with Tarjeta de crédito Open ••5678",
+            app = "Google Wallet", at = T0 + MINUTE)).single()
+        assertTrue(detected(bank).next(wallet) is PurchaseMatcher.Match.SamePurchase)
     }
 
     @Test fun `an SMS counts only when a bank is involved`() {

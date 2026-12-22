@@ -68,7 +68,8 @@ object BankApps {
         "Klar" to "klar",
         "DiDi Card" to "didi",
         "Mifel" to "mifel",
-        "Openbank" to "openbank",
+        // Google Wallet la llama "Tarjeta de crédito Open".
+        "Openbank" to "openbank|cr[eé]dito open",
         "Liverpool" to "liverpool",
         "Sears" to "sears",
         "Stori" to "stori",

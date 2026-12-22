@@ -32,7 +32,7 @@ En **Ajustes → Detección de compras → Leer avisos de compras**. Android pid
 - **SMS**, solo si el remitente es un banco, o si el texto nombra a uno y trae la terminación de la tarjeta.
 - De cualquier otra app no se abre el contenido.
 
-Se ignoran rechazos, abonos, devoluciones y promociones.
+Se ignoran rechazos, abonos, devoluciones, promociones y compras con débito.
 
 ## Dónde está en el código
 
@@ -49,4 +49,4 @@ Para agregar un banco, incluye su paquete en `knownBankPackages` o su marca en `
 
 ## Límites
 
-Las pruebas usan avisos sintéticos: el formato real de cada banco puede variar. Si uno no se reconoce, pégalo en «Probar con un texto». Si Android detiene el servicio, quita a Solance de la optimización de batería.
+Hay pruebas con avisos reales de Openbank, BBVA, Nu, Amex y Google Wallet. Los demás bancos se prueban con textos sintéticos: su formato real puede variar. Si uno no se reconoce, pégalo en «Probar con un texto». Si Android detiene el servicio, quita a Solance de la optimización de batería.
