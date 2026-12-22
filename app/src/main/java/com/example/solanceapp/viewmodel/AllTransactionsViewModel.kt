@@ -10,7 +10,11 @@ import com.example.solanceapp.utils.PaymentAllocationCalculator
 import com.example.solanceapp.utils.TransactionPaymentAllocation
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
+import com.example.solanceapp.di.ComputationDispatcher
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -58,86 +62,84 @@ data class AllTransactionsUiState(
 
 @HiltViewModel
 class AllTransactionsViewModel @Inject constructor(
-    private val repository: FinanceRepository
+    private val repository: FinanceRepository,
+    // Hilt entrega el hilo de cálculo; el valor por defecto mantiene deterministas las pruebas.
+    @ComputationDispatcher private val computation: CoroutineDispatcher = Dispatchers.Main,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AllTransactionsUiState())
     val uiState: StateFlow<AllTransactionsUiState> = _uiState.asStateFlow()
     private var transactionsJob: Job? = null
+    private var filterJob: Job? = null
 
     init {
         loadTransactions()
     }
 
+    private class Loaded(
+        val transactions: List<TransactionWithCard>,
+        val cards: List<CreditCard>,
+        val categories: List<String>,
+    )
+
     private fun loadTransactions() {
         transactionsJob?.cancel()
+        _uiState.update { it.copy(isLoading = true) }
         transactionsJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            
-            try {
-                combine(
-                    repository.getAllTransactions(),
-                    repository.getAllCards(),
-                    repository.getAllPayments(),
-                ) { transactions, cards, payments ->
-                    Triple(transactions, cards, payments)
-                }.catch { error ->
+            combine(
+                repository.getAllTransactions(),
+                repository.getAllCards(),
+                repository.getAllPayments(),
+            ) { transactions, cards, payments ->
+                val cardMap = cards.associateBy { it.id }
+                val allocations = PaymentAllocationCalculator.allocate(transactions, payments)
+                val withCards = transactions.mapNotNull { transaction ->
+                    val card = cardMap[transaction.cardId] ?: return@mapNotNull null
+                    val allocation = allocations[transaction.id] ?: return@mapNotNull null
+                    TransactionWithCard(transaction, card, allocation)
+                }
+                Loaded(withCards, cards, withCards.map { it.transaction.category }.distinct().sorted())
+            }
+                .conflate()
+                .flowOn(computation)
+                .catch { error ->
+                    _uiState.update {
+                        it.copy(isLoading = false, error = error.message ?: "Error al cargar transacciones")
+                    }
+                }
+                .collect { loaded ->
                     _uiState.update {
                         it.copy(
-                            isLoading = false,
-                            error = error.message ?: "Error al cargar transacciones"
+                            allTransactions = loaded.transactions,
+                            availableCards = loaded.cards,
+                            availableCategories = loaded.categories,
+                            error = null,
                         )
                     }
-                }.collect { (transactions, cards, payments) ->
-                    val cardMap = cards.associateBy { it.id }
-                    val allocations = PaymentAllocationCalculator.allocate(transactions, payments)
-                    
-                    val transactionsWithCards = transactions.mapNotNull { transaction ->
-                        val card = cardMap[transaction.cardId] ?: return@mapNotNull null
-                        val allocation = allocations[transaction.id] ?: return@mapNotNull null
-                        TransactionWithCard(transaction, card, allocation)
-                    }
-                    
-                    val categories = transactionsWithCards
-                        .map { it.transaction.category }
-                        .distinct()
-                        .sorted()
-                    
-                    _uiState.update { current ->
-                        val filtered = applyFilters(transactionsWithCards, current.filters)
-                        current.copy(
-                            allTransactions = transactionsWithCards,
-                            filteredTransactions = filtered,
-                            availableCards = cards,
-                            availableCategories = categories,
-                            totalAmount = MoneyMath.sumMajor(filtered.map { item -> item.transaction.amount }),
-                            isLoading = false,
-                            error = null
-                        )
-                    }
+                    refilter()
                 }
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        error = "Error: ${e.message}"
-                    )
-                }
-            }
         }
     }
 
     fun updateFilters(filters: AllTransactionFilters) {
-        _uiState.update { currentState ->
-            val filtered = applyFilters(currentState.allTransactions, filters)
-            val hasFilters = filters != AllTransactionFilters()
-            
-            currentState.copy(
-                filters = filters,
-                filteredTransactions = filtered,
-                totalAmount = MoneyMath.sumMajor(filtered.map { it.transaction.amount }),
-                hasActiveFilters = hasFilters
-            )
+        // El texto se refleja al instante; la lista se filtra fuera del hilo principal.
+        _uiState.update {
+            it.copy(filters = filters, hasActiveFilters = filters != AllTransactionFilters())
+        }
+        refilter()
+    }
+
+    private fun refilter() {
+        filterJob?.cancel()
+        filterJob = viewModelScope.launch {
+            val state = _uiState.value
+            val (filtered, total) = withContext(computation) {
+                val list = applyFilters(state.allTransactions, state.filters)
+                list to MoneyMath.sumMajor(list.map { it.transaction.amount })
+            }
+            _uiState.update {
+                it.copy(filteredTransactions = filtered, totalAmount = total, isLoading = false)
+            }
         }
     }
 
@@ -172,11 +174,11 @@ class AllTransactionsViewModel @Inject constructor(
         // Filter by free-text search (description, category, card nickname, last4)
         val q = filters.searchQuery.trim()
         if (q.isNotEmpty()) {
-            val needle = q.lowercase()
+            val needle = q.searchable()
             filtered = filtered.filter {
-                it.transaction.description.lowercase().contains(needle) ||
-                it.transaction.category.lowercase().contains(needle) ||
-                it.card.cardNickname.lowercase().contains(needle) ||
+                it.transaction.description.searchable().contains(needle) ||
+                it.transaction.category.searchable().contains(needle) ||
+                it.card.cardNickname.searchable().contains(needle) ||
                 it.card.lastFourDigits.contains(needle)
             }
         }
@@ -229,3 +231,9 @@ class AllTransactionsViewModel @Inject constructor(
     }
 
 }
+
+private val diacritics = Regex("\\p{Mn}+")
+
+/** Sin acentos ni mayúsculas: "cafe" encuentra "Café". */
+private fun String.searchable(): String =
+    java.text.Normalizer.normalize(this, java.text.Normalizer.Form.NFD).replace(diacritics, "").lowercase()

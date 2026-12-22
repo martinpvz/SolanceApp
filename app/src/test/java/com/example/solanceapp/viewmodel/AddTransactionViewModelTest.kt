@@ -275,7 +275,7 @@ class AddTransactionViewModelTest {
         viewModel.uiState.test {
             val state = awaitItem()
             assertEquals("Existing Transaction", state.description)
-            assertEquals("2500.0", state.amount)
+            assertEquals("2500", state.amount)
             assertEquals("Food", state.category)
             assertTrue(state.isEditMode)
         }

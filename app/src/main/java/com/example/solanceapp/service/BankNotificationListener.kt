@@ -12,10 +12,10 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.example.solanceapp.R
 import com.example.solanceapp.data.model.DetectedTransaction
 import com.example.solanceapp.data.model.BankApps
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
+import com.example.solanceapp.R
 import com.example.solanceapp.notification.NotificationHelper
 import com.example.solanceapp.utils.BankPurchaseParser
 import dagger.hilt.android.AndroidEntryPoint
@@ -169,8 +169,9 @@ class BankNotificationListener : NotificationListenerService() {
         }
 
         val notification = NotificationCompat.Builder(this, NotificationHelper.CHANNEL_DETECTED_TRANSACTIONS)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("💡 Nueva compra detectada")
+            .setSmallIcon(R.drawable.ic_stat_solance)
+            .setContentTitle("Nueva compra detectada")
+            .setContentIntent(addPendingIntent)
             .setContentText("${formatCurrency(transaction.amount, transaction.currencyCode)} en ${transaction.description}")
             .setStyle(NotificationCompat.BigTextStyle()
                 .bigText("${formatCurrency(transaction.amount, transaction.currencyCode)} en ${transaction.description}$cardInfo\n\n${transaction.bankName}"))

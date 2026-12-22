@@ -20,6 +20,7 @@ mockk = "1.13.13"
 turbine = "1.2.1"
 coroutinesTest = "1.9.0"
 archCoreTesting = "2.2.0"
+robolectric = "4.16.1"
 gson = "2.14.0"
 biometric = "1.2.0-alpha05"
 securityCrypto = "1.1.0"
@@ -59,6 +60,7 @@ mockk-android = { group = "io.mockk", name = "mockk-android", version.ref = "moc
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutinesTest" }
 androidx-arch-core-testing = { group = "androidx.arch.core", name = "core-testing", version.ref = "archCoreTesting" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
 androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 androidx-security-crypto = { group = "androidx.security", name = "security-crypto", version.ref = "securityCrypto" }

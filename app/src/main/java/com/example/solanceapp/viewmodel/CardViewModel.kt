@@ -6,7 +6,11 @@ import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.notification.NotificationHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -26,9 +30,22 @@ class CardViewModel @Inject constructor(
     
     fun updateCard(card: CreditCard) {
         viewModelScope.launch {
-            repository.updateCard(card)
-            notificationHelper.scheduleNotification(card)
+            try {
+                repository.updateCard(card)
+                notificationHelper.scheduleNotification(card)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                _error.value = "No se pudo guardar el recordatorio: ${e.message ?: "error desconocido"}"
+            }
         }
     }
-    
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    fun clearError() {
+        _error.value = null
+    }
+
 }

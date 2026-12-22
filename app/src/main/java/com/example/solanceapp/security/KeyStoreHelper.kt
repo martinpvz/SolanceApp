@@ -29,7 +29,12 @@ object KeyStoreHelper {
         if (existingHex != null) return hexToBytes(existingHex)
 
         val fresh = ByteArray(PASSPHRASE_BYTES).also { SecureRandom().nextBytes(it) }
-        prefs.edit { putString(KEY_DB_PASSPHRASE, bytesToHex(fresh)) }
+        // Escritura síncrona y verificada: si el proceso muere con la clave sin guardar,
+        // la base recién creada quedaría ilegible para siempre.
+        prefs.edit(commit = true) { putString(KEY_DB_PASSPHRASE, bytesToHex(fresh)) }
+        check(prefs.getString(KEY_DB_PASSPHRASE, null) == bytesToHex(fresh)) {
+            "No fue posible guardar la clave de la base de datos"
+        }
         return fresh
     }
 

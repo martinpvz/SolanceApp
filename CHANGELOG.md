@@ -1,5 +1,42 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.0.0 (22 de diciembre, 2026)
+
+### Rediseño
+- Sistema visual nuevo con modo claro y oscuro reales, seis acentos y tipografía Geist incluida en la app (licencia OFL en `assets/licenses`).
+- Barra inferior flotante: Inicio, Movimientos, Análisis y Más.
+- Inicio: saldo total con barra de uso por tarjeta, carrusel de tarjetas, próximos pagos, gastos activos y actividad reciente.
+- La tarjeta viaja de Inicio a su detalle, se inclina con el teléfono y tiñe el fondo con su color. Cifras y gráficas animadas; se respeta la opción de Android para quitar animaciones.
+- Movimientos agrupados por día, con total y gráfica del periodo. Detalle de compra con la línea de tiempo de los meses sin intereses.
+- Formularios con teclado propio, crédito restante en vivo, vista previa de la tarjeta y confirmación al guardar.
+
+### Funciones nuevas
+- Ocultar montos en toda la app.
+- Próximos pagos en Inicio y recordatorios con importe y fecha.
+- Ritmo de gasto comparado con el mes anterior, día por día.
+- Historial con todos los pagos de la tarjeta, no solo un corte.
+
+### Correcciones
+- Editar una compra de hace más de un año ya no cambia su fecha.
+- Una compra normal se puede convertir a MSI al editarla.
+- Un doble toque en guardar ya no duplica compras ni tarjetas.
+- Editar un cargo con fecha futura ya no infla el crédito disponible.
+- Borrar una tarjeta espera a que la base termine; si falla, avisa y restaura los recordatorios.
+- El historial de pagos ya no se queda cargando.
+- Los días restantes se cuentan por calendario, no por bloques de 24 horas.
+- Las fechas siguen la zona horaria actual del teléfono y se recalculan al volver a la app otro día.
+- La búsqueda ignora acentos y mayúsculas.
+- Los recordatorios se reprograman tras reiniciar, actualizar la app, cambiar la hora o importar un respaldo.
+- La huella ya no se pide dos veces y la app se bloquea al salir de ella, no al abrirse un diálogo del sistema. Con el bloqueo activo, las apps recientes no muestran saldos.
+- La detección de compras ya no se enciende sola al abrir Ajustes.
+- Los recordatorios de «todas las tarjetas» parten de tu configuración, no de los valores de fábrica.
+
+### Rendimiento
+- Los cálculos y la búsqueda corren fuera del hilo principal, y la base cifrada se abre por adelantado.
+
+### Pruebas
+- Las pantallas se dibujan en la JVM (`ScreenRenderTest`, imágenes en `app/build/renders`) y `AppFlowTest` recorre la app real sin emulador.
+
 ## 🔒 Versión 1.2 (8 de octubre, 2025)
 
 ### ✨ Mejoras de Seguridad

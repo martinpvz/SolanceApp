@@ -28,6 +28,7 @@ data class PaymentHistoryUiState(
     val payments: List<PaymentWithContext> = emptyList(),
     val filteredPayments: List<PaymentWithContext> = emptyList(),
     val availablePeriods: List<BillingPeriod> = emptyList(),
+    /** null = todos los pagos. */
     val selectedPeriod: BillingPeriod? = null,
     val isLoading: Boolean = true,
     val error: String? = null
@@ -45,6 +46,8 @@ class PaymentHistoryViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(PaymentHistoryUiState())
     val uiState: StateFlow<PaymentHistoryUiState> = _uiState
+
+    private var hasLoaded = false
 
     init {
         loadPayments()
@@ -86,9 +89,13 @@ class PaymentHistoryViewModel @Inject constructor(
                     val routePeriod = periods.firstOrNull { period ->
                         initialStart <= period.endDate && initialEnd >= period.startDate
                     } ?: currentPeriod
-                    val defaultPeriod = _uiState.value.selectedPeriod?.let { selected ->
-                        periods.firstOrNull { it.endDate == selected.endDate }
-                    } ?: routePeriod
+                    // Tras la primera carga se respeta lo que se eligió, incluido "Todos".
+                    val defaultPeriod = if (!hasLoaded) routePeriod else {
+                        _uiState.value.selectedPeriod?.let { selected ->
+                            periods.firstOrNull { it.endDate == selected.endDate } ?: selected
+                        }
+                    }
+                    hasLoaded = true
 
                     val filtered = filterPayments(paymentDetails, defaultPeriod)
 
@@ -103,12 +110,14 @@ class PaymentHistoryViewModel @Inject constructor(
                             error = null
                         )
                     }
+                } else {
+                    _uiState.update { it.copy(card = null, isLoading = false, error = "La tarjeta ya no existe") }
                 }
             }
         }
     }
 
-    fun selectPeriod(period: BillingPeriod) {
+    fun selectPeriod(period: BillingPeriod?) {
         _uiState.update {
             it.copy(
                 selectedPeriod = period,

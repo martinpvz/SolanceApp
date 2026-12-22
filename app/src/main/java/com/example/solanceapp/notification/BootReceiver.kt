@@ -21,9 +21,19 @@ class BootReceiver : BroadcastReceiver() {
         fun creditCardDao(): CreditCardDao
     }
 
+    private companion object {
+        /** Todo lo que borra las alarmas o cambia la hora local a la que deben sonar. */
+        val RESCHEDULE_ACTIONS = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            "android.intent.action.QUICKBOOT_POWERON",
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_TIME_CHANGED,
+        )
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
-            intent.action != "android.intent.action.QUICKBOOT_POWERON") return
+        if (intent.action !in RESCHEDULE_ACTIONS) return
 
         val entry = EntryPointAccessors.fromApplication(
             context.applicationContext,

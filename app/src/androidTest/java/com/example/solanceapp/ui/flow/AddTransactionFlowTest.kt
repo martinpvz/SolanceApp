@@ -53,8 +53,8 @@ class AddTransactionFlowTest {
             composeTestRule.onAllNodesWithText("Tarjeta pruebas").fetchSemanticsNodes().isNotEmpty()
         }
         composeTestRule.onNodeWithText("Compra").performClick()
-        composeTestRule.onNodeWithText("NUEVA COMPRA").assertExists()
-        composeTestRule.onNodeWithText("BBVA · 1234").performClick()
+        composeTestRule.onNodeWithText("Nueva compra").assertExists()
+        composeTestRule.onNodeWithText("BBVA México · 1234").performClick()
     }
 
     @Test

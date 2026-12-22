@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.SolanceApp" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.SolanceApp" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Mismo fondo que la app: evita un destello al abrirla. -->
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
 </resources>

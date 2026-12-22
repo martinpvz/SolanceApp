@@ -1,0 +1,169 @@
+package com.example.solanceapp.ui
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.room.Room
+import com.example.solanceapp.MainActivity
+import com.example.solanceapp.data.database.AppDatabase
+import com.example.solanceapp.data.preferences.UserPreferencesRepository
+import com.example.solanceapp.data.repository.FinanceRepository
+import com.example.solanceapp.di.DataModule
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import dagger.hilt.android.testing.UninstallModules
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Recorre la app real (actividad, navegación y Room en memoria) como lo haría una persona. */
+@HiltAndroidTest
+@UninstallModules(DataModule::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = HiltTestApplication::class, sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
+class AppFlowTest {
+    @Module
+    @InstallIn(SingletonComponent::class)
+    object InMemoryData {
+        @Provides @Singleton
+        fun database(@ApplicationContext context: Context): AppDatabase =
+            Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+
+        @Provides @Singleton
+        fun repository(db: AppDatabase) = FinanceRepository(
+            db, db.creditCardDao(), db.transactionDao(), db.paymentDao(), db.userProfileDao(), db.installmentPaymentDao(),
+        )
+
+        @Provides fun cards(db: AppDatabase) = db.creditCardDao()
+        @Provides fun transactions(db: AppDatabase) = db.transactionDao()
+        @Provides fun payments(db: AppDatabase) = db.paymentDao()
+        @Provides fun profile(db: AppDatabase) = db.userProfileDao()
+        @Provides fun installments(db: AppDatabase) = db.installmentPaymentDao()
+
+        @Provides @Singleton
+        fun preferences(@ApplicationContext context: Context) = UserPreferencesRepository(context)
+    }
+
+    @get:Rule(order = 0) val hilt = HiltAndroidRule(this)
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
+
+    @Inject lateinit var repository: FinanceRepository
+    @Inject lateinit var preferences: UserPreferencesRepository
+
+    @Before fun setup() {
+        hilt.inject()
+        runBlocking {
+            preferences.setBiometricEnabled(false)
+            preferences.setOnboardingSeen(true)
+        }
+        waitFor("Agrega tu primera tarjeta para empezar.")
+    }
+
+    private fun waitFor(text: String) = compose.waitUntil(10_000) {
+        compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun waitGone(text: String) = compose.waitUntil(10_000) {
+        compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()
+    }
+
+    private fun addCard() {
+        compose.onNodeWithText("Agregar tarjeta").performClick()
+        waitFor("Nueva tarjeta")
+        mapOf("Nombre" to "Tarjeta prueba", "Últimos 4 dígitos" to "1234", "Límite de crédito" to "10000",
+            "Día de corte" to "15", "Día de pago" to "5").forEach { (field, value) ->
+            compose.onNodeWithContentDescription(field).performScrollTo().performTextInput(value)
+        }
+        compose.onNodeWithText("Agregar tarjeta").performClick()
+        waitGone("Nueva tarjeta")
+        waitFor("Tarjeta prueba")
+    }
+
+    @Test fun purchaseAndPaymentTravelThroughEveryTab() {
+        addCard()
+        compose.onNodeWithText("Compra").performClick()
+        waitFor("Nueva compra")
+        waitFor("BBVA México · 1234")
+        compose.onNodeWithText("BBVA México · 1234").performClick()
+        compose.onNodeWithContentDescription("¿Dónde compraste?").performTextInput("Café prueba")
+        listOf("5", "0", "0").forEach { compose.onNodeWithContentDescription("Tecla $it").performClick() }
+        compose.onNodeWithText("Registrar compra").performClick()
+        waitGone("Nueva compra")
+        waitFor("Café prueba")
+        assertEquals(500.0, runBlocking { repository.getAllTransactions().first() }.single().amount, 0.0)
+
+        compose.onNodeWithText("Movimientos").performClick()
+        waitFor("Total de 1 compra")
+        compose.onNodeWithText("Análisis").performClick()
+        waitFor("Ritmo de gasto")
+        compose.onNodeWithText("Más").performClick()
+        waitFor("Bloqueo biométrico")
+        compose.onNodeWithText("Ajustes").assertIsDisplayed()
+        compose.onNodeWithText("Tema y color").performClick()
+        waitFor("Color de acento")
+        compose.onNodeWithContentDescription("Volver").performClick()
+        waitFor("Bloqueo biométrico")
+        compose.onNodeWithText("Inicio").performClick()
+        waitFor("Gastos activos")
+
+        // La tarjeta viaja de Inicio a su detalle y de vuelta.
+        compose.onAllNodesWithText("Tarjeta prueba").onFirst().performClick()
+        waitFor("Ciclo abierto")
+        compose.onNodeWithText("Pago").performClick()
+        waitFor("Nuevo pago")
+        waitFor("Debes $500.00")
+        compose.onNodeWithText("Todo").performClick()
+        compose.onNodeWithText("Registrar pago").performClick()
+        waitGone("Nuevo pago")
+        waitFor("BBVA México · 1234")
+        // El ciclo abierto puede quedar debajo de la parte visible.
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ciclo abierto"))
+        assertEquals(500.0, runBlocking { repository.getAllPayments().first() }.single().amount, 0.0)
+        compose.onNodeWithContentDescription("Volver").performClick()
+        waitFor("Saldo total · 1 tarjeta")
+    }
+
+    @Test fun deletingACardReturnsHomeOnlyAfterItIsGone() {
+        addCard()
+        compose.onAllNodesWithText("Tarjeta prueba").onFirst().performClick()
+        waitFor("Ciclo abierto")
+        compose.onNodeWithContentDescription("Eliminar tarjeta").performClick()
+        compose.onNodeWithText("Eliminar").performClick()
+        waitFor("Agrega tu primera tarjeta para empezar.")
+        assertEquals(0, runBlocking { repository.getAllCards().first() }.size)
+    }
+
+    @Test fun rotationKeepsTheCurrentScreen() {
+        addCard()
+        compose.onNodeWithText("Movimientos").performClick()
+        waitFor("Aún no hay movimientos")
+        compose.activityRule.scenario.recreate()
+        waitFor("Aún no hay movimientos")
+    }
+}

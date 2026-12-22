@@ -1,45 +1,90 @@
 package com.example.solanceapp.ui.screens
 
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import com.example.solanceapp.ui.theme.springTap
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Policy
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.example.solanceapp.BuildConfig
 import com.example.solanceapp.biometric.BiometricAuthManager
 import com.example.solanceapp.biometric.BiometricAvailability
 import com.example.solanceapp.biometric.getUserMessage
-import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.data.preferences.ThemeMode
+import com.example.solanceapp.data.preferences.UserPreferencesRepository
+import com.example.solanceapp.ui.components.BigButton
+import com.example.solanceapp.ui.components.ConfirmDialog
+import com.example.solanceapp.ui.components.SolSettingRow
+import com.example.solanceapp.ui.components.SolSettingsGroup
+import com.example.solanceapp.ui.components.SolSheet
+import com.example.solanceapp.ui.components.SolSurface
+import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.theme.LocalAccent
+import com.example.solanceapp.ui.theme.SolanceDesign
+import com.example.solanceapp.utils.BankPurchaseParser
+import com.example.solanceapp.utils.FormatUtils
+import com.example.solanceapp.utils.NotificationListenerChecker
+import com.example.solanceapp.utils.ParsedBankPurchase
 import com.example.solanceapp.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+private const val PRIVACY_URL = "https://solance-privacidad.philustrar.chatgpt.site"
+
+private enum class SettingsDialog { EXPORT, IMPORT_PASSWORD, IMPORT_CONFIRM, DETECTION_ACCESS, DETECTION_TEST }
+
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
@@ -47,629 +92,249 @@ fun SettingsScreen(
     onNavigateToProfile: () -> Unit,
     onNavigateToTheme: () -> Unit,
     onNavigateToNotifications: () -> Unit,
-    preferencesRepository: UserPreferencesRepository
+    preferencesRepository: UserPreferencesRepository,
+    showBack: Boolean = false,
 ) {
-    val uiState by viewModel.uiState.collectAsState()
-    val themeMode by preferencesRepository.themeModeFlow.collectAsState(initial = ThemeMode.SYSTEM)
+    val state by viewModel.uiState.collectAsState()
+    val themeMode by preferencesRepository.themeModeFlow.collectAsState(ThemeMode.SYSTEM)
+    val hideAmounts by preferencesRepository.hideAmountsFlow.collectAsState(false)
+    val biometricEnabled by preferencesRepository.biometricEnabledFlow.collectAsState(false)
     val context = LocalContext.current
-    val snackbarHostState = remember { SnackbarHostState() }
-    
-    var showImportConfirmation by remember { mutableStateOf(false) }
-    var showExportPassword by remember { mutableStateOf(false) }
-    var showImportPassword by remember { mutableStateOf(false) }
-    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingImportPassword by remember { mutableStateOf("") }
-    
-    // File picker para importar
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let {
-            pendingImportUri = it
-            showImportPassword = true
-        }
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    var dialog by rememberSaveable { mutableStateOf<SettingsDialog?>(null) }
+    var importUri by remember { mutableStateOf<Uri?>(null) }
+    var importPassword by remember { mutableStateOf("") }
+    val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) { importUri = uri; dialog = SettingsDialog.IMPORT_PASSWORD }
     }
-    
-    // Mostrar mensajes
-    LaunchedEffect(uiState.successMessage) {
-        uiState.successMessage?.let { message ->
-            snackbarHostState.showSnackbar(message)
-            viewModel.clearMessages()
-        }
+    val biometrics = remember { BiometricAuthManager(context) }
+    val accent = LocalAccent.current
+
+    LaunchedEffect(state.successMessage) {
+        state.successMessage?.let { snackbar.showSnackbar(it); viewModel.clearMessages() }
     }
-    
-    LaunchedEffect(uiState.error) {
-        uiState.error?.let { error ->
-            snackbarHostState.showSnackbar(
-                message = error,
-                duration = SnackbarDuration.Long
-            )
-            viewModel.clearMessages()
-        }
+    LaunchedEffect(state.error) {
+        state.error?.let { snackbar.showSnackbar(it, duration = SnackbarDuration.Long); viewModel.clearMessages() }
     }
-    
-    // Compartir archivo exportado
-    LaunchedEffect(uiState.exportedFileUri) {
-        uiState.exportedFileUri?.let { uri ->
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+    LaunchedEffect(state.exportedFileUri) {
+        state.exportedFileUri?.let { uri ->
+            val share = Intent(Intent.ACTION_SEND).apply {
                 type = "application/octet-stream"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(shareIntent, "Compartir backup"))
+            context.startActivity(Intent.createChooser(share, "Guardar respaldo"))
             viewModel.consumeExportedFile()
         }
     }
 
-    if (showExportPassword) {
-        BackupPasswordDialog(
-            title = "Proteger respaldo",
-            supportingText = "Usa una contraseña de al menos 8 caracteres. La necesitarás para restaurar el archivo.",
-            requireConfirmation = true,
-            allowBlank = false,
-            onConfirm = { password ->
-                showExportPassword = false
-                viewModel.exportData(password)
-            },
-            onDismiss = { showExportPassword = false },
-        )
-    }
+    val detection = rememberDetection(preferencesRepository)
 
-    if (showImportPassword) {
-        BackupPasswordDialog(
-            title = "Abrir respaldo",
-            supportingText = "Ingresa la contraseña. Déjala vacía solo para respaldos JSON antiguos.",
-            requireConfirmation = false,
-            allowBlank = true,
-            onConfirm = { password ->
-                pendingImportPassword = password
-                showImportPassword = false
-                showImportConfirmation = true
-            },
-            onDismiss = {
-                showImportPassword = false
-                pendingImportUri = null
-            },
-        )
-    }
-    
-    // Diálogo de confirmación para importar
-    if (showImportConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showImportConfirmation = false },
-            title = { Text("⚠️ Confirmar importación") },
-            text = { 
-                Text(
-                    "Esta acción borrará todos los datos actuales y los reemplazará " +
-                    "con los datos del archivo de respaldo.\n\n" +
-                    "¿Estás seguro de continuar?"
-                ) 
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        pendingImportUri?.let { viewModel.importData(it, pendingImportPassword) }
-                        showImportConfirmation = false
-                        pendingImportUri = null
-                        pendingImportPassword = ""
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error
-                    )
-                ) {
-                    Text("Sí, importar")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showImportConfirmation = false
-                    pendingImportUri = null
-                    pendingImportPassword = ""
-                }) {
-                    Text("Cancelar")
-                }
-            }
-        )
-    }
-    
-    Scaffold(
-        containerColor = com.example.solanceapp.ui.theme.SolanceDesign.bg,
-        topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                com.example.solanceapp.ui.components.IconBtn(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Volver",
-                    onClick = onNavigateBack,
+    Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            SolTopBar("Ajustes", onBack = if (showBack) onNavigateBack else null)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                val profile = state.userProfile
+                ProfileCard(
+                    listOfNotNull(profile?.nombre, profile?.apellidos).filter { it.isNotBlank() }.joinToString(" "),
+                    profile?.email.orEmpty(), onNavigateToProfile,
                 )
-                Spacer(modifier = Modifier.padding(start = 12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    com.example.solanceapp.ui.components.Eyebrow(text = "CONFIGURACIÓN")
-                    Spacer(modifier = Modifier.padding(top = 2.dp))
-                    Text(
-                        text = "Ajustes",
-                        color = com.example.solanceapp.ui.theme.SolanceDesign.text,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.6).sp,
-                    )
-                }
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-        ) {
-            // Profile hero
-            item {
-                ProfileHeaderCard(
-                    nombre = uiState.userProfile?.nombre ?: "Usuario",
-                    apellidos = uiState.userProfile?.apellidos ?: "",
-                    email = uiState.userProfile?.email ?: "Sin email",
-                    onEditClick = onNavigateToProfile,
-                )
-            }
-
-            // Cuenta
-            item {
-                com.example.solanceapp.ui.components.SolSettingsGroup(title = "CUENTA") {
-                    com.example.solanceapp.ui.components.SolSettingRow(
-                        icon = Icons.Default.Person,
-                        iconBg = LocalAccent.current,
-                        label = "Información personal",
-                        onClick = onNavigateToProfile,
-                    )
-                    com.example.solanceapp.ui.components.SolSettingRow(
-                        icon = Icons.Default.Notifications,
-                        iconBg = LocalAccent.current,
-                        label = "Notificaciones",
-                        onClick = onNavigateToNotifications,
-                        last = true,
-                    )
-                }
-            }
-
-            // Personalización
-            item {
-                com.example.solanceapp.ui.components.SolSettingsGroup(title = "PERSONALIZACIÓN") {
-                    com.example.solanceapp.ui.components.SolSettingRow(
-                        icon = Icons.Default.Palette,
-                        iconBg = LocalAccent.current,
-                        label = "Tema",
+                SolSettingsGroup("Personalización") {
+                    SolSettingRow(Icons.Default.Palette, accent, "Tema y color",
                         value = when (themeMode) {
                             ThemeMode.LIGHT -> "Claro"
                             ThemeMode.DARK -> "Oscuro"
-                            ThemeMode.SYSTEM -> "Auto"
-                        },
-                        onClick = onNavigateToTheme,
-                    )
-                    com.example.solanceapp.ui.components.SolSettingRow(
-                        icon = Icons.Default.AttachMoney,
-                        iconBg = LocalAccent.current,
-                        label = "Moneda",
-                        value = uiState.userProfile?.monedaPreferida ?: "MXN",
-                        onClick = onNavigateToProfile,
-                        last = true,
-                    )
+                            ThemeMode.SYSTEM -> "Automático"
+                        }, onClick = onNavigateToTheme)
+                    SolSettingRow(Icons.Default.Notifications, accent, "Recordatorios",
+                        detail = "Avisos de corte y de pago", onClick = onNavigateToNotifications, last = true)
                 }
-            }
-
-            // Seguridad (delegates to existing biometric section logic)
-            item {
-                BiometricSettingsSection(
-                    preferencesRepository = preferencesRepository,
-                    snackbarHostState = snackbarHostState,
-                )
-            }
-
-            // Datos
-            item {
-                com.example.solanceapp.ui.components.SolSettingsGroup(title = "DATOS") {
-                    com.example.solanceapp.ui.components.SolSettingRow(
-                        icon = Icons.Default.FileUpload,
-                        iconBg = LocalAccent.current,
-                        label = if (uiState.isExporting) "Exportando..." else "Exportar datos",
-                        value = "Cifrado",
-                        onClick = { if (!uiState.isExporting) showExportPassword = true },
-                    )
-                    com.example.solanceapp.ui.components.SolSettingRow(
-                        icon = Icons.Default.FileDownload,
-                        iconBg = LocalAccent.current,
-                        label = if (uiState.isImporting) "Importando..." else "Importar datos",
-                        onClick = {
-                            if (!uiState.isImporting) importLauncher.launch("*/*")
-                        },
-                        last = true,
-                    )
-                }
-            }
-
-            // Acerca
-            item {
-                com.example.solanceapp.ui.components.SolSettingsGroup(title = "ACERCA DE") {
-                    com.example.solanceapp.ui.components.SolSettingRow(
-                        icon = Icons.Default.Info,
-                        iconBg = LocalAccent.current,
-                        label = "Política de privacidad",
-                        onClick = {
-                            try {
-                                context.startActivity(Intent(Intent.ACTION_VIEW,
-                                    Uri.parse("https://solance-privacidad.philustrar.chatgpt.site")))
-                            } catch (_: android.content.ActivityNotFoundException) {
-                                android.widget.Toast.makeText(context, "No hay un navegador disponible", android.widget.Toast.LENGTH_LONG).show()
+                SolSettingsGroup("Seguridad y privacidad") {
+                    SolSettingRow(Icons.Default.Fingerprint, accent, "Bloqueo biométrico",
+                        detail = "Pide tu huella o rostro al abrir", toggle = biometricEnabled,
+                        onToggleChange = { enable ->
+                            val availability = biometrics.canAuthenticate()
+                            val activity = context as? FragmentActivity
+                            when {
+                                !enable -> scope.launch { preferencesRepository.setBiometricEnabled(false) }
+                                availability !is BiometricAvailability.Available ->
+                                    scope.launch { snackbar.showSnackbar(availability.getUserMessage()) }
+                                activity != null -> biometrics.authenticate(
+                                    activity, "Activar bloqueo biométrico", "Confirma que eres tú", "Cancelar",
+                                    onSuccess = { scope.launch { preferencesRepository.setBiometricEnabled(true) } },
+                                    onError = { _, message -> scope.launch { snackbar.showSnackbar(message) } },
+                                    onFailed = {},
+                                )
                             }
-                        },
-                    )
-
-                    com.example.solanceapp.ui.components.SolSettingRow(
-                        icon = Icons.Default.Info,
-                        iconBg = com.example.solanceapp.ui.theme.SolanceDesign.textFaint,
-                        label = "Versión",
-                        value = com.example.solanceapp.BuildConfig.VERSION_NAME,
-                        last = true,
-                    )
+                        })
+                    SolSettingRow(Icons.Default.VisibilityOff, accent, "Ocultar montos", detail = "Muestra puntos en vez de cifras",
+                        toggle = hideAmounts, onToggleChange = { scope.launch { preferencesRepository.setHideAmounts(it) } }, last = true)
                 }
-            }
-            
-            // Version footer
-            item {
-                Text(
-                    text = "Solance " + com.example.solanceapp.BuildConfig.VERSION_NAME,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                        .wrapContentWidth(Alignment.CenterHorizontally)
-                )
+                SolSettingsGroup("Detección de compras") {
+                    SolSettingRow(Icons.Default.NotificationsActive, accent, "Leer avisos del banco",
+                        detail = "Experimental. Te propone la compra y tú la confirmas.", toggle = detection.enabled,
+                        onToggleChange = { enable ->
+                            when {
+                                !enable -> detection.set(false)
+                                detection.hasAccess -> detection.set(true)
+                                else -> dialog = SettingsDialog.DETECTION_ACCESS
+                            }
+                        })
+                    SolSettingRow(Icons.Default.Science, accent, "Probar con un aviso",
+                        onClick = { dialog = SettingsDialog.DETECTION_TEST }, last = true)
+                }
+                SolSettingsGroup("Respaldo") {
+                    SolSettingRow(Icons.Default.FileUpload, accent, if (state.isExporting) "Exportando…" else "Exportar datos",
+                        detail = "Archivo cifrado con tu contraseña", onClick = { if (!state.isExporting) dialog = SettingsDialog.EXPORT })
+                    SolSettingRow(Icons.Default.FileDownload, accent, if (state.isImporting) "Importando…" else "Importar datos",
+                        detail = "Reemplaza lo que hay en la app", onClick = { if (!state.isImporting) pickBackup.launch("*/*") }, last = true)
+                }
+                SolSettingsGroup("Acerca de") {
+                    SolSettingRow(Icons.Default.Policy, accent, "Política de privacidad", onClick = {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL)))
+                        } catch (_: ActivityNotFoundException) {
+                            scope.launch { snackbar.showSnackbar("No hay un navegador disponible") }
+                        }
+                    })
+                    SolSettingRow(Icons.Default.Info, accent, "Versión", value = BuildConfig.VERSION_NAME, last = true)
+                }
+                Box(Modifier.navigationBarsPadding().padding(bottom = SolanceDesign.tabBarSpace))
             }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = SolanceDesign.tabBarSpace))
     }
-}
 
-@Composable
-private fun BackupPasswordDialog(
-    title: String,
-    supportingText: String,
-    requireConfirmation: Boolean,
-    allowBlank: Boolean,
-    onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var password by remember { mutableStateOf("") }
-    var confirmation by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(supportingText, style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it; error = null },
-                    label = { Text("Contraseña") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                )
-                if (requireConfirmation) {
-                    OutlinedTextField(
-                        value = confirmation,
-                        onValueChange = { confirmation = it; error = null },
-                        label = { Text("Confirmar contraseña") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                    )
-                }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    error = when {
-                        !allowBlank && password.length < 8 -> "Usa al menos 8 caracteres"
-                        password.isNotEmpty() && password.length < 8 -> "Usa al menos 8 caracteres o déjala vacía para JSON antiguo"
-                        requireConfirmation && password != confirmation -> "Las contraseñas no coinciden"
-                        else -> null
-                    }
-                    if (error == null) onConfirm(password)
-                }
-            ) { Text("Continuar") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
-    )
-}
-
-@Composable
-private fun ProfileHeaderCard(
-    nombre: String,
-    apellidos: String,
-    email: String,
-    onEditClick: () -> Unit
-) {
-    val initial = (nombre.firstOrNull() ?: 'U').uppercaseChar().toString()
-    val sd = com.example.solanceapp.ui.theme.SolanceDesign
-    val accent = LocalAccent.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(
-                Brush.linearGradient(listOf(accent.copy(alpha = 0.10f), accent.copy(alpha = 0.05f)))
-            )
-            .border(1.dp, sd.line, RoundedCornerShape(22.dp))
-            .springTap(onClick = onEditClick)
-            .padding(18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.7f)))),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = initial,
-                color = sd.onAccent,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.ExtraBold,
-            )
-        }
-        Spacer(modifier = Modifier.padding(start = 14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = if (nombre.isNotEmpty()) "$nombre $apellidos".trim() else "Usuario",
-                color = sd.text,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.2).sp,
-                maxLines = 1,
-            )
-            if (email.isNotEmpty() && email != "Sin email") {
-                Text(
-                    text = email,
-                    color = sd.textDim,
-                    fontFamily = com.example.solanceapp.ui.theme.SolMono,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                )
-            }
-        }
-        Icon(
-            imageVector = Icons.Default.Edit,
-            contentDescription = "Editar",
-            tint = sd.textFaint,
-            modifier = Modifier.size(18.dp),
+    val close = { dialog = null }
+    val cancelImport = { dialog = null; importUri = null; importPassword = "" }
+    when (dialog) {
+        SettingsDialog.EXPORT -> PasswordSheet("Protege tu respaldo", "La necesitarás para restaurarlo. No hay forma de recuperarla.",
+            isNew = true, onConfirm = { dialog = null; viewModel.exportData(it) }, onDismiss = close)
+        SettingsDialog.IMPORT_PASSWORD -> PasswordSheet("Abre tu respaldo", "Escribe la contraseña del archivo. Déjala vacía solo si es un respaldo JSON antiguo.",
+            isNew = false, onConfirm = { importPassword = it; dialog = SettingsDialog.IMPORT_CONFIRM }, onDismiss = cancelImport)
+        SettingsDialog.IMPORT_CONFIRM -> ConfirmDialog(
+            title = "¿Reemplazar tus datos?",
+            message = "Se borrarán las tarjetas, compras y pagos que hay en la app y se cargarán los del respaldo.",
+            confirmLabel = "Reemplazar", destructive = true,
+            onConfirm = { importUri?.let { viewModel.importData(it, importPassword) }; cancelImport() },
+            onDismiss = cancelImport,
         )
+        SettingsDialog.DETECTION_ACCESS -> ConfirmDialog(
+            title = "Permite leer notificaciones",
+            message = "Android te pedirá dar acceso a Solance. Los avisos se leen en tu teléfono y no salen de él. " +
+                "Cada banco los redacta distinto: revisa monto, moneda y tarjeta antes de guardar.",
+            confirmLabel = "Abrir permisos",
+            onConfirm = {
+                dialog = null
+                detection.awaitAccess()
+                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            },
+            onDismiss = close,
+        )
+        SettingsDialog.DETECTION_TEST -> DetectionTestSheet(close)
+        null -> Unit
     }
 }
 
+/** La detección solo está activa si la persona la encendió y Android mantiene el permiso. */
+private class Detection(
+    val enabled: Boolean,
+    val hasAccess: Boolean,
+    val set: (Boolean) -> Unit,
+    val awaitAccess: () -> Unit,
+)
 
 @Composable
-private fun BiometricSettingsSection(
-    preferencesRepository: UserPreferencesRepository,
-    snackbarHostState: SnackbarHostState,
-) {
+private fun rememberDetection(preferences: UserPreferencesRepository): Detection {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    
-    val biometricManager = remember { BiometricAuthManager(context) }
-    val biometricAvailability = remember { biometricManager.canAuthenticate() }
-    
-    val isBiometricEnabled by preferencesRepository.biometricEnabledFlow.collectAsState(initial = false)
-    val isBankNotificationsEnabled by preferencesRepository.bankNotificationsEnabled.collectAsState(initial = false)
-    
-    val isAvailable = biometricAvailability is BiometricAvailability.Available
-    
-    // Necesitamos la activity para autenticación
-    val activity = context as? androidx.fragment.app.FragmentActivity
-    
-    var showNotificationPermissionDialog by remember { mutableStateOf(false) }
-    var showDetectionPreview by remember { mutableStateOf(false) }
-    var pendingNotificationPermissionCheck by remember { mutableStateOf(false) }
-    var hasSyncedWithSystem by remember { mutableStateOf(false) }
-    var userDisabledFeature by remember { mutableStateOf(false) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    DisposableEffect(lifecycleOwner, isBankNotificationsEnabled, pendingNotificationPermissionCheck, userDisabledFeature) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                val checker = com.example.solanceapp.utils.NotificationListenerChecker
-                val serviceEnabled = checker.isNotificationServiceEnabled(context)
-
-                if (serviceEnabled) {
-                    if (pendingNotificationPermissionCheck && !isBankNotificationsEnabled) {
-                        scope.launch {
-                            preferencesRepository.setBankNotificationsEnabled(true)
-                        }
-                        userDisabledFeature = false
-                        android.widget.Toast.makeText(
-                            context,
-                            "Acceso a notificaciones concedido",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                    } else if (!hasSyncedWithSystem && !isBankNotificationsEnabled && !userDisabledFeature) {
-                        scope.launch {
-                            preferencesRepository.setBankNotificationsEnabled(true)
-                        }
-                        userDisabledFeature = false
-                    } else if (pendingNotificationPermissionCheck) {
-                        android.widget.Toast.makeText(
-                            context,
-                            "El acceso a notificaciones ya estaba activo",
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                } else {
-                    if (isBankNotificationsEnabled) {
-                        scope.launch {
-                            preferencesRepository.setBankNotificationsEnabled(false)
-                        }
-                        android.widget.Toast.makeText(
-                            context,
-                            "Activa el acceso a notificaciones para usar la detección de compras",
-                            android.widget.Toast.LENGTH_LONG
-                        ).show()
-                        userDisabledFeature = true
-                    } else if (pendingNotificationPermissionCheck) {
-                        android.widget.Toast.makeText(
-                            context,
-                            "No se concedió el acceso a notificaciones",
-                            android.widget.Toast.LENGTH_LONG
-                        ).show()
-                    }
-                    if (!isBankNotificationsEnabled) {
-                        userDisabledFeature = true
-                    }
-                }
-
-                pendingNotificationPermissionCheck = false
-                hasSyncedWithSystem = true
-            }
+    val wanted by preferences.bankNotificationsEnabled.collectAsState(false)
+    var hasAccess by remember { mutableStateOf(NotificationListenerChecker.isNotificationServiceEnabled(context)) }
+    var awaiting by rememberSaveable { mutableStateOf(false) }
+    LifecycleResumeEffect(awaiting) {
+        hasAccess = NotificationListenerChecker.isNotificationServiceEnabled(context)
+        // Solo se enciende si la persona fue a dar el permiso desde aquí.
+        if (awaiting && hasAccess) {
+            awaiting = false
+            scope.launch { preferences.setBankNotificationsEnabled(true) }
         }
-
-        lifecycleOwner.lifecycle.addObserver(observer)
-
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
+        onPauseOrDispose { }
     }
-    
-    com.example.solanceapp.ui.components.SolSettingsGroup(title = "SEGURIDAD") {
-        com.example.solanceapp.ui.components.SolSettingRow(
-            icon = Icons.Default.Fingerprint,
-            iconBg = LocalAccent.current,
-            label = "Bloqueo biométrico",
-            toggle = isBiometricEnabled,
-            onToggleChange = { enabled ->
-                if (enabled && !isAvailable) {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(biometricAvailability.getUserMessage())
-                    }
-                } else if (enabled && activity != null) {
-                    biometricManager.authenticate(
-                        activity = activity,
-                        title = "Activar autenticación biométrica",
-                        subtitle = "Verifica tu identidad para activar esta función",
-                        negativeButtonText = "Cancelar",
-                        onSuccess = {
-                            scope.launch {
-                                preferencesRepository.setBiometricEnabled(true)
-                                snackbarHostState.showSnackbar("Bloqueo biométrico activado")
-                            }
-                        },
-                        onError = { _, errorMessage ->
-                            scope.launch { snackbarHostState.showSnackbar("Error: $errorMessage") }
-                        },
-                        onFailed = {
-                            scope.launch { snackbarHostState.showSnackbar("Autenticación fallida") }
-                        }
-                    )
-                } else if (!enabled) {
-                    scope.launch {
-                        preferencesRepository.setBiometricEnabled(false)
-                        snackbarHostState.showSnackbar("Bloqueo biométrico desactivado")
-                    }
-                }
-            },
-        )
-        com.example.solanceapp.ui.components.SolSettingRow(
-            icon = Icons.Default.NotificationsActive,
-            iconBg = LocalAccent.current,
-            label = "Detección de compras",
-            toggle = isBankNotificationsEnabled,
-            onToggleChange = { enabled ->
-                if (enabled) {
-                    showNotificationPermissionDialog = true
-                    pendingNotificationPermissionCheck = true
-                    userDisabledFeature = false
-                } else {
-                    pendingNotificationPermissionCheck = false
-                    userDisabledFeature = true
-                    scope.launch {
-                        preferencesRepository.setBankNotificationsEnabled(false)
-                        snackbarHostState.showSnackbar("Detección desactivada")
-                    }
-                }
-            },
-            last = true,
-        )
-    }
-    
-    TextButton(onClick = { showDetectionPreview = true }) { Text("Probar una notificación de compra") }
-    if (showDetectionPreview) PurchaseDetectionPreview { showDetectionPreview = false }
-    if (showNotificationPermissionDialog) {
-        AlertDialog(
-            onDismissRequest = {
-                showNotificationPermissionDialog = false
-                pendingNotificationPermissionCheck = false
-            },
-            icon = { Icon(Icons.Default.NotificationsActive, contentDescription = null) },
-            title = { Text("Detección de Compras") },
-            text = {
-                Text(
-                    "Esta función experimental lee notificaciones bancarias para detectar compras automáticamente.\n\n" +
-                    "Para activarla, debes permitir acceso a notificaciones en la siguiente pantalla.\n\n" +
-                    "La compatibilidad depende del formato que use cada banco; revisa siempre monto, moneda y tarjeta antes de guardar."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showNotificationPermissionDialog = false
-                        // Abrir ajustes de acceso a notificaciones
-                        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                        context.startActivity(intent)
-                    }
-                ) {
-                    Text("Abrir ajustes")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showNotificationPermissionDialog = false
-                        pendingNotificationPermissionCheck = false
-                    }
-                ) {
-                    Text("Cancelar")
-                }
+    return Detection(wanted && hasAccess, hasAccess, { scope.launch { preferences.setBankNotificationsEnabled(it) } }, { awaiting = true })
+}
+
+@Composable
+private fun ProfileCard(name: String, email: String, onClick: () -> Unit) {
+    SolSurface(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp).fillMaxWidth(), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(56.dp).clip(CircleShape).background(LocalAccent.current), contentAlignment = Alignment.Center) {
+                Text((name.firstOrNull() ?: 'S').uppercase(), color = SolanceDesign.onAccent, style = MaterialTheme.typography.headlineMedium)
             }
-        )
+            Column(Modifier.weight(1f)) {
+                Text(name.ifBlank { "Agrega tu nombre" }, color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(email.ifBlank { "Tus datos personales" }, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Outlined.Edit, "Editar perfil", Modifier.size(20.dp), tint = SolanceDesign.textDim)
+        }
     }
 }
 
+@Composable
+private fun PasswordSheet(title: String, message: String, isNew: Boolean, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    var password by remember { mutableStateOf("") }
+    var repeat by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    SolSheet(title, onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(message, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
+            PasswordField("Contraseña", password, error.takeIf { !isNew || password.length < 8 }) { password = it; error = null }
+            if (isNew) PasswordField("Repite la contraseña", repeat, error.takeIf { password.length >= 8 }) { repeat = it; error = null }
+            BigButton(if (isNew) "Exportar" else "Continuar", {
+                error = when {
+                    (isNew || password.isNotEmpty()) && password.length < 8 -> "Usa al menos 8 caracteres"
+                    isNew && password != repeat -> "Las contraseñas no coinciden"
+                    else -> null
+                }
+                if (error == null) onConfirm(password)
+            }, Modifier.fillMaxWidth())
+        }
+    }
+}
 
 @Composable
-private fun PurchaseDetectionPreview(onDismiss: () -> Unit) {
+private fun PasswordField(label: String, value: String, error: String?, onChange: (String) -> Unit) = OutlinedTextField(
+    value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+    isError = error != null, supportingText = error?.let { { Text(it) } },
+    visualTransformation = PasswordVisualTransformation(),
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+)
+
+@Composable
+private fun DetectionTestSheet(onDismiss: () -> Unit) {
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var checked by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<com.example.solanceapp.utils.ParsedBankPurchase?>(null) }
-    AlertDialog(onDismissRequest=onDismiss, title={ Text("Probar detección") }, text={
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Text("Copia una notificación bancaria para revisar el importe, comercio y tarjeta. Es una vista previa local.")
-            OutlinedTextField(value=title,onValueChange={title=it;checked=false},label={Text("Título de la notificación")},modifier=Modifier.fillMaxWidth())
-            OutlinedTextField(value=body,onValueChange={body=it;checked=false},label={Text("Texto de la notificación")},modifier=Modifier.fillMaxWidth(),minLines=3,maxLines=6)
+    var result by remember { mutableStateOf<ParsedBankPurchase?>(null) }
+    SolSheet("Probar con un aviso", onDismiss) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("Pega el texto de un aviso de tu banco para ver qué entiende Solance. No se guarda nada.",
+                color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
+            OutlinedTextField(title, { title = it; checked = false }, Modifier.fillMaxWidth(), label = { Text("Título del aviso") }, singleLine = true)
+            OutlinedTextField(body, { body = it; checked = false }, Modifier.fillMaxWidth(), label = { Text("Texto del aviso") }, minLines = 3, maxLines = 6)
             if (checked) {
                 val purchase = result
-                if (purchase == null) Text("No se identifica una compra con importe. Revisa que el texto esté completo y que no sea un abono, rechazo o promoción.")
-                else Text("${com.example.solanceapp.utils.FormatUtils.formatCurrency(purchase.amount)} ${purchase.currencyCode}\n${purchase.merchant}\nTarjeta: ${purchase.cardLastDigits ?: "sin terminación; selección manual"}")
+                Text(
+                    if (purchase == null) "No parece una compra. Revisa que el texto esté completo y que no sea un abono, rechazo o promoción."
+                    else "${FormatUtils.formatCurrency(purchase.amount)} ${purchase.currencyCode} en ${purchase.merchant}\n" +
+                        (purchase.cardLastDigits?.let { "Tarjeta terminada en $it" } ?: "Sin terminación: tendrás que elegir la tarjeta"),
+                    color = if (purchase == null) SolanceDesign.warning else SolanceDesign.text, style = MaterialTheme.typography.titleSmall,
+                )
             }
+            BigButton("Probar", { result = BankPurchaseParser.parse(title, body); checked = true },
+                Modifier.fillMaxWidth(), enabled = body.isNotBlank())
         }
-    }, confirmButton={ TextButton(onClick={result=com.example.solanceapp.utils.BankPurchaseParser.parse(title,body);checked=true},enabled=body.isNotBlank()) { Text("Probar") } },
-        dismissButton={ TextButton(onClick=onDismiss) { Text("Cerrar") } })
+    }
 }

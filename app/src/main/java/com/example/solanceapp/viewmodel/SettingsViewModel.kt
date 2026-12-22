@@ -8,6 +8,8 @@ import com.example.solanceapp.data.export.DataExporter
 import com.example.solanceapp.data.export.DataImporter
 import com.example.solanceapp.data.model.UserProfile
 import com.example.solanceapp.data.repository.FinanceRepository
+import com.example.solanceapp.notification.NotificationHelper
+import kotlinx.coroutines.flow.first
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,7 +33,8 @@ data class SettingsUiState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repository: FinanceRepository,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val notificationHelper: NotificationHelper,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState(isLoading = true))
@@ -145,7 +148,13 @@ class SettingsViewModel @Inject constructor(
                 ) 
             }
             try {
+                val previousCards = repository.getAllCards().first()
                 val result = dataImporter.importData(uri, password.toCharArray())
+                if (result.isSuccess) {
+                    // El respaldo reemplaza las tarjetas y sus ids: los recordatorios también.
+                    previousCards.forEach { notificationHelper.cancelNotifications(it.id) }
+                    repository.getAllCards().first().forEach(notificationHelper::scheduleNotification)
+                }
                 result.fold(
                     onSuccess = { stats ->
                         _uiState.update {

@@ -1,12 +1,14 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -25,10 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.springTap
 import com.example.solanceapp.utils.FormatUtils
@@ -47,30 +46,31 @@ fun DateField(
     enabled: Boolean = true,
 ) {
     var showPicker by remember { mutableStateOf(false) }
-    val accent = LocalAccent.current
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .springTap(enabled = enabled, onClickLabel = "Cambiar fecha") { showPicker = true }
+            .heightIn(min = 64.dp)
+            .clip(RoundedCornerShape(18.dp))
             .background(SolanceDesign.surface)
-            .border(1.dp, SolanceDesign.line, RoundedCornerShape(16.dp))
-            .springTap(enabled = enabled) { showPicker = true }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(
-            imageVector = Icons.Default.CalendarMonth,
-            contentDescription = null,
-            tint = if (enabled) accent else SolanceDesign.textFaint,
-        )
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = "$label · ${FormatUtils.formatLongDate(value)}",
-            color = if (enabled) SolanceDesign.text else SolanceDesign.textDim,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Icon(Icons.Default.CalendarMonth, null, Modifier.size(20.dp), tint = SolanceDesign.textDim)
+        Column {
+            Text(label, color = SolanceDesign.textDim, style = MaterialTheme.typography.labelSmall)
+            Text(
+                when (FormatUtils.daysUntil(value)) {
+                    0 -> "Hoy"
+                    -1 -> "Ayer"
+                    else -> FormatUtils.formatLongDate(value)
+                },
+                color = if (enabled) SolanceDesign.text else SolanceDesign.textDim,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
     }
 
     if (showPicker) {

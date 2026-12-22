@@ -1,0 +1,163 @@
+package com.example.solanceapp.ui.theme
+
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+
+/** Duraciones y curvas compartidas, para que toda la app se mueva igual. */
+object SolMotion {
+    const val SHORT = 120
+    const val MEDIUM = 240
+    const val LONG = 420
+    const val CHART = 800
+    val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+val LocalSharedScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
+val LocalNavAnimatedScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/** Une la tarjeta de Inicio con la del detalle. Fuera de la navegación no hace nada. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.sharedCard(cardId: Long): Modifier {
+    val shared = LocalSharedScope.current ?: return this
+    val animated = LocalNavAnimatedScope.current ?: return this
+    return with(shared) {
+        this@sharedCard.sharedElement(
+            rememberSharedContentState("card-$cardId"),
+            animatedVisibilityScope = animated,
+            boundsTransform = BoundsTransform { _, _ -> spring(0.86f, 320f) },
+        )
+    }
+}
+
+/** Entrada escalonada: aparece y sube la primera vez que se muestra. */
+fun Modifier.appear(index: Int = 0): Modifier = composed {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    val progress = remember { Animatable(if (shown) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!shown) {
+            shown = true
+            progress.animateTo(1f, tween(SolMotion.LONG, delayMillis = index * 45, easing = SolMotion.Emphasized))
+        }
+    }
+    graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * 22.dp.toPx()
+    }
+}
+
+/** Avance de 0 a 1 para dibujar gráficas. Se repite cuando cambia [key]. */
+@Composable
+fun rememberChartProgress(key: Any?): State<Float> {
+    val progress = remember(key) { Animatable(0f) }
+    LaunchedEffect(key) { progress.animateTo(1f, tween(SolMotion.CHART, easing = SolMotion.Emphasized)) }
+    return progress.asState()
+}
+
+/** Pulsación con rebote. La escala vive en la capa gráfica y no recompone el contenido. */
+fun Modifier.springTap(
+    enabled: Boolean = true,
+    role: Role? = Role.Button,
+    onClickLabel: String? = null,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.97f else 1f,
+        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium),
+        label = "springTap",
+    )
+    this
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+            onClickLabel = onClickLabel,
+            role = role,
+            onClick = onClick,
+        )
+}
+
+/**
+ * Inclinación del teléfono entre -1 y 1. Solo escucha el sensor con la pantalla activa y
+ * respeta la opción del sistema de quitar animaciones.
+ */
+@Composable
+fun rememberDeviceTilt(): State<Offset> {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val tilt = remember { mutableStateOf(Offset.Zero) }
+    DisposableEffect(context, owner) {
+        val animationsOff = Settings.Global.getFloat(
+            context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+        ) == 0f
+        val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val sensor = if (animationsOff) null else manager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val target = Offset(
+                    (event.values[0] / 5f).coerceIn(-1f, 1f),
+                    ((event.values[1] - 6f) / 5f).coerceIn(-1f, 1f),
+                )
+                val next = tilt.value + (target - tilt.value) * 0.12f
+                if ((next - tilt.value).getDistance() > 0.002f) tilt.value = next
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> sensor?.let {
+                    manager?.registerListener(listener, it, SensorManager.SENSOR_DELAY_GAME)
+                }
+                Lifecycle.Event.ON_PAUSE -> manager?.unregisterListener(listener)
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            manager?.unregisterListener(listener)
+        }
+    }
+    return tilt
+}

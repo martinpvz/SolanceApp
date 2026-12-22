@@ -21,6 +21,13 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
+import com.example.solanceapp.di.ComputationDispatcher
+import java.time.LocalDate
 import javax.inject.Inject
 
 enum class TransactionSortOption {
@@ -70,6 +77,8 @@ data class CardDetailUiState(
     val filters: TransactionFilters = TransactionFilters(),
     val isLoading: Boolean = false,
     val error: String? = null,
+    val isDeleting: Boolean = false,
+    val isDeleted: Boolean = false,
 )
 
 data class TransactionWithPayments(
@@ -86,7 +95,9 @@ data class TransactionWithPayments(
 class CardDetailViewModel @Inject constructor(
     private val repository: FinanceRepository,
     private val notificationHelper: NotificationHelper,
-    savedStateHandle: SavedStateHandle
+    savedStateHandle: SavedStateHandle,
+    // Hilt entrega el hilo de cálculo; el valor por defecto mantiene deterministas las pruebas.
+    @ComputationDispatcher private val computation: CoroutineDispatcher = Dispatchers.Main,
 ) : ViewModel() {
 
     private val cardId: Long = savedStateHandle.get<Long>("cardId") ?: 0L
@@ -94,146 +105,118 @@ class CardDetailViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(CardDetailUiState(isLoading = true))
     val uiState: StateFlow<CardDetailUiState> = _uiState.asStateFlow()
 
+    private val today = MutableStateFlow(LocalDate.now())
+
     init {
         loadCardDetail()
     }
 
+    /** Cortes y plazos dependen de la fecha: al volver a la app otro día se recalculan. */
+    fun onResume() {
+        today.value = LocalDate.now()
+    }
+
     private fun loadCardDetail() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            try {
-                val cardFlow = repository.getCardById(cardId)
-                val transactionsFlow = repository.getTransactionsByCard(cardId)
-                val paymentsFlow = repository.getPaymentsByCard(cardId)
-
-                combine(
-                    cardFlow,
-                    transactionsFlow,
-                    paymentsFlow,
-                ) { card, transactions, payments ->
-                    Triple(card, transactions, payments)
-                }.catch { error ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            error = error.message ?: "Error desconocido"
-                        )
-                    }
-                }.collect { (card, transactions, payments) ->
-                    if (card != null) {
-                        val paymentsByTransaction = payments
-                            .filter { it.transactionId != null }
-                            .groupBy { it.transactionId!! }
-                        val allocations = PaymentAllocationCalculator.allocate(
-                            transactions,
-                            payments,
-                        )
-
-                        val transactionDetails = transactions.map { transaction ->
-                            val transactionPayments = paymentsByTransaction[transaction.id]
-                                ?.sortedByDescending { it.date } ?: emptyList()
-                            val allocation = requireNotNull(allocations[transaction.id])
-
-                            TransactionWithPayments(
-                                transaction = transaction,
-                                totalPaid = allocation.totalPaid,
-                                linkedPaid = allocation.linkedPaid,
-                                generalPaid = allocation.generalPaid,
-                                remainingAmount = allocation.remainingAmount,
-                                paidInstallments = InstallmentManager.fullyPaidMonths(
-                                    transaction,
-                                    allocation.totalPaid,
-                                ),
-                                payments = transactionPayments
-                            )
-                        }
-
-                        val financials = FinanceCalculator.calculate(card, transactions, payments)
-
-                        val currentPeriod = financials.nextStatement.period
-                        val currentPeriodPurchases = financials.openCycleCharges
-                        val currentPeriodPayments = financials.openCyclePayments
-                        val currentPeriodBalance = financials.nextStatement.amountToAvoidInterest
-
-                        val nextCutoffDate = BillingPeriodUtils.getNextCutoffDate(card.cutoffDay).time
-                        val nextPaymentDate = financials.nextStatement.period.paymentDueDate
-
-                        // Obtener períodos disponibles
-                        val availablePeriods = BillingPeriodUtils.getAvailablePeriods(
-                            card.cutoffDay,
-                            card.paymentDueDay
-                        ).sortedByDescending { it.endDate }
-
-                        // Obtener categorías disponibles
-                        val categories = transactions.map { it.category }.distinct().sorted()
-
-                        val currentFilters = _uiState.value.filters
-
-                        _uiState.update {
-                            it.copy(
-                                card = card,
-                                transactionDetails = transactionDetails,
+            combine(
+                repository.getCardById(cardId),
+                repository.getTransactionsByCard(cardId),
+                repository.getPaymentsByCard(cardId),
+                today,
+            ) { card, transactions, payments, _ -> card?.let { buildState(it, transactions, payments) } }
+                .conflate()
+                .flowOn(computation)
+                .catch { error ->
+                    _uiState.update { it.copy(isLoading = false, error = error.message ?: "Error desconocido") }
+                }
+                .collect { loaded ->
+                    _uiState.update { current ->
+                        when {
+                            loaded != null -> loaded.copy(
+                                filters = current.filters,
                                 filteredTransactionDetails = applyFilters(
-                                    transactionDetails,
-                                    currentFilters,
-                                    card,
+                                    loaded.transactionDetails, current.filters, loaded.card!!,
                                 ),
-                                outstandingBalance = financials.currentBalance,
-                                creditBalance = financials.creditBalance,
-                                availableCredit = financials.availableCredit,
-                                overLimitAmount = financials.overLimitAmount,
-                                usagePercentage = financials.usagePercentage,
-                                currentPeriod = currentPeriod,
-                                openCyclePeriod = financials.openCycle,
-                                availablePeriods = availablePeriods,
-                                currentPeriodPurchases = currentPeriodPurchases,
-                                currentPeriodPayments = currentPeriodPayments,
-                                currentPeriodBalance = currentPeriodBalance,
-                                statementIsClosed = financials.nextStatement.isClosed,
-                                statementClosingBalance = financials.nextStatement.closingBalance,
-                                statementPaymentsAfterClose = financials.nextStatement.paymentsAfterClose,
-                                nextCutoffDate = nextCutoffDate,
-                                nextPaymentDate = nextPaymentDate,
-                                availableCategories = categories,
-                                filters = currentFilters,
-                                isLoading = false,
-                                error = null
+                                error = current.error,
+                                isDeleting = current.isDeleting,
                             )
-                        }
-                    } else {
-                        _uiState.update {
-                            it.copy(
-                                card = null,
-                                isLoading = false,
-                                error = "Tarjeta no encontrada"
-                            )
+                            // La tarjeta desaparece por el borrado en curso: no es un error.
+                            current.isDeleting || current.isDeleted -> current
+                            else -> current.copy(card = null, isLoading = false, error = "Tarjeta no encontrada")
                         }
                     }
                 }
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        error = e.message ?: "Error al cargar detalles"
-                    )
-                }
-            }
         }
     }
 
+    private fun buildState(
+        card: CreditCard,
+        transactions: List<Transaction>,
+        payments: List<Payment>,
+    ): CardDetailUiState {
+        val paymentsByTransaction = payments.filter { it.transactionId != null }.groupBy { it.transactionId!! }
+        val allocations = PaymentAllocationCalculator.allocate(transactions, payments)
+        val financials = FinanceCalculator.calculate(card, transactions, payments)
+        val statement = financials.nextStatement
+        return CardDetailUiState(
+            card = card,
+            transactionDetails = transactions.map { transaction ->
+                val allocation = allocations.getValue(transaction.id)
+                TransactionWithPayments(
+                    transaction = transaction,
+                    totalPaid = allocation.totalPaid,
+                    linkedPaid = allocation.linkedPaid,
+                    generalPaid = allocation.generalPaid,
+                    remainingAmount = allocation.remainingAmount,
+                    paidInstallments = InstallmentManager.fullyPaidMonths(transaction, allocation.totalPaid),
+                    payments = paymentsByTransaction[transaction.id]?.sortedByDescending { it.date }.orEmpty(),
+                )
+            },
+            outstandingBalance = financials.currentBalance,
+            creditBalance = financials.creditBalance,
+            availableCredit = financials.availableCredit,
+            overLimitAmount = financials.overLimitAmount,
+            usagePercentage = financials.usagePercentage,
+            currentPeriod = statement.period,
+            openCyclePeriod = financials.openCycle,
+            availablePeriods = BillingPeriodUtils.getAvailablePeriods(card.cutoffDay, card.paymentDueDay)
+                .sortedByDescending { it.endDate },
+            currentPeriodPurchases = financials.openCycleCharges,
+            currentPeriodPayments = financials.openCyclePayments,
+            currentPeriodBalance = statement.amountToAvoidInterest,
+            statementIsClosed = statement.isClosed,
+            statementClosingBalance = statement.closingBalance,
+            statementPaymentsAfterClose = statement.paymentsAfterClose,
+            nextCutoffDate = BillingPeriodUtils.getNextCutoffDate(card.cutoffDay).time,
+            nextPaymentDate = statement.period.paymentDueDate,
+            availableCategories = transactions.map { it.category }.distinct().sorted(),
+        )
+    }
+
+    /**
+     * Borra la tarjeta y avisa con [CardDetailUiState.isDeleted]. La pantalla solo debe cerrarse
+     * entonces: al cerrarla antes se cancelaba este alcance y el borrado podía quedar a medias.
+     */
     fun deleteCard(card: CreditCard) {
+        if (_uiState.value.isDeleting || _uiState.value.isDeleted) return
+        _uiState.update { it.copy(isDeleting = true, error = null) }
         viewModelScope.launch {
             try {
                 notificationHelper.cancelNotifications(card.id)
                 repository.deleteCard(card)
+                _uiState.update { it.copy(isDeleting = false, isDeleted = true) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 notificationHelper.scheduleNotification(card)
                 _uiState.update {
-                    it.copy(error = "Error al eliminar tarjeta: ${e.message}")
+                    it.copy(isDeleting = false, error = "Error al eliminar tarjeta: ${e.message}")
                 }
             }
         }
     }
+
+    fun clearError() = _uiState.update { it.copy(error = null) }
 
     fun updateFilters(filters: TransactionFilters) {
         val currentState = _uiState.value

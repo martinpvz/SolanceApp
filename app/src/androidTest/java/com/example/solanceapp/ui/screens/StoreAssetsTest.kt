@@ -47,16 +47,17 @@ class StoreAssetsTest {
             listOf(Payment(id=1,cardId=1,transactionId=1,amount=2650.0)),cards=listOf(card))
         val vm = mockk<CardsViewModel>(relaxed=true)
         every { vm.uiState } returns MutableStateFlow(CardsUiState(cards=listOf(CardWithStats(card,4744.0,20256.0,18.976f)),recentTransactions=transactions.map { tx -> RecentTx(tx,card,TransactionPaymentAllocation(tx.id,tx.amount,0.0,0.0,0.0,tx.amount)) },dashboard=dashboard))
-        compose.setContent { SolanceAppTheme(darkTheme=true,dynamicColor=false) { HomeScreen(vm,{},{}) } }
+        compose.setContent { SolanceAppTheme(darkTheme=true) { HomeScreen(vm,{},{}) } }
         compose.waitForIdle()
-        compose.onNodeWithText("SALDO TOTAL", substring=true).assertIsDisplayed()
+        compose.onNodeWithText("Saldo total", substring=true).assertIsDisplayed()
         save(compose.onRoot().captureToImage().asAndroidBitmap(),"1.6-inicio.png")
-        compose.onNodeWithTag("active-expenses-preview").performScrollTo()
+        compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Saldo total", substring=true)))
+            .performScrollToNode(hasTestTag("active-expenses-preview"))
         compose.onRoot().performTouchInput { swipeUp(startY = centerY, endY = centerY - 250f) }
         compose.waitForIdle()
         save(compose.onRoot().captureToImage().asAndroidBitmap(),"1.6.2-inicio-pendientes.png")
         compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("active-expenses-preview"))).performScrollToIndex(0)
-        compose.onNodeWithText("SALDO TOTAL", substring=true).performClick()
+        compose.onNodeWithText("Saldo total", substring=true).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Panorama financiero").assertIsDisplayed()
         compose.mainClock.advanceTimeBy(1000)

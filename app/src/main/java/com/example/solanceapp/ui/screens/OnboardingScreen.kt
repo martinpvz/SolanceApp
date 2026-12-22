@@ -1,285 +1,160 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.solanceapp.data.model.BankType
+import com.example.solanceapp.data.model.CardType
+import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.ui.components.BigButton
-import com.example.solanceapp.ui.components.Donut
-import com.example.solanceapp.ui.components.Eyebrow
+import com.example.solanceapp.ui.components.CreditCardView
+import com.example.solanceapp.ui.components.MetricLine
+import com.example.solanceapp.ui.components.SolSurface
+import com.example.solanceapp.ui.components.TextLink
 import com.example.solanceapp.ui.theme.LocalAccent
-import com.example.solanceapp.ui.theme.SolMono
 import com.example.solanceapp.ui.theme.SolanceDesign
-import com.example.solanceapp.ui.theme.springTap
+import com.example.solanceapp.ui.theme.accentInk
+import com.example.solanceapp.ui.theme.rememberDeviceTilt
+import com.example.solanceapp.viewmodel.CardWithStats
+import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 
-private data class OnboardStep(
-    val eyebrow: String,
-    val title: String,
-    val sub: String,
-    val color: Color,
-    val visual: String, // "logo" | "detect" | "chart" | "lock"
+private val pages = listOf(
+    "Todas tus tarjetas en un solo lugar" to "Saldo, corte y fecha de pago de cada una, sin abrir cinco apps.",
+    "Sabes cuánto pagar para no generar intereses" to "Solance separa lo que ya cortó de lo que sigue abierto, meses sin intereses incluidos.",
+    "Tu banco avisa, tú confirmas" to "Si lo activas, Solance lee el aviso de compra y te propone el registro. Nada se guarda sin que lo revises.",
+    "Tus datos se quedan contigo" to "Todo vive cifrado en este teléfono. Sin cuenta ni nube.",
 )
 
 @Composable
-fun OnboardingScreen(
-    onFinish: () -> Unit,
-) {
-    val accent = LocalAccent.current
-    val steps = remember(accent) {
-        listOf(
-            OnboardStep(
-                "BIENVENIDO", "Solance",
-                "Tus tarjetas, sin desorden.",
-                accent, "logo",
-            ),
-            OnboardStep(
-                "01 / FEATURE", "Detección automática",
-                "Lee notificaciones de BBVA y AMEX. Cada compra se registra sola.",
-                accent, "detect",
-            ),
-            OnboardStep(
-                "02 / FEATURE", "Saldo en tiempo real",
-                "Mira tu uso de crédito de un vistazo. Sin esperar al corte.",
-                accent, "chart",
-            ),
-            OnboardStep(
-                "03 / READY", "Empieza a usarla.",
-                "Solo tú. 100% local. Sin nube, sin servidor.",
-                accent, "lock",
-            ),
-        )
-    }
+fun OnboardingScreen(onFinish: () -> Unit) {
+    val pager = rememberPagerState { pages.size }
+    val scope = rememberCoroutineScope()
+    val last = pager.currentPage == pages.lastIndex
+    BackHandler(pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
 
-    var stepIdx by remember { mutableIntStateOf(0) }
-    val s = steps[stepIdx]
-
-    Scaffold(
-        containerColor = SolanceDesign.bg,
-        bottomBar = {
-            Column(
-                modifier = Modifier
-                    .background(SolanceDesign.bg)
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 12.dp, bottom = 24.dp),
-            ) {
-                BigButton(
-                    text = if (stepIdx < steps.size - 1) "Siguiente" else "Entrar a Solance",
-                    onClick = {
-                        if (stepIdx < steps.size - 1) stepIdx++ else onFinish()
-                    },
-                    color = s.color,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (stepIdx < steps.size - 1) {
-                    Spacer(Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .springTap(onClick = onFinish)
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "Saltar",
-                            color = SolanceDesign.textFaint,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 24.dp),
-        ) {
-            // Progress dots
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                steps.forEachIndexed { i, _ ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(99.dp))
-                            .background(
-                                if (i <= stepIdx) s.color
-                                else Color.White.copy(alpha = 0.08f)
-                            ),
-                    )
-                }
-            }
-
-            // Visual area — fixed height so the CTA is always visible
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(280.dp)
-                    .padding(vertical = 24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                when (s.visual) {
-                    "logo" -> Box(
-                        modifier = Modifier
-                            .size(180.dp)
-                            .clip(RoundedCornerShape(50.dp))
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(s.color, s.color.copy(alpha = 0.4f), Color.Transparent)
-                                )
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "S",
-                            color = SolanceDesign.onAccent,
-                            fontSize = 96.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = (-6).sp,
-                        )
-                    }
-                    "detect" -> Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        listOf(
-                            "BBVA · Compra \$450 OXXO",
-                            "AMEX · Compra \$1,290 Apple",
-                            "BBVA · Compra \$89 Starbucks",
-                        ).forEach { text ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(SolanceDesign.surface)
-                                    .border(1.dp, SolanceDesign.line, RoundedCornerShape(16.dp))
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(s.color),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        Icons.Default.Check,
-                                        null,
-                                        tint = SolanceDesign.onAccent,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    text = text,
-                                    color = SolanceDesign.textDim,
-                                    fontFamily = SolMono,
-                                    fontSize = 13.sp,
-                                )
-                            }
-                        }
-                    }
-                    "chart" -> Box(contentAlignment = Alignment.Center) {
-                        Donut(
-                            progress = 0.67f,
-                            color = s.color,
-                            strokeWidth = 20.dp,
-                            modifier = Modifier.size(200.dp),
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "67%",
-                                    color = SolanceDesign.text,
-                                    fontFamily = FontFamily.SansSerif,
-                                    fontSize = 48.sp,
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = (-2).sp,
-                                )
-                                Eyebrow(text = "USO")
-                            }
-                        }
-                    }
-                    "lock" -> Box(
-                        modifier = Modifier
-                            .size(160.dp)
-                            .clip(RoundedCornerShape(50.dp))
-                            .background(s.color.copy(alpha = 0.12f))
-                            .border(1.5.dp, s.color, RoundedCornerShape(50.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Default.Shield,
-                            null,
-                            tint = s.color,
-                            modifier = Modifier.size(80.dp),
-                        )
-                    }
-                }
-            }
-
-            // Text block
-            Eyebrow(text = s.eyebrow, color = s.color)
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = s.title,
-                color = SolanceDesign.text,
-                fontSize = 40.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = (-1.6).sp,
-                lineHeight = 42.sp,
-            )
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = s.sub,
-                color = SolanceDesign.textDim,
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
-            )
-
-            Spacer(Modifier.height(16.dp))
+    Column(Modifier.fillMaxSize().background(SolanceDesign.bg).safeDrawingPadding().padding(vertical = 16.dp)) {
+        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Solance", Modifier.weight(1f), color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge)
+            if (!last) TextLink("Saltar", onFinish)
         }
+        HorizontalPager(pager, Modifier.weight(1f)) { page ->
+            val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().height(340.dp).clearAndSetSemantics { }.graphicsLayer {
+                        // El dibujo se desplaza más lento que el texto y da profundidad al deslizar.
+                        translationX = offset * size.width * 0.35f
+                        alpha = 1f - offset.absoluteValue.coerceIn(0f, 1f)
+                        val scale = 1f - 0.12f * offset.absoluteValue.coerceIn(0f, 1f)
+                        scaleX = scale; scaleY = scale
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when (page) {
+                        0 -> CardStack()
+                        1 -> StatementSample()
+                        2 -> DetectionSample()
+                        else -> Badge()
+                    }
+                }
+                Text(pages[page].first, color = SolanceDesign.text, style = MaterialTheme.typography.displaySmall)
+                Text(pages[page].second, Modifier.padding(top = 14.dp), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp).clearAndSetSemantics { },
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            pages.indices.forEach { index ->
+                val width by animateDpAsState(if (index == pager.currentPage) 28.dp else 8.dp, spring(0.7f, 400f), label = "dot")
+                Box(Modifier.width(width).height(8.dp).clip(CircleShape)
+                    .background(if (index == pager.currentPage) accentInk else SolanceDesign.lineStrong))
+            }
+        }
+        BigButton(if (last) "Empezar" else "Siguiente", {
+            if (last) onFinish() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
+        }, Modifier.fillMaxWidth().padding(horizontal = 24.dp))
     }
+}
+
+@Composable
+private fun CardStack() {
+    val tilt = rememberDeviceTilt()
+    fun sample(name: String, bank: BankType, digits: String, gradient: String?, used: Double) = CardWithStats(
+        CreditCard(cardNickname = name, cardType = CardType.VISA, bankType = bank, lastFourDigits = digits, creditLimit = 40_000.0,
+            cutoffDay = 15, paymentDueDay = 5, customGradientId = gradient),
+        used, 40_000 - used, (used / 400).toFloat(),
+    )
+    Box(contentAlignment = Alignment.Center) {
+        CreditCardView(sample("Viajes", BankType.SANTANDER, "5678", com.example.solanceapp.data.model.CardColorPalette.gradients.first().id, 4_300.0),
+            Modifier.offset(y = (-44).dp).graphicsLayer { rotationZ = -7f; scaleX = .86f; scaleY = .86f })
+        CreditCardView(sample("Diaria", BankType.BBVA, "1234", null, 8_250.0),
+            Modifier.offset(y = 28.dp).graphicsLayer { rotationZ = 4f; scaleX = .92f; scaleY = .92f }, tilt = { tilt.value })
+    }
+}
+
+@Composable
+private fun StatementSample() = SolSurface(Modifier.fillMaxWidth()) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Para no generar intereses", color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
+        Text("$3,420.50", color = SolanceDesign.text, style = MaterialTheme.typography.displayMedium)
+        MetricLine("Paga antes del", "5 de octubre")
+        MetricLine("Mensualidad de tu pantalla", "$1,250.00")
+        MetricLine("Compras del mes", "$2,170.50")
+    }
+}
+
+@Composable
+private fun DetectionSample() = SolSurface(Modifier.fillMaxWidth()) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(48.dp).clip(CircleShape).background(LocalAccent.current), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.NotificationsActive, null, tint = SolanceDesign.onAccent)
+            }
+            Column {
+                Text("¿Registramos esta compra?", color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium)
+                Text("Cafetería Centro · tarjeta 1234", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Text("$89.00", color = SolanceDesign.text, style = MaterialTheme.typography.displaySmall)
+    }
+}
+
+@Composable
+private fun Badge() = Box(Modifier.size(184.dp).clip(CircleShape).background(LocalAccent.current), contentAlignment = Alignment.Center) {
+    Icon(Icons.Default.Lock, null, Modifier.size(76.dp), tint = SolanceDesign.onAccent)
 }

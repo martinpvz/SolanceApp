@@ -1,41 +1,283 @@
 package com.example.solanceapp.navigation
 
-sealed class Screen(val route: String) {
-    object Home : Screen("home")
-    object AllTransactions : Screen("all_transactions?autoFocus={autoFocus}") {
-        fun createRoute(autoFocus: Boolean = false) = "all_transactions?autoFocus=$autoFocus"
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.navArgument
+import com.example.solanceapp.data.model.DetectedTransaction
+import com.example.solanceapp.data.preferences.UserPreferencesRepository
+import com.example.solanceapp.ui.components.MainScaffold
+import com.example.solanceapp.ui.components.MainTab
+import com.example.solanceapp.ui.screens.*
+import com.example.solanceapp.ui.theme.LocalNavAnimatedScope
+import com.example.solanceapp.ui.theme.LocalSharedScope
+import com.example.solanceapp.ui.theme.SolMotion
+import com.example.solanceapp.viewmodel.*
+
+private typealias NavScope = AnimatedContentTransitionScope<NavBackStackEntry>
+
+private val tabRoutes = mapOf(
+    Screen.Home.route to MainTab.HOME,
+    Screen.AllTransactions.route to MainTab.MOVEMENTS,
+    Screen.Analysis.route to MainTab.ANALYSIS,
+    Screen.Settings.route to MainTab.MORE,
+)
+
+private val NavBackStackEntry.isTab get() = destination.route in tabRoutes
+
+/** Navega solo desde una pantalla activa: un doble toque no abre dos veces el destino. */
+private fun NavHostController.go(route: String) {
+    if (currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != false) {
+        navigate(route) { launchSingleTop = true }
     }
-    object Settings : Screen("settings")
-    object ProfileSettings : Screen("profile_settings")
-    object ThemeSettings : Screen("theme_settings")
-    object NotificationSettings : Screen("notification_settings")
-    object AddCard : Screen("add_card")
-    object AddTransactionFromHome : Screen("add_transaction_from_home")
-    object EditCard : Screen("edit_card/{cardId}") {
-        fun createRoute(cardId: Long) = "edit_card/$cardId"
+}
+
+/** Un doble toque en "Volver" no puede sacar la pantalla de inicio de la pila. */
+private fun NavHostController.back() {
+    if (currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED &&
+        previousBackStackEntry != null
+    ) popBackStack()
+}
+
+private fun NavHostController.switchTab(tab: MainTab) {
+    val route = when (tab) {
+        MainTab.HOME -> Screen.Home.route
+        MainTab.MOVEMENTS -> Screen.AllTransactions.createRoute()
+        MainTab.ANALYSIS -> Screen.Analysis.route
+        MainTab.MORE -> Screen.Settings.route
     }
-    object CardDetail : Screen("card_detail/{cardId}") {
-        fun createRoute(cardId: Long) = "card_detail/$cardId"
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
     }
-    object AddTransaction : Screen("add_transaction/{cardId}") {
-        fun createRoute(cardId: Long) = "add_transaction/$cardId"
+}
+
+private fun longArgs(vararg names: String): List<NamedNavArgument> =
+    names.map { navArgument(it) { type = NavType.LongType } }
+
+/** Entre pestañas, un fundido. Hacia un detalle, avanza; al volver, retrocede. */
+private fun NavScope.enter(forward: Boolean): EnterTransition =
+    if (initialState.isTab && targetState.isTab) {
+        fadeIn(tween(SolMotion.MEDIUM)) + scaleIn(tween(SolMotion.MEDIUM, easing = SolMotion.Emphasized), .985f)
+    } else {
+        fadeIn(tween(SolMotion.MEDIUM, delayMillis = 60)) + slideIntoContainer(
+            if (forward) AnimatedContentTransitionScope.SlideDirection.Start
+            else AnimatedContentTransitionScope.SlideDirection.End,
+            tween(SolMotion.LONG, easing = SolMotion.Emphasized),
+        ) { it / 6 }
     }
-    object EditTransaction : Screen("edit_transaction/{cardId}/{transactionId}") {
-        fun createRoute(cardId: Long, transactionId: Long) = "edit_transaction/$cardId/$transactionId"
+
+private fun NavScope.exit(forward: Boolean): ExitTransition =
+    if (initialState.isTab && targetState.isTab) {
+        fadeOut(tween(SolMotion.SHORT))
+    } else {
+        fadeOut(tween(SolMotion.MEDIUM)) +
+            if (forward) scaleOut(tween(SolMotion.LONG, easing = SolMotion.Emphasized), .96f)
+            else slideOutOfContainer(
+                AnimatedContentTransitionScope.SlideDirection.End,
+                tween(SolMotion.LONG, easing = SolMotion.Emphasized),
+            ) { it / 6 }
     }
-    object AddPayment : Screen("add_payment/{cardId}") {
-        fun createRoute(cardId: Long) = "add_payment/$cardId"
-    }
-    object AddPaymentForTransaction : Screen("add_payment_transaction/{cardId}/{transactionId}") {
-        fun createRoute(cardId: Long, transactionId: Long) = "add_payment_transaction/$cardId/$transactionId"
-    }
-    object EditPayment : Screen("edit_payment/{cardId}/{paymentId}") {
-        fun createRoute(cardId: Long, paymentId: Long) = "edit_payment/$cardId/$paymentId"
-    }
-    object PaymentHistory : Screen("payment_history/{cardId}/{start}/{end}") {
-        fun createRoute(cardId: Long, start: Long, end: Long) = "payment_history/$cardId/$start/$end"
-    }
-    object TransactionDetail : Screen("transaction_detail/{cardId}/{transactionId}") {
-        fun createRoute(cardId: Long, transactionId: Long) = "transaction_detail/$cardId/$transactionId"
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+private fun NavGraphBuilder.screen(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    content: @Composable (NavBackStackEntry) -> Unit,
+) = composable(route, arguments) { entry ->
+    CompositionLocalProvider(LocalNavAnimatedScope provides this) { content(entry) }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun SolanceNavGraph(
+    navController: NavHostController,
+    preferencesRepository: UserPreferencesRepository,
+    detectedTransaction: DetectedTransaction?,
+    onDetectedTransactionConsumed: () -> Unit,
+) {
+    val nav = navController
+    val entry by nav.currentBackStackEntryAsState()
+    val currentTab = entry?.destination?.route?.let(tabRoutes::get)
+
+    MainScaffold(currentTab = currentTab, onTabChange = { if (it != currentTab) nav.switchTab(it) }) {
+        SharedTransitionLayout {
+            CompositionLocalProvider(LocalSharedScope provides this) {
+                NavHost(
+                    navController = nav,
+                    startDestination = Screen.Home.route,
+                    enterTransition = { enter(forward = true) },
+                    exitTransition = { exit(forward = true) },
+                    popEnterTransition = { enter(forward = false) },
+                    popExitTransition = { exit(forward = false) },
+                ) {
+                    screen(Screen.Home.route) {
+                        HomeScreen(
+                            viewModel = hiltViewModel<CardsViewModel>(),
+                            onCardClick = { nav.go(Screen.CardDetail.createRoute(it)) },
+                            onAddCardClick = { nav.go(Screen.AddCard.route) },
+                            onAddTransactionClick = { nav.go(Screen.AddTransactionFromHome.route) },
+                            onAddPaymentClick = { nav.go(Screen.AddPayment.createRoute(it)) },
+                            onNavigateToSettings = { nav.switchTab(MainTab.MORE) },
+                            onNavigateToAllTransactions = { focus ->
+                                if (focus) nav.go(Screen.AllTransactions.createRoute(true))
+                                else nav.switchTab(MainTab.MOVEMENTS)
+                            },
+                            onViewTransactionDetail = { cardId, txId ->
+                                nav.go(Screen.TransactionDetail.createRoute(cardId, txId))
+                            },
+                            onOpenAnalysis = { nav.switchTab(MainTab.ANALYSIS) },
+                        )
+                    }
+
+                    screen(Screen.Analysis.route) {
+                        AnalysisScreen(
+                            viewModel = hiltViewModel<CardsViewModel>(),
+                            onMovements = { nav.switchTab(MainTab.MOVEMENTS) },
+                            onCardClick = { nav.go(Screen.CardDetail.createRoute(it)) },
+                        )
+                    }
+
+                    screen(
+                        Screen.AllTransactions.route,
+                        listOf(navArgument("autoFocus") { type = NavType.BoolType; defaultValue = false }),
+                    ) { backStackEntry ->
+                        AllTransactionsScreen(
+                            viewModel = hiltViewModel<AllTransactionsViewModel>(),
+                            autoFocusSearch = backStackEntry.arguments?.getBoolean("autoFocus") ?: false,
+                            onNavigateBack = nav::back,
+                            onViewTransactionDetail = { cardId, txId ->
+                                nav.go(Screen.TransactionDetail.createRoute(cardId, txId))
+                            },
+                        )
+                    }
+
+                    screen(Screen.AddCard.route) {
+                        AddEditCardScreen(hiltViewModel<AddEditCardViewModel>(), nav::back, isEdit = false)
+                    }
+                    screen(Screen.EditCard.route, longArgs("cardId")) {
+                        AddEditCardScreen(hiltViewModel<AddEditCardViewModel>(), nav::back, isEdit = true)
+                    }
+
+                    screen(Screen.AddTransactionFromHome.route) {
+                        val viewModel = hiltViewModel<AddTransactionViewModel>()
+                        LaunchedEffect(detectedTransaction) {
+                            detectedTransaction?.let { detected ->
+                                viewModel.prefillFromDetectedTransaction(
+                                    amount = detected.amount,
+                                    description = detected.description,
+                                    cardLastDigits = detected.cardLastDigits,
+                                    bankName = detected.bankName,
+                                    timestamp = detected.timestamp,
+                                    currencyCode = detected.currencyCode,
+                                )
+                                onDetectedTransactionConsumed()
+                            }
+                        }
+                        AddTransactionScreen(viewModel, nav::back, isEdit = false)
+                    }
+                    screen(Screen.AddTransaction.route, longArgs("cardId")) {
+                        AddTransactionScreen(hiltViewModel<AddTransactionViewModel>(), nav::back, isEdit = false)
+                    }
+                    screen(Screen.EditTransaction.route, longArgs("cardId", "transactionId")) {
+                        AddTransactionScreen(hiltViewModel<AddTransactionViewModel>(), nav::back, isEdit = true)
+                    }
+
+                    screen(Screen.CardDetail.route, longArgs("cardId")) {
+                        CardDetailScreen(
+                            viewModel = hiltViewModel<CardDetailViewModel>(),
+                            onNavigateBack = nav::back,
+                            onAddTransaction = { nav.go(Screen.AddTransaction.createRoute(it)) },
+                            onAddPayment = { nav.go(Screen.AddPayment.createRoute(it)) },
+                            onViewPayments = { cardId, start, end ->
+                                nav.go(Screen.PaymentHistory.createRoute(cardId, start, end))
+                            },
+                            onEditCard = { nav.go(Screen.EditCard.createRoute(it)) },
+                            onViewTransactionDetail = { cardId, txId ->
+                                nav.go(Screen.TransactionDetail.createRoute(cardId, txId))
+                            },
+                        )
+                    }
+
+                    screen(Screen.AddPayment.route, longArgs("cardId")) {
+                        AddPaymentScreen(hiltViewModel<AddPaymentViewModel>(), nav::back)
+                    }
+                    screen(Screen.AddPaymentForTransaction.route, longArgs("cardId", "transactionId")) {
+                        AddPaymentScreen(hiltViewModel<AddPaymentViewModel>(), nav::back)
+                    }
+                    screen(Screen.EditPayment.route, longArgs("cardId", "paymentId")) {
+                        AddPaymentScreen(hiltViewModel<AddPaymentViewModel>(), nav::back)
+                    }
+                    screen(Screen.PaymentHistory.route, longArgs("cardId", "start", "end")) {
+                        PaymentHistoryScreen(
+                            viewModel = hiltViewModel<PaymentHistoryViewModel>(),
+                            onNavigateBack = nav::back,
+                            onEditPayment = { cardId, paymentId ->
+                                nav.go(Screen.EditPayment.createRoute(cardId, paymentId))
+                            },
+                        )
+                    }
+
+                    screen(Screen.TransactionDetail.route, longArgs("cardId", "transactionId")) {
+                        TransactionDetailScreen(
+                            viewModel = hiltViewModel<TransactionDetailViewModel>(),
+                            onNavigateBack = nav::back,
+                            onEditTransaction = { cardId, txId ->
+                                nav.go(Screen.EditTransaction.createRoute(cardId, txId))
+                            },
+                            onAddPayment = { cardId, txId ->
+                                nav.go(Screen.AddPaymentForTransaction.createRoute(cardId, txId))
+                            },
+                            onEditPayment = { cardId, paymentId ->
+                                nav.go(Screen.EditPayment.createRoute(cardId, paymentId))
+                            },
+                        )
+                    }
+
+                    screen(Screen.Settings.route) {
+                        SettingsScreen(
+                            viewModel = hiltViewModel<SettingsViewModel>(),
+                            onNavigateBack = nav::back,
+                            onNavigateToProfile = { nav.go(Screen.ProfileSettings.route) },
+                            onNavigateToTheme = { nav.go(Screen.ThemeSettings.route) },
+                            onNavigateToNotifications = { nav.go(Screen.NotificationSettings.route) },
+                            preferencesRepository = preferencesRepository,
+                        )
+                    }
+                    screen(Screen.ProfileSettings.route) {
+                        ProfileSettingsScreen(hiltViewModel<SettingsViewModel>(), nav::back)
+                    }
+                    screen(Screen.ThemeSettings.route) {
+                        ThemeSettingsScreen(preferencesRepository, nav::back)
+                    }
+                    screen(Screen.NotificationSettings.route) {
+                        NotificationSettingsScreen(hiltViewModel<CardViewModel>(), nav::back)
+                    }
+                }
+            }
+        }
     }
 }

@@ -2,75 +2,65 @@ package com.example.solanceapp.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// ─────────────────────────────────────────────────────────────────
-// Solance Redesign — Dark neo-brutalist + glassmorphism palette
-// Inspired by Revolut, Apple Card, Cash App
-// ─────────────────────────────────────────────────────────────────
+// Acentos elegibles por la persona usuaria. Son rellenos: el texto encima va en SolOnAccent.
+val SolLime = Color(0xFFD4FF3A)
+val SolMagenta = Color(0xFFFF4B9F)
+val SolCyan = Color(0xFF2FDCF5)
+val SolViolet = Color(0xFF9B83FF)
+val SolEmerald = Color(0xFF4FE38A)
+val SolAmber = Color(0xFFFFB224)
 
-// Backgrounds (OLED-friendly)
-val SolBg          = Color(0xFF08090B)
-val SolBgElev1     = Color(0xFF0E1013)
-val SolSurface     = Color(0xFF15171C)
-val SolSurfaceAlt  = Color(0xFF1C1F26)
+val SolOnAccent = Color(0xFF0A0B0D)
 
-// Lines / dividers
-val SolLine        = Color(0x12FFFFFF) // ~7%
-val SolLineStrong  = Color(0x24FFFFFF) // ~14%
+/** Colores que cambian entre modo oscuro y modo claro. */
+class SolPalette(
+    val isDark: Boolean,
+    val bg: Color,
+    val bgElev: Color,
+    val surface: Color,
+    val surfaceAlt: Color,
+    val line: Color,
+    val lineStrong: Color,
+    val text: Color,
+    val textDim: Color,
+    val textFaint: Color,
+    val positive: Color,
+    val warning: Color,
+    val danger: Color,
+    /** Segunda serie de las gráficas: neutra para convivir con cualquier acento. */
+    val chartNeutral: Color,
+)
 
-// Text
-val SolText        = Color(0xFFF3F4F6)
-val SolTextDim     = Color(0xFF9CA3AF)
-val SolTextFaint   = Color(0xFF525762)
+val SolDarkPalette = SolPalette(
+    isDark = true,
+    bg = Color(0xFF090A0C),
+    bgElev = Color(0xFF0F1114),
+    surface = Color(0xFF14161A),
+    surfaceAlt = Color(0xFF1F2228),
+    line = Color(0x14FFFFFF),
+    lineStrong = Color(0x29FFFFFF),
+    text = Color(0xFFF4F5F7),
+    textDim = Color(0xFFA6ADB8),
+    textFaint = Color(0xFF858C98),
+    positive = Color(0xFF4FE38A),
+    warning = Color(0xFFFFB224),
+    danger = Color(0xFFFF6B81),
+    chartNeutral = Color(0xFF76808F),
+)
 
-// Vibrant accents
-val SolLime        = Color(0xFFD4FF3A)
-val SolLimeBright  = Color(0xFF7EFF00)
-val SolMagenta     = Color(0xFFFF2E93)
-val SolMagentaWarm = Color(0xFFFF5E3A)
-val SolCyan        = Color(0xFF00E5FF)
-val SolViolet      = Color(0xFF7C5CFF)
-val SolEmerald     = Color(0xFF5CF08E)
-val SolAmber       = Color(0xFFFFAA00)
-
-// Status
-val SolSuccess     = Color(0xFF5CF08E)
-val SolWarn        = Color(0xFFFFAA00)
-val SolDanger      = Color(0xFFFF4D6D)
-
-val SolOnAccent    = Color(0xFF0A0A0B) // text on bright accents
-
-// ─────────────────────────────────────────────────────────────────
-// Legacy aliases — kept so existing screens compile during the
-// phased redesign. Remove once every screen is migrated.
-// ─────────────────────────────────────────────────────────────────
-val Primary = SolLime
-val PrimaryLight = SolLimeBright
-val PrimaryDark = SolLime
-val Secondary = SolCyan
-val SecondaryLight = SolCyan
-val SecondaryDark = SolCyan
-val Background = SolBg
-val Surface = SolSurface
-val SurfaceVariant = SolSurfaceAlt
-val OnPrimary = SolOnAccent
-val OnSecondary = SolOnAccent
-val OnBackground = SolText
-val OnSurface = SolText
-val OnSurfaceVariant = SolTextDim
-val Success = SolSuccess
-val Warning = SolWarn
-val Error = SolDanger
-val Info = SolCyan
-val VisaBlue = SolCyan
-val MastercardOrange = SolMagentaWarm
-val AmexBlue = SolViolet
-val Gray50 = SolSurface
-val Gray100 = SolText
-val Gray200 = Color(0xFFE8EAED)
-val Gray300 = SolLineStrong
-val Gray400 = SolTextDim
-val Gray500 = Color(0xFF9AA0A6)
-val Gray600 = SolTextFaint
-val Gray700 = SolTextFaint
-val Gray800 = SolSurfaceAlt
-val Gray900 = SolBgElev1
+val SolLightPalette = SolPalette(
+    isDark = false,
+    bg = Color(0xFFF3F4F6),
+    bgElev = Color(0xFFFAFAFB),
+    surface = Color(0xFFFFFFFF),
+    surfaceAlt = Color(0xFFE9EBEF),
+    line = Color(0x14000000),
+    lineStrong = Color(0x29000000),
+    text = Color(0xFF0E1013),
+    textDim = Color(0xFF515965),
+    textFaint = Color(0xFF656D79),
+    positive = Color(0xFF0B7A3E),
+    warning = Color(0xFF935900),
+    danger = Color(0xFFC4233F),
+    chartNeutral = Color(0xFF8C95A3),
+)

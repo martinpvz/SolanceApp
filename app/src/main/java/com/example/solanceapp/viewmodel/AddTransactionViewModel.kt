@@ -10,6 +10,7 @@ import com.example.solanceapp.utils.BillingPeriodUtils
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.MoneyMath
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -39,7 +40,7 @@ data class AddTransactionUiState(
     val needsCardSelection: Boolean = false,
     // Campos para MSI
     val isInstallment: Boolean = false,
-    val installmentMonths: Int = 3,
+    val installmentMonths: Int = DEFAULT_INSTALLMENT_MONTHS,
     val installmentMonthlyAmount: Double = 0.0,
     val isEditMode: Boolean = false,
     val hasInstallmentPayments: Boolean = false
@@ -132,15 +133,20 @@ class AddTransactionViewModel @Inject constructor(
                 _uiState.update {
                     val loaded = it.copy(
                         description = transaction.description,
-                        amount = transaction.amount.toString(),
+                        amount = MoneyMath.formatEditable(transaction.amount),
                         category = transaction.category,
                         notes = transaction.notes,
                         transactionDate = transaction.date,
-                        originalAmount = transaction.amount,
+                        // Un cargo con fecha futura todavía no forma parte del saldo.
+                        originalAmount = transaction.amount.takeIf {
+                            transaction.date <= System.currentTimeMillis()
+                        },
                         isLoading = false,
                         // Cargar campos MSI
                         isInstallment = transaction.isInstallment,
-                        installmentMonths = transaction.installmentMonths,
+                        // Una compra normal guarda 0 meses: se conserva un plazo válido por si se activa MSI.
+                        installmentMonths = transaction.installmentMonths.takeIf { months -> months > 0 }
+                            ?: DEFAULT_INSTALLMENT_MONTHS,
                         installmentMonthlyAmount = transaction.installmentMonthlyAmount,
                         isEditMode = true,
                         hasInstallmentPayments = hasPayments
@@ -236,13 +242,16 @@ class AddTransactionViewModel @Inject constructor(
     fun updateTransactionDate(value: Long) {
         if (_uiState.value.hasInstallmentPayments) return
         _uiState.update { state ->
-            val period = state.availablePeriods.firstOrNull { value in it.startDate..it.endDate }
-            state.copy(transactionDate = value, selectedPeriod = period ?: state.selectedPeriod)
+            state.copy(
+                transactionDate = value,
+                selectedPeriod = periodFor(value, state.availablePeriods, state.cutoffDay, state.paymentDueDay),
+            )
         }
     }
 
     fun saveTransaction() {
         val state = _uiState.value
+        if (state.isLoading || state.isSaved) return
 
         // Validar que se haya seleccionado una tarjeta
         val targetCardId = state.selectedCardId ?: cardId
@@ -281,8 +290,9 @@ class AddTransactionViewModel @Inject constructor(
             return
         }
 
+        // Se bloquea antes de lanzar la corrutina: un doble toque no debe crear dos compras.
+        _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 // Si es edición, cargar valores existentes de installmentsPaid
                 val existingTransaction = if (transactionId != null) {
@@ -330,6 +340,8 @@ class AddTransactionViewModel @Inject constructor(
                 }
                 
                 _uiState.update { it.copy(isLoading = false, isSaved = true) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -384,19 +396,24 @@ class AddTransactionViewModel @Inject constructor(
             .sortedByDescending { it.endDate }
 
         _uiState.update { state ->
-            val selected = periods.firstOrNull { targetDate in it.startDate..it.endDate }
-                ?: periods.firstOrNull()
-            val adjustedDate = selected?.let { clampDateToPeriod(targetDate, it) } ?: targetDate
-
             state.copy(
                 cutoffDay = cutoffDay,
                 paymentDueDay = paymentDueDay,
                 availablePeriods = periods,
-                selectedPeriod = selected,
-                transactionDate = adjustedDate
+                selectedPeriod = periodFor(targetDate, periods, cutoffDay, paymentDueDay),
+                transactionDate = targetDate
             )
         }
     }
+
+    /** El periodo real de la fecha, aunque sea anterior a los que se ofrecen en la lista. */
+    private fun periodFor(
+        date: Long,
+        periods: List<BillingPeriod>,
+        cutoffDay: Int,
+        paymentDueDay: Int,
+    ): BillingPeriod = periods.firstOrNull { date in it.startDate..it.endDate }
+        ?: BillingPeriodUtils.getPeriodForTransaction(date, cutoffDay, paymentDueDay)
 
     private fun clampDateToPeriod(date: Long, period: BillingPeriod): Long {
         val start = period.startDate
@@ -440,6 +457,8 @@ class AddTransactionViewModel @Inject constructor(
         )
     }
 }
+
+private const val DEFAULT_INSTALLMENT_MONTHS = 3
 
 private fun formatCurrency(value: Double): String {
     return FormatUtils.formatCurrency(value)

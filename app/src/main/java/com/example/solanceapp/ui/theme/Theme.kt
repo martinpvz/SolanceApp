@@ -11,78 +11,55 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-// Solance redesign — dark-first, lime accent, OLED background.
-private val SolanceDarkScheme = darkColorScheme(
-    primary = SolLime,
-    onPrimary = SolOnAccent,
-    primaryContainer = SolSurfaceAlt,
-    onPrimaryContainer = SolLime,
-    secondary = SolCyan,
-    onSecondary = SolOnAccent,
-    secondaryContainer = SolSurfaceAlt,
-    onSecondaryContainer = SolCyan,
-    tertiary = SolMagenta,
-    onTertiary = SolOnAccent,
-    tertiaryContainer = SolSurfaceAlt,
-    onTertiaryContainer = SolMagenta,
-    background = SolBg,
-    onBackground = SolText,
-    surface = SolSurface,
-    onSurface = SolText,
-    surfaceVariant = SolSurfaceAlt,
-    onSurfaceVariant = SolTextDim,
-    surfaceTint = SolLime,
-    error = SolDanger,
-    onError = SolOnAccent,
-    errorContainer = Color(0xFF2A0E14),
-    onErrorContainer = SolDanger,
-    outline = SolLineStrong,
-    outlineVariant = SolLine,
-    scrim = Color(0xCC000000),
-)
-
-// Light scheme — kept minimal for the rare user that toggles light mode.
-private val SolanceLightScheme = lightColorScheme(
-    primary = Color(0xFF1F2937),
-    onPrimary = Color.White,
-    secondary = SolCyan,
-    background = Color(0xFFFAFAFA),
-    onBackground = Color(0xFF0A0A0B),
-    surface = Color.White,
-    onSurface = Color(0xFF0A0A0B),
-    surfaceVariant = Color(0xFFF1F3F4),
-    onSurfaceVariant = Color(0xFF5F6368),
-    error = SolDanger,
-    outline = Color(0xFFDADCE0),
-)
-
 @Composable
 fun SolanceAppTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    @Suppress("UNUSED_PARAMETER") dynamicColor: Boolean = false,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
-    // Solance is a dark-first design. We honor the user's light-mode preference
-    // but the design lives in dark.
+    val palette = if (darkTheme) SolDarkPalette else SolLightPalette
+    if (SolanceDesign.palette !== palette) SolanceDesign.palette = palette
+
     val accent = LocalAccent.current
-    val colorScheme = if (darkTheme) {
-        SolanceDarkScheme.copy(
-            primary = accent,
-            onPrimaryContainer = accent,
-            surfaceTint = accent,
-        )
-    } else {
-        SolanceLightScheme.copy(
-            primary = accent,
-            onPrimaryContainer = accent,
-            surfaceTint = accent,
-        )
-    }
+    // En claro, el acento puro no se lee sobre blanco: Material usa su versión legible.
+    val primary = if (darkTheme) accent else accentInk
+    val onPrimary = if (darkTheme) SolOnAccent else Color.White
+    val base = if (darkTheme) darkColorScheme() else lightColorScheme()
+    val colorScheme = base.copy(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = palette.surfaceAlt,
+        onPrimaryContainer = palette.text,
+        secondary = primary,
+        onSecondary = onPrimary,
+        secondaryContainer = accent,
+        onSecondaryContainer = SolOnAccent,
+        tertiary = primary,
+        onTertiary = onPrimary,
+        background = palette.bg,
+        onBackground = palette.text,
+        surface = palette.surface,
+        onSurface = palette.text,
+        surfaceVariant = palette.surfaceAlt,
+        onSurfaceVariant = palette.textDim,
+        surfaceTint = palette.surface,
+        surfaceContainerLowest = palette.bg,
+        surfaceContainerLow = palette.surface,
+        surfaceContainer = palette.surface,
+        surfaceContainerHigh = palette.surface,
+        surfaceContainerHighest = palette.surfaceAlt,
+        error = palette.danger,
+        onError = if (darkTheme) SolOnAccent else Color.White,
+        errorContainer = palette.danger.copy(alpha = 0.14f),
+        onErrorContainer = palette.danger,
+        outline = palette.lineStrong,
+        outlineVariant = palette.line,
+        scrim = Color.Black,
+    )
 
     val view = LocalView.current
-    if (!view.isInEditMode) {
+    val window = (view.context as? Activity)?.window
+    if (window != null) {
         SideEffect {
-            val window = (view.context as Activity).window
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = !darkTheme
                 isAppearanceLightNavigationBars = !darkTheme
@@ -90,9 +67,5 @@ fun SolanceAppTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
 }

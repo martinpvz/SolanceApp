@@ -35,6 +35,9 @@ object MoneyMath {
 
     fun formatInput(value: Double): String = String.format(Locale.US, "%.2f", normalize(value))
 
+    /** Texto para un campo editable: "2500" o "2500.50", nunca "2500.0". */
+    fun formatEditable(value: Double): String = formatInput(value).removeSuffix(".00")
+
     fun sumMinor(values: Iterable<Double>): Long = values.sumOf(::toMinor)
 
     fun sumMajor(values: Iterable<Double>): Double = fromMinor(sumMinor(values))
@@ -58,6 +61,9 @@ object MoneyMath {
 
     fun installmentAmount(totalMajor: Double, months: Int, monthNumber: Int): Double {
         if (monthNumber !in 1..months || months <= 0 || !isValidPositiveMajor(totalMajor)) return 0.0
-        return splitInstallments(totalMajor, months)[monthNumber - 1]
+        val totalMinor = toMinor(totalMajor)
+        if (totalMinor <= 0L) return 0.0
+        val base = totalMinor / months
+        return fromMinor(if (monthNumber == months) totalMinor - base * (months - 1) else base)
     }
 }

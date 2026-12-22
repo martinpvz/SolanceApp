@@ -22,6 +22,8 @@ data class DashboardSummary(
     val generalPayments: Double = 0.0,
     val activity: List<MonthlyActivity> = emptyList(),
     val dailyCumulative: List<ConsumptionBucket> = emptyList(),
+    /** Mes anterior completo, para comparar el ritmo de gasto día por día. */
+    val previousDailyCumulative: List<ConsumptionBucket> = emptyList(),
     val cards: List<DashboardCard> = emptyList(),
     val monthLabel: String = "Mes actual",
     val elapsedDays: Int = 1,
@@ -32,7 +34,9 @@ data class DashboardSummary(
     val medianPurchase: Double = 0.0,
     val largestPurchase: Double = 0.0,
     val msiRemaining: Double = 0.0,
-    val regularRemaining: Double = 0.0
+    val regularRemaining: Double = 0.0,
+    /** Conciliación por compra, para no repetir el cálculo en otras vistas. */
+    val allocations: Map<Long, TransactionPaymentAllocation> = emptyMap(),
 )
 
 object DashboardCalculator {
@@ -58,12 +62,23 @@ object DashboardCalculator {
         val active = purchases.map { ActiveExpense(it, allocations.getValue(it.id).remainingAmount) }
             .filter { it.remaining > 0.005 }.sortedByDescending { it.remaining }
         val daily = monthPurchases.groupBy { Instant.ofEpochMilli(it.date).atZone(zone).dayOfMonth }
-        var cumulativeMinor = 0L
+        fun cumulative(byDay: Map<Int, List<Transaction>>, days: Int): List<ConsumptionBucket> {
+            var minor = 0L
+            return (1..days).map { day ->
+                minor += MoneyMath.sumMinor(byDay[day].orEmpty().map { it.amount })
+                ConsumptionBucket(day.toString(), MoneyMath.fromMinor(minor))
+            }
+        }
+        val previous = current.minusMonths(1)
+        val previousDaily = purchases.filter { month(it) == previous }
+            .groupBy { Instant.ofEpochMilli(it.date).atZone(zone).dayOfMonth }
+        val transactionsByCard = transactions.groupBy { it.cardId }
+        val paymentsByCard = payments.groupBy { it.cardId }
         return DashboardSummary(
             active = active,
             recent = purchases.sortedByDescending { it.date }.take(5),
             months = (5 downTo 0).map { current.minusMonths(it.toLong()) }.map { ConsumptionBucket(it.format(formatter), totals[it] ?: 0.0) },
-            categories = purchases.filter { month(it) == current }.groupBy { it.category }
+            categories = monthPurchases.groupBy { it.category }
                 .map { (category, list) -> ConsumptionBucket(category, MoneyMath.sumMajor(list.map { it.amount })) }.sortedByDescending { it.amount },
             monthTotal = totals[current] ?: 0.0,
             previousMonthTotal = totals[current.minusMonths(1)] ?: 0.0,
@@ -71,12 +86,10 @@ object DashboardCalculator {
             activity = (11 downTo 0).map { current.minusMonths(it.toLong()) }.map {
                 MonthlyActivity(it.format(formatter), totals[it] ?: 0.0, paymentsByMonth[it] ?: 0.0)
             },
-            dailyCumulative = (1..today.dayOfMonth).map { day ->
-                cumulativeMinor += MoneyMath.sumMinor(daily[day].orEmpty().map { it.amount })
-                ConsumptionBucket(day.toString(), MoneyMath.fromMinor(cumulativeMinor))
-            },
+            dailyCumulative = cumulative(daily, today.dayOfMonth),
+            previousDailyCumulative = cumulative(previousDaily, previous.lengthOfMonth()),
             cards = cards.map { card -> DashboardCard(card, FinanceCalculator.calculate(card,
-                transactions.filter { it.cardId == card.id }, payments.filter { it.cardId == card.id }, now)) },
+                transactionsByCard[card.id].orEmpty(), paymentsByCard[card.id].orEmpty(), now)) },
             monthLabel = current.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.forLanguageTag("es-MX"))),
             elapsedDays = today.dayOfMonth,
             paymentsThisMonth = paymentsByMonth[current] ?: 0.0,
@@ -93,7 +106,8 @@ object DashboardCalculator {
             },
             largestPurchase = sortedAmounts.lastOrNull() ?: 0.0,
             msiRemaining = MoneyMath.sumMajor(active.filter { it.transaction.isInstallment }.map { it.remaining }),
-            regularRemaining = MoneyMath.sumMajor(active.filterNot { it.transaction.isInstallment }.map { it.remaining })
+            regularRemaining = MoneyMath.sumMajor(active.filterNot { it.transaction.isInstallment }.map { it.remaining }),
+            allocations = allocations,
         )
     }
 }

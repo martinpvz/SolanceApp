@@ -40,8 +40,8 @@ android {
         applicationId = "com.nodo.solance"
         minSdk = 28
         targetSdk = 36
-        versionCode = 38
-        versionName = "1.7.0"
+        versionCode = 39
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "com.example.solanceapp.HiltTestRunner"
 
@@ -82,6 +82,10 @@ android {
         buildConfig = true
     }
     
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -157,6 +161,11 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.androidx.arch.core.testing)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.hilt.android.testing)
+    kspTest(libs.hilt.compiler)
     
     // Android Instrumented Testing
     androidTestImplementation(libs.androidx.junit)

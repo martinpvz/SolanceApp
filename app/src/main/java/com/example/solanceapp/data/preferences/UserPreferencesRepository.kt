@@ -68,6 +68,15 @@ class UserPreferencesRepository(private val context: Context) {
         prefs[ACCENT_COLOR_KEY] ?: "LIME"
     }
 
+    /** Oculta los importes del inicio, útil al abrir la app en público. */
+    val hideAmountsFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[HIDE_AMOUNTS_KEY] ?: false
+    }
+
+    suspend fun setHideAmounts(hidden: Boolean) {
+        context.dataStore.edit { prefs -> prefs[HIDE_AMOUNTS_KEY] = hidden }
+    }
+
     suspend fun setAccentColor(name: String) {
         context.dataStore.edit { prefs -> prefs[ACCENT_COLOR_KEY] = name }
     }
@@ -103,6 +112,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     companion object {
+        private val HIDE_AMOUNTS_KEY: Preferences.Key<Boolean> = booleanPreferencesKey("hide_amounts")
         private val CARD_SORT_KEY: Preferences.Key<String> = stringPreferencesKey("card_sort_option")
         private val THEME_MODE_KEY: Preferences.Key<String> = stringPreferencesKey("theme_mode")
         private val BIOMETRIC_ENABLED_KEY: Preferences.Key<Boolean> = booleanPreferencesKey("biometric_enabled")

@@ -34,11 +34,12 @@ object PaymentAllocationCalculator {
             "No se pueden conciliar transacciones con identificadores duplicados"
         }
 
+        val paymentsByCard = payments.groupBy { it.cardId }
         val results = mutableMapOf<Long, TransactionPaymentAllocation>()
         transactions.groupBy { it.cardId }.forEach { (cardId, cardTransactions) ->
             results += allocateCard(
                 transactions = cardTransactions,
-                payments = payments.filter { it.cardId == cardId },
+                payments = paymentsByCard[cardId].orEmpty(),
                 asOfMillis = asOfMillis,
             )
         }

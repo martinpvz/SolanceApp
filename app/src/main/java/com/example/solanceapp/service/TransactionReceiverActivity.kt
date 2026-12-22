@@ -22,6 +22,8 @@ class TransactionReceiverActivity : ComponentActivity() {
         }
         
         if (detectedTransaction != null) {
+            // Los botones de acción no cierran la notificación por sí solos.
+            androidx.core.app.NotificationManagerCompat.from(this).cancel(detectedTransaction.notificationId)
             // Redirigir a MainActivity con los datos
             val mainIntent = android.content.Intent(this, MainActivity::class.java).apply {
                 action = "ADD_DETECTED_TRANSACTION"

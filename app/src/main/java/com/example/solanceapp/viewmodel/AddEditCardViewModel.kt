@@ -62,7 +62,7 @@ class AddEditCardViewModel @Inject constructor(
                         cardType = card.cardType,
                         bankType = card.bankType,
                         lastFourDigits = card.lastFourDigits,
-                        creditLimit = card.creditLimit.toString(),
+                        creditLimit = MoneyMath.formatEditable(card.creditLimit),
                         cutoffDay = card.cutoffDay.toString(),
                         paymentDueDay = card.paymentDueDay.toString(),
                         customGradientId = card.customGradientId,
@@ -150,6 +150,7 @@ class AddEditCardViewModel @Inject constructor(
 
     fun saveCard() {
         val state = _uiState.value
+        if (state.isLoading || state.isSaved) return
         if (cardId != null && loadedCard == null) {
             _uiState.update { it.copy(error = "No se puede editar una tarjeta inexistente") }
             return
@@ -184,8 +185,9 @@ class AddEditCardViewModel @Inject constructor(
             return
         }
 
+        // Se bloquea antes de lanzar la corrutina: un doble toque no debe crear dos tarjetas.
+        _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val card = (loadedCard ?: CreditCard(
                     cardNickname = state.cardNickname.trim(),
