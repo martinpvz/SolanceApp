@@ -11,7 +11,18 @@ sealed class Screen(val route: String) {
     object ThemeSettings : Screen("theme_settings")
     object NotificationSettings : Screen("notification_settings")
     object AddCard : Screen("add_card")
-    object AddTransactionFromHome : Screen("add_transaction_from_home")
+    /** [detectedId] mayor que cero abre el formulario con una compra de Por revisar. */
+    object AddTransactionFromHome : Screen("add_transaction_from_home?detectedId={detectedId}") {
+        fun createRoute(detectedId: Long = 0) = "add_transaction_from_home?detectedId=$detectedId"
+    }
+    /** Pago sin tarjeta elegida: se escoge dentro del formulario, igual que en una compra. */
+    object AddPaymentFromHome : Screen("add_payment_from_home")
+    object Inbox : Screen("inbox")
+    object Subscriptions : Screen("subscriptions")
+    object EditSubscription : Screen("subscription?id={id}") {
+        fun createRoute(id: Long = 0) = "subscription?id=$id"
+    }
+    object Budgets : Screen("budgets")
     object EditCard : Screen("edit_card/{cardId}") {
         fun createRoute(cardId: Long) = "edit_card/$cardId"
     }

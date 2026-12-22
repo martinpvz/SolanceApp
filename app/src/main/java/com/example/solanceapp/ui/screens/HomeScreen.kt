@@ -1,5 +1,15 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.layout.FlowRow
+import com.example.solanceapp.ui.components.CompactText
+import androidx.compose.foundation.layout.aspectRatio
+import com.example.solanceapp.ui.components.aurora
+import com.example.solanceapp.ui.components.RowGroup
+import com.example.solanceapp.ui.components.UndoBar
+import com.example.solanceapp.viewmodel.UndoAction
+import com.example.solanceapp.viewmodel.PendingPurchase
+import com.example.solanceapp.viewmodel.PlanningUiState
+import com.example.solanceapp.ui.components.SolIcons
 import com.example.solanceapp.ui.components.formatPercent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -30,16 +40,6 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddCard
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -121,6 +121,8 @@ fun HomeScreen(
     onViewTransactionDetail: (cardId: Long, txId: Long) -> Unit = { _, _ -> },
     /** Sin destino de navegación, el análisis se abre como ventana. */
     onOpenAnalysis: (() -> Unit)? = null,
+    plan: PlanningUiState = PlanningUiState(isLoading = false),
+    planActions: HomePlanActions = HomePlanActions(),
 ) {
     val state by viewModel.uiState.collectAsState()
     LifecycleResumeEffect(viewModel) {
@@ -138,7 +140,7 @@ fun HomeScreen(
                     MessageState(
                         title = "No pudimos cargar tus tarjetas",
                         message = state.error.orEmpty(),
-                        icon = Icons.Default.CloudOff,
+                        icon = SolIcons.Offline,
                         actionLabel = "Reintentar",
                         onAction = viewModel::refresh,
                     )
@@ -156,11 +158,26 @@ fun HomeScreen(
                     onNavigateToAllTransactions = onNavigateToAllTransactions,
                     onViewTransactionDetail = onViewTransactionDetail,
                     onOpenAnalysis = onOpenAnalysis,
+                    plan = plan,
+                    planActions = planActions,
                 )
             }
+            UndoBar(plan.undo?.message, planActions.onUndo, { plan.undo?.let(planActions.onUndoTimeout) },
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
         }
     }
 }
+
+/** Lo que Inicio puede hacer con compras detectadas, suscripciones y presupuestos. */
+class HomePlanActions(
+    val onOpenInbox: () -> Unit = {},
+    val onReview: (PendingPurchase) -> Unit = {},
+    val onSave: (PendingPurchase) -> Unit = {},
+    val onUndo: () -> Unit = {},
+    val onUndoTimeout: (UndoAction) -> Unit = {},
+    val onOpenSubscriptions: () -> Unit = {},
+    val onOpenBudgets: () -> Unit = {},
+)
 
 @Composable
 private fun HomeContent(
@@ -175,11 +192,13 @@ private fun HomeContent(
     onNavigateToAllTransactions: (Boolean) -> Unit,
     onViewTransactionDetail: (Long, Long) -> Unit,
     onOpenAnalysis: (() -> Unit)?,
+    plan: PlanningUiState,
+    planActions: HomePlanActions,
 ) {
     val cards = state.cards
     var showAnalysis by rememberSaveable { mutableStateOf(false) }
-    var showPaymentPicker by remember { mutableStateOf(false) }
-    val pagerState = rememberPagerState { cards.size }
+    // La última página del carrusel es para agregar otra tarjeta.
+    val pagerState = rememberPagerState { cards.size + 1 }
 
     if (showAnalysis) ConsumptionSheet(
         summary = state.dashboard,
@@ -187,36 +206,16 @@ private fun HomeContent(
         onMovements = { showAnalysis = false; onNavigateToAllTransactions(false) },
         onCardClick = { showAnalysis = false; onCardClick(it) },
     )
-    if (showPaymentPicker) SelectSheet(
-        title = "¿Qué tarjeta vas a pagar?",
-        items = cards,
-        selectedItem = null,
-        onItemSelected = { onAddPaymentClick(it.card.id) },
-        onDismiss = { showPaymentPicker = false },
-        itemLabel = { it.card.cardNickname },
-        itemDetail = { "${it.card.bankType.getDisplayName()} · ${it.card.lastFourDigits}" },
-        leading = { CardThumb(it.card.customGradientId) },
-    )
-
     // El resplandor toma el color de la tarjeta que está al frente.
     val front = cards.getOrNull(pagerState.currentPage.coerceIn(0, cards.lastIndex))
-    val glow by animateColorAsState(
-        resolveCardGradient(front?.card?.customGradientId).first(), tween(600), label = "glow",
-    )
-    val glowAlpha = if (SolanceDesign.isDark) 0.20f else 0.16f
+    val colors = resolveCardGradient(front?.card?.customGradientId)
+    val glow by animateColorAsState(colors.first(), tween(700), label = "glow")
+    val glowEnd by animateColorAsState(colors.last(), tween(900), label = "glowEnd")
     val insets = WindowInsets.safeDrawing.asPaddingValues()
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().drawBehind {
-            drawRect(
-                Brush.radialGradient(
-                    0f to glow.copy(alpha = glowAlpha),
-                    1f to Color.Transparent,
-                    center = Offset(size.width * 0.5f, 0f),
-                    radius = size.width * 1.05f,
-                ),
-                size = Size(size.width, size.width * 1.05f),
-            )
+        modifier = Modifier.fillMaxSize().aurora({ glow }, { glowEnd }, if (SolanceDesign.isDark) .36f else .26f) {
+            ((pagerState.currentPage + pagerState.currentPageOffsetFraction) % 2f).let { if (it > 1f) 2f - it else it }
         },
         contentPadding = PaddingValues(
             top = insets.calculateTopPadding() + 8.dp,
@@ -230,32 +229,35 @@ private fun HomeContent(
         item(key = "total") {
             TotalBalance(cards, Modifier.appear(0)) { onOpenAnalysis?.invoke() ?: run { showAnalysis = true } }
         }
-        item(key = "cards") { CardPager(cards, state.sortOption, onSortChange, pagerState, onCardClick, Modifier.appear(1)) }
+        item(key = "cards") { CardPager(cards, state.sortOption, onSortChange, pagerState, onCardClick, onAddCardClick, Modifier.appear(1)) }
         item(key = "actions") {
-            Row(
-                Modifier.appear(2).fillMaxWidth().padding(horizontal = 20.dp).padding(top = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                QuickAction("Compra", Icons.Default.Add, onAddTransactionClick, Modifier.weight(1f), solid = true)
-                QuickAction(
-                    "Pago", Icons.Default.Payments,
-                    onClick = {
-                        cards.singleOrNull()?.let { onAddPaymentClick(it.card.id) } ?: run { showPaymentPicker = true }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                QuickAction("Tarjeta", Icons.Default.AddCard, onAddCardClick, Modifier.weight(1f))
+            CompactText {
+                Row(Modifier.appear(2).fillMaxWidth().padding(horizontal = 12.dp).padding(top = 18.dp)) {
+                    QuickAction("Compra", SolIcons.Purchase, onAddTransactionClick, Modifier.weight(1f), solid = true)
+                    // Con una sola tarjeta no hay nada que elegir; con varias, se elige dentro del formulario.
+                    QuickAction("Pago", SolIcons.Payment, { onAddPaymentClick(cards.singleOrNull()?.card?.id ?: 0L) }, Modifier.weight(1f))
+                    QuickAction("Suscripciones", SolIcons.Subscription, planActions.onOpenSubscriptions, Modifier.weight(1f))
+                    QuickAction("Presupuestos", SolIcons.Budget, planActions.onOpenBudgets, Modifier.weight(1f))
+                }
             }
+        }
+        if (plan.pending.isNotEmpty()) item(key = "review") {
+            ReviewSection(plan.pending, Modifier.animateItem(), planActions.onOpenInbox, planActions.onReview, planActions.onSave)
         }
         val upcoming = state.dashboard.upcomingPayments()
         if (upcoming.isNotEmpty()) item(key = "upcoming") {
-            UpcomingPayments(upcoming, state.today, onAddPaymentClick, Modifier.appear(3))
+            Column(Modifier.appear(3).padding(horizontal = 20.dp).padding(top = 24.dp)) {
+                SectionTitle("Próximos pagos")
+                RowGroup(upcoming, dividerStart = 60) { entry ->
+                    PaymentDueRow(entry, state.today, { onCardClick(entry.card.id) }, { onAddPaymentClick(entry.card.id) })
+                }
+            }
         }
         item(key = "active") {
             Box(Modifier.appear(4)) { ActiveExpensesSection(state.dashboard, cards, onViewTransactionDetail) }
         }
-        if (state.recentTransactions.isNotEmpty()) item(key = "recent") {
-            RecentActivity(state.recentTransactions, Modifier.appear(5),
+        if (state.recentTransactions.isNotEmpty()) item(key = "week") {
+            WeekSection(state.week, state.recentTransactions, state.today, Modifier.appear(5),
                 onSeeAll = { onNavigateToAllTransactions(false) }, onTxClick = onViewTransactionDetail)
         }
     }
@@ -303,14 +305,15 @@ private fun HomeTopBar(
         }
         Row(Modifier.clip(CircleShape).background(SolanceDesign.surfaceAlt)) {
             IconBtn(
-                if (hidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                if (hidden) SolIcons.EyeOff else SolIcons.Eye,
                 if (hidden) "Mostrar montos" else "Ocultar montos", onToggleAmounts, filled = false,
             )
-            IconBtn(Icons.Default.Search, "Buscar movimientos", onSearch, filled = false)
+            IconBtn(SolIcons.Search, "Buscar movimientos", onSearch, filled = false)
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun TotalBalance(cards: List<CardWithStats>, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val used = MoneyMath.sumMajor(cards.map { it.outstandingBalance })
@@ -322,14 +325,17 @@ private fun TotalBalance(cards: List<CardWithStats>, modifier: Modifier = Modifi
             .springTap(onClickLabel = "Ver análisis", onClick = onClick)
             .padding(horizontal = 20.dp).padding(top = 28.dp, bottom = 20.dp),
     ) {
-        Text(
-            "Saldo total · ${cards.size} ${if (cards.size == 1) "tarjeta" else "tarjetas"}",
-            color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                "Saldo total · ${cards.size} ${if (cards.size == 1) "tarjeta" else "tarjetas"}",
+                color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall,
+            )
+            Icon(SolIcons.Next, null, Modifier.size(14.dp), tint = SolanceDesign.textDim)
+        }
         MoneyDisplay(used, Modifier.padding(vertical = 4.dp))
         if (limit > 0) {
             UsageBar(cards, limit, Modifier.padding(top = 12.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("$percent del límite", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
                 Text("${money(available)} disponible", color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall)
             }
@@ -365,6 +371,7 @@ private fun CardPager(
     onSortChange: (CardSortOption) -> Unit,
     pager: PagerState,
     onCardClick: (Long) -> Unit,
+    onAddCard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showSort by remember { mutableStateOf(false) }
@@ -388,9 +395,9 @@ private fun CardPager(
             state = pager,
             contentPadding = PaddingValues(horizontal = 20.dp),
             pageSpacing = 12.dp,
-            key = { cards[it].card.id },
+            key = { cards.getOrNull(it)?.card?.id ?: "add" },
         ) { page ->
-            val card = cards[page]
+            val card = cards.getOrNull(page)
             fun offset() = (pager.currentPage - page) + pager.currentPageOffsetFraction
             Box(
                 Modifier.graphicsLayer {
@@ -400,7 +407,8 @@ private fun CardPager(
                     alpha = 1f - distance * 0.25f
                 }
             ) {
-                CreditCardView(
+                if (card == null) AddCardPage(Modifier.fillMaxWidth().aspectRatio(1.586f), onAddCard)
+                else CreditCardView(
                     card,
                     Modifier.sharedCard(card.card.id),
                     tilt = { Offset(offset().coerceIn(-1f, 1f), 0f) },
@@ -408,13 +416,13 @@ private fun CardPager(
                 )
             }
         }
-        if (cards.size > 1) Row(
+        Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PageDots(cards.size, pager.currentPage)
-            Spacer(Modifier.weight(1f))
-            IconBtn(Icons.AutoMirrored.Filled.Sort, "Ordenar tarjetas", { showSort = true }, filled = false,
+            PageDots(cards.size + 1, pager.currentPage)
+            Spacer(Modifier.weight(1f).height(48.dp))
+            if (cards.size > 1) IconBtn(SolIcons.Sort, "Ordenar tarjetas", { showSort = true }, filled = false,
                 tint = SolanceDesign.textDim)
         }
     }
@@ -439,94 +447,6 @@ private fun DashboardSummary.upcomingPayments(): List<DashboardCard> = cards
     .sortedBy { it.financials.nextStatement.period.paymentDueDate }
 
 @Composable
-private fun UpcomingPayments(
-    payments: List<DashboardCard>,
-    today: LocalDate,
-    onPay: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier.padding(horizontal = 20.dp).padding(top = 24.dp)) {
-        SectionTitle("Próximos pagos")
-        SolSurface(padded = false, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                payments.forEachIndexed { index, entry ->
-                    if (index > 0) SolDivider(Modifier.padding(start = 60.dp))
-                    UpcomingPaymentRow(entry, today) { onPay(entry.card.id) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun UpcomingPaymentRow(entry: DashboardCard, today: LocalDate, onPay: () -> Unit) {
-    val statement = entry.financials.nextStatement
-    val days = FormatUtils.daysUntil(statement.period.paymentDueDate, today)
-    val urgent = days <= 3
-    Row(
-        Modifier.fillMaxWidth().springTap(onClickLabel = "Registrar pago", onClick = onPay)
-            .heightIn(min = 76.dp).padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        CardThumb(entry.card.customGradientId)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(entry.card.cardNickname, color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (urgent) Icon(Icons.Default.Warning, null, Modifier.size(14.dp), tint = SolanceDesign.warning)
-                Text(
-                    "${FormatUtils.relativeDays(days).replaceFirstChar(Char::titlecase)} · ${FormatUtils.formatDayMonth(statement.period.paymentDueDate)}",
-                    color = if (urgent) SolanceDesign.warning else SolanceDesign.textDim,
-                    style = MaterialTheme.typography.bodySmall, maxLines = 1,
-                )
-            }
-        }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(money(statement.amountToAvoidInterest), color = SolanceDesign.text,
-                style = MaterialTheme.typography.titleMedium, maxLines = 1)
-            Text(if (statement.isClosed) "Corte cerrado" else "Estimado", color = SolanceDesign.textDim,
-                style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
-private fun RecentActivity(
-    recent: List<RecentTx>,
-    modifier: Modifier = Modifier,
-    onSeeAll: () -> Unit,
-    onTxClick: (Long, Long) -> Unit,
-) {
-    Column(modifier.padding(horizontal = 20.dp).padding(top = 24.dp)) {
-        SectionTitle("Actividad reciente", trailing = { TextLink("Ver todo", onSeeAll) })
-        SolSurface(padded = false, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                recent.forEachIndexed { index, item ->
-                    if (index > 0) SolDivider(Modifier.padding(start = 58.dp))
-                    val tx = item.transaction
-                    SolanceTxRow(
-                        description = tx.description,
-                        category = tx.category,
-                        dateMillis = tx.date,
-                        amount = tx.amount,
-                        cardAccent = cardAccent(item.card.customGradientId),
-                        cardLast4 = item.card.lastFourDigits,
-                        remainingAmount = item.allocation.remainingAmount,
-                        isMsi = tx.isInstallment,
-                        msiPaid = InstallmentManager.fullyPaidMonths(tx, item.allocation.totalPaid),
-                        msiMonths = tx.installmentMonths,
-                        isPaid = item.allocation.remainingAmount <= 0.0,
-                        isReserved = tx.markedAsPaid && item.allocation.remainingAmount > 0.0,
-                        onClick = { onTxClick(item.card.id, tx.id) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun EmptyHome(onAddCardClick: () -> Unit, onOpenSettings: () -> Unit) {
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 28.dp).padding(bottom = SolanceDesign.tabBarSpace),
@@ -548,7 +468,7 @@ private fun EmptyHome(onAddCardClick: () -> Unit, onOpenSettings: () -> Unit) {
             Modifier.appear(2).padding(top = 8.dp, bottom = 28.dp),
             color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
         )
-        BigButton("Agregar tarjeta", onAddCardClick, Modifier.appear(3).fillMaxWidth(), icon = Icons.Default.Add)
+        BigButton("Agregar tarjeta", onAddCardClick, Modifier.appear(3).fillMaxWidth(), icon = SolIcons.Add)
         TextButton(onClick = onOpenSettings, modifier = Modifier.appear(4).padding(top = 8.dp).heightIn(min = 48.dp)) {
             Text("Importar datos desde respaldo", color = accentInk, style = MaterialTheme.typography.labelLarge)
         }

@@ -15,8 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -113,7 +111,7 @@ fun <T> SelectSheet(
                         Text(it, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                if (selected) Icon(Icons.Default.Check, null, Modifier.size(20.dp), tint = accentInk)
+                if (selected) Icon(SolIcons.Check, null, Modifier.size(20.dp), tint = accentInk)
             }
         }
     }

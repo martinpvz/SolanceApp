@@ -1,19 +1,5 @@
 package com.example.solanceapp.data.model
 
-import android.os.Parcelable
-import kotlinx.parcelize.Parcelize
-
-@Parcelize
-data class DetectedTransaction(
-    val amount: Double,
-    val description: String,
-    val cardLastDigits: String?,
-    val timestamp: Long,
-    val bankName: String,
-    val currencyCode: String = "MXN",
-    val notificationId: Int = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
-) : Parcelable
-
 /**
  * Lista de apps financieras conocidas en México y sus package names.
  * Usado como hint para identificar notificaciones bancarias, pero no como requisito estricto.
@@ -86,7 +72,29 @@ object BankApps {
         "Liverpool" to "liverpool",
         "Sears" to "sears",
         "Stori" to "stori",
+        "Plata" to "plata(?:[ ._-]?card)?|platacard",
+        "RappiCard" to "rappi[ ._-]?card",
+        "Mercado Pago" to "mercado[ ._-]?pago",
+        "Ualá" to "ual[aá]",
     ).mapValues { (_, pattern) -> Regex("(?:^|[^a-z])(?:$pattern)(?:$|[^a-z])", RegexOption.IGNORE_CASE) }
+
+    /** Carteras que avisan de compras hechas con tarjetas de otros bancos. */
+    private val wallets = Regex("walletnfcrel|samsung\\.android\\.spay|google wallet|samsung wallet|cartera de google", RegexOption.IGNORE_CASE)
+
+    /** Mensajes SMS: solo se leen si el remitente o el texto nombra a un banco conocido. */
+    private val smsPackages = setOf(
+        "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms",
+        "com.android.messaging", "com.miui.mms", "com.motorola.messaging",
+    )
+
+    fun isWallet(packageName: String, appName: String = "") = wallets.containsMatchIn(packageName) || wallets.containsMatchIn(appName)
+
+    fun isSms(packageName: String) = packageName in smsPackages
+
+    /** Banco que se menciona en un texto, por ejemplo "con BBVA ••1234". */
+    fun bankIn(text: String): String? = brandPatterns.entries.firstOrNull { it.value.containsMatchIn(text) }?.key
+
+    fun isKnownBank(name: String) = name in brandPatterns.keys
 
     private fun brand(packageName: String, appName: String): String? = brandPatterns.entries
         .firstOrNull { it.value.containsMatchIn(packageName) || it.value.containsMatchIn(appName) }?.key

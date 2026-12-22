@@ -26,7 +26,11 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import com.example.solanceapp.utils.MoneyMath
 import javax.inject.Inject
 
 data class CardWithStats(
@@ -48,7 +52,18 @@ data class CardsUiState(
     val userName: String = "",
     val hideAmounts: Boolean = false,
     val today: LocalDate = LocalDate.now(),
+    val week: WeekActivity = WeekActivity(),
+    /** Mes que muestra Análisis y el más antiguo con compras. */
+    val month: YearMonth = YearMonth.now(),
+    val oldestMonth: YearMonth = YearMonth.now(),
 )
+
+data class DayActivity(val date: LocalDate, val total: Double, val items: List<RecentTx>)
+
+/** Los últimos siete días, hoy al final. */
+data class WeekActivity(val days: List<DayActivity> = emptyList(), val previousTotal: Double = 0.0) {
+    val total: Double get() = MoneyMath.sumMajor(days.map { it.total })
+}
 
 data class RecentTx(
     val transaction: Transaction,
@@ -69,6 +84,8 @@ class CardsViewModel @Inject constructor(
     val uiState: StateFlow<CardsUiState> = _uiState.asStateFlow()
 
     private val today = MutableStateFlow(LocalDate.now())
+    /** null = el mes en curso, aunque cambie de mes con la app abierta. */
+    private val selectedMonth = MutableStateFlow<YearMonth?>(null)
     private var cachedCards: List<CardWithStats> = emptyList()
     private var cardsJob: Job? = null
 
@@ -83,11 +100,18 @@ class CardsViewModel @Inject constructor(
         today.value = LocalDate.now()
     }
 
+    fun selectMonth(month: YearMonth) {
+        selectedMonth.value = month.takeIf { it < YearMonth.now() }
+    }
+
     private class HomeData(
         val cards: List<CardWithStats>,
         val recent: List<RecentTx>,
         val dashboard: DashboardSummary,
         val today: LocalDate,
+        val week: WeekActivity,
+        val month: YearMonth,
+        val oldestMonth: YearMonth,
     )
 
     private fun loadCards() {
@@ -99,9 +123,17 @@ class CardsViewModel @Inject constructor(
                 repository.getAllTransactions(),
                 repository.getAllPayments(),
                 today,
-            ) { cards, transactions, payments, day ->
-                val dashboard = DashboardCalculator.calculate(transactions, payments, cards = cards)
+                selectedMonth,
+            ) { cards, transactions, payments, day, month ->
+                val dashboard = DashboardCalculator.calculate(transactions, payments, cards = cards, month = month)
                 val cardById = cards.associateBy { it.id }
+                val zone = ZoneId.systemDefault()
+                fun toRecent(tx: Transaction): RecentTx? {
+                    return RecentTx(tx, cardById[tx.cardId] ?: return null, dashboard.allocations[tx.id] ?: return null)
+                }
+                val byDay = transactions.sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.id })
+                    .groupBy { Instant.ofEpochMilli(it.date).atZone(zone).toLocalDate() }
+                fun total(date: LocalDate) = MoneyMath.sumMajor(byDay[date].orEmpty().map { it.amount })
                 HomeData(
                     cards = dashboard.cards.map { (card, financials) ->
                         CardWithStats(
@@ -116,13 +148,16 @@ class CardsViewModel @Inject constructor(
                     recent = transactions
                         .sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.id })
                         .take(5)
-                        .mapNotNull { tx ->
-                            val card = cardById[tx.cardId] ?: return@mapNotNull null
-                            val allocation = dashboard.allocations[tx.id] ?: return@mapNotNull null
-                            RecentTx(tx, card, allocation)
-                        },
+                        .mapNotNull(::toRecent),
                     dashboard = dashboard,
                     today = day,
+                    week = WeekActivity(
+                        days = (6L downTo 0L).map { day.minusDays(it) }
+                            .map { DayActivity(it, total(it), byDay[it].orEmpty().mapNotNull(::toRecent)) },
+                        previousTotal = MoneyMath.sumMajor((7L..13L).map { total(day.minusDays(it)) }),
+                    ),
+                    month = month ?: YearMonth.from(day),
+                    oldestMonth = byDay.keys.minOrNull()?.let(YearMonth::from)?.coerceAtMost(YearMonth.from(day)) ?: YearMonth.from(day),
                 )
             }
                 .conflate()
@@ -138,6 +173,9 @@ class CardsViewModel @Inject constructor(
                             recentTransactions = data.recent,
                             dashboard = data.dashboard,
                             today = data.today,
+                            week = data.week,
+                            month = data.month,
+                            oldestMonth = data.oldestMonth,
                             isLoading = false,
                             error = null,
                         )

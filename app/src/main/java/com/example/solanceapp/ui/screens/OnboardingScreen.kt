@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.SolIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -21,9 +22,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -143,7 +141,7 @@ private fun DetectionSample() = SolSurface(Modifier.fillMaxWidth()) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(48.dp).clip(CircleShape).background(LocalAccent.current), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.NotificationsActive, null, tint = SolanceDesign.onAccent)
+                Icon(SolIcons.BellRinging, null, tint = SolanceDesign.onAccent)
             }
             Column {
                 Text("¿Registramos esta compra?", color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium)
@@ -156,5 +154,5 @@ private fun DetectionSample() = SolSurface(Modifier.fillMaxWidth()) {
 
 @Composable
 private fun Badge() = Box(Modifier.size(184.dp).clip(CircleShape).background(LocalAccent.current), contentAlignment = Alignment.Center) {
-    Icon(Icons.Default.Lock, null, Modifier.size(76.dp), tint = SolanceDesign.onAccent)
+    Icon(SolIcons.Lock, null, Modifier.size(76.dp), tint = SolanceDesign.onAccent)
 }

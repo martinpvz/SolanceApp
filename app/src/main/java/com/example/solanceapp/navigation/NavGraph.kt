@@ -1,5 +1,15 @@
 package com.example.solanceapp.navigation
 
+import com.example.solanceapp.ui.screens.HomePlanActions
+import com.example.solanceapp.ui.screens.BudgetsScreen
+import com.example.solanceapp.ui.screens.SubscriptionFormScreen
+import com.example.solanceapp.ui.screens.SubscriptionsScreen
+import com.example.solanceapp.ui.screens.InboxScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.example.solanceapp.viewmodel.SubscriptionViewModel
+import com.example.solanceapp.viewmodel.PlanningViewModel
+import com.example.solanceapp.ui.components.AddAction
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -26,7 +36,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
-import com.example.solanceapp.data.model.DetectedTransaction
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.ui.components.MainScaffold
 import com.example.solanceapp.ui.components.MainTab
@@ -42,7 +51,7 @@ private val tabRoutes = mapOf(
     Screen.Home.route to MainTab.HOME,
     Screen.AllTransactions.route to MainTab.MOVEMENTS,
     Screen.Analysis.route to MainTab.ANALYSIS,
-    Screen.Settings.route to MainTab.MORE,
+    Screen.Settings.route to MainTab.SETTINGS,
 )
 
 private val NavBackStackEntry.isTab get() = destination.route in tabRoutes
@@ -66,7 +75,7 @@ private fun NavHostController.switchTab(tab: MainTab) {
         MainTab.HOME -> Screen.Home.route
         MainTab.MOVEMENTS -> Screen.AllTransactions.createRoute()
         MainTab.ANALYSIS -> Screen.Analysis.route
-        MainTab.MORE -> Screen.Settings.route
+        MainTab.SETTINGS -> Screen.Settings.route
     }
     navigate(route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
@@ -116,14 +125,26 @@ private fun NavGraphBuilder.screen(
 fun SolanceNavGraph(
     navController: NavHostController,
     preferencesRepository: UserPreferencesRepository,
-    detectedTransaction: DetectedTransaction?,
-    onDetectedTransactionConsumed: () -> Unit,
 ) {
     val nav = navController
     val entry by nav.currentBackStackEntryAsState()
     val currentTab = entry?.destination?.route?.let(tabRoutes::get)
 
-    MainScaffold(currentTab = currentTab, onTabChange = { if (it != currentTab) nav.switchTab(it) }) {
+    // Varias pantallas comparten destino para pagar: sin tarjeta elegida, se escoge en el formulario.
+    fun pay(cardId: Long) = nav.go(if (cardId > 0) Screen.AddPayment.createRoute(cardId) else Screen.AddPaymentFromHome.route)
+
+    MainScaffold(
+        currentTab = currentTab,
+        onTabChange = { if (it != currentTab) nav.switchTab(it) },
+        onAdd = { action ->
+            nav.go(when (action) {
+                AddAction.PURCHASE -> Screen.AddTransactionFromHome.createRoute()
+                AddAction.PAYMENT -> Screen.AddPaymentFromHome.route
+                AddAction.SUBSCRIPTION -> Screen.EditSubscription.createRoute()
+                AddAction.CARD -> Screen.AddCard.route
+            })
+        },
+    ) {
         SharedTransitionLayout {
             CompositionLocalProvider(LocalSharedScope provides this) {
                 NavHost(
@@ -135,13 +156,16 @@ fun SolanceNavGraph(
                     popExitTransition = { exit(forward = false) },
                 ) {
                     screen(Screen.Home.route) {
+                        val planning = hiltViewModel<PlanningViewModel>()
+                        val plan by planning.uiState.collectAsStateWithLifecycle()
+                        LifecycleResumeEffect(planning) { planning.onResume(); onPauseOrDispose { } }
                         HomeScreen(
                             viewModel = hiltViewModel<CardsViewModel>(),
                             onCardClick = { nav.go(Screen.CardDetail.createRoute(it)) },
                             onAddCardClick = { nav.go(Screen.AddCard.route) },
-                            onAddTransactionClick = { nav.go(Screen.AddTransactionFromHome.route) },
-                            onAddPaymentClick = { nav.go(Screen.AddPayment.createRoute(it)) },
-                            onNavigateToSettings = { nav.switchTab(MainTab.MORE) },
+                            onAddTransactionClick = { nav.go(Screen.AddTransactionFromHome.createRoute()) },
+                            onAddPaymentClick = ::pay,
+                            onNavigateToSettings = { nav.switchTab(MainTab.SETTINGS) },
                             onNavigateToAllTransactions = { focus ->
                                 if (focus) nav.go(Screen.AllTransactions.createRoute(true))
                                 else nav.switchTab(MainTab.MOVEMENTS)
@@ -150,16 +174,45 @@ fun SolanceNavGraph(
                                 nav.go(Screen.TransactionDetail.createRoute(cardId, txId))
                             },
                             onOpenAnalysis = { nav.switchTab(MainTab.ANALYSIS) },
+                            plan = plan,
+                            planActions = HomePlanActions(
+                                onOpenInbox = { nav.go(Screen.Inbox.route) },
+                                onReview = { nav.go(Screen.AddTransactionFromHome.createRoute(it.purchase.id)) },
+                                onSave = planning::save,
+                                onUndo = planning::undo,
+                                onUndoTimeout = planning::clearUndo,
+                                onOpenSubscriptions = { nav.go(Screen.Subscriptions.route) },
+                                onOpenBudgets = { nav.go(Screen.Budgets.route) },
+                            ),
                         )
                     }
 
                     screen(Screen.Analysis.route) {
+                        val plan by hiltViewModel<PlanningViewModel>().uiState.collectAsStateWithLifecycle()
                         AnalysisScreen(
                             viewModel = hiltViewModel<CardsViewModel>(),
                             onMovements = { nav.switchTab(MainTab.MOVEMENTS) },
                             onCardClick = { nav.go(Screen.CardDetail.createRoute(it)) },
+                            onPay = ::pay,
+                            budgets = plan.budgets,
+                            onOpenBudgets = { nav.go(Screen.Budgets.route) },
                         )
                     }
+
+                    screen(Screen.Inbox.route) {
+                        InboxScreen(hiltViewModel<PlanningViewModel>(), nav::back,
+                            onReview = { nav.go(Screen.AddTransactionFromHome.createRoute(it)) },
+                            onOpenSettings = { nav.switchTab(MainTab.SETTINGS) })
+                    }
+                    screen(Screen.Subscriptions.route) {
+                        SubscriptionsScreen(hiltViewModel<PlanningViewModel>(), nav::back,
+                            onAdd = { nav.go(Screen.EditSubscription.createRoute()) },
+                            onEdit = { nav.go(Screen.EditSubscription.createRoute(it)) })
+                    }
+                    screen(Screen.EditSubscription.route, listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L })) {
+                        SubscriptionFormScreen(hiltViewModel<SubscriptionViewModel>(), nav::back)
+                    }
+                    screen(Screen.Budgets.route) { BudgetsScreen(hiltViewModel<PlanningViewModel>(), nav::back) }
 
                     screen(
                         Screen.AllTransactions.route,
@@ -172,6 +225,7 @@ fun SolanceNavGraph(
                             onViewTransactionDetail = { cardId, txId ->
                                 nav.go(Screen.TransactionDetail.createRoute(cardId, txId))
                             },
+                            onEditPayment = { cardId, paymentId -> nav.go(Screen.EditPayment.createRoute(cardId, paymentId)) },
                         )
                     }
 
@@ -182,22 +236,11 @@ fun SolanceNavGraph(
                         AddEditCardScreen(hiltViewModel<AddEditCardViewModel>(), nav::back, isEdit = true)
                     }
 
-                    screen(Screen.AddTransactionFromHome.route) {
-                        val viewModel = hiltViewModel<AddTransactionViewModel>()
-                        LaunchedEffect(detectedTransaction) {
-                            detectedTransaction?.let { detected ->
-                                viewModel.prefillFromDetectedTransaction(
-                                    amount = detected.amount,
-                                    description = detected.description,
-                                    cardLastDigits = detected.cardLastDigits,
-                                    bankName = detected.bankName,
-                                    timestamp = detected.timestamp,
-                                    currencyCode = detected.currencyCode,
-                                )
-                                onDetectedTransactionConsumed()
-                            }
-                        }
-                        AddTransactionScreen(viewModel, nav::back, isEdit = false)
+                    screen(
+                        Screen.AddTransactionFromHome.route,
+                        listOf(navArgument("detectedId") { type = NavType.LongType; defaultValue = 0L }),
+                    ) {
+                        AddTransactionScreen(hiltViewModel<AddTransactionViewModel>(), nav::back, isEdit = false)
                     }
                     screen(Screen.AddTransaction.route, longArgs("cardId")) {
                         AddTransactionScreen(hiltViewModel<AddTransactionViewModel>(), nav::back, isEdit = false)
@@ -222,6 +265,9 @@ fun SolanceNavGraph(
                         )
                     }
 
+                    screen(Screen.AddPaymentFromHome.route) {
+                        AddPaymentScreen(hiltViewModel<AddPaymentViewModel>(), nav::back)
+                    }
                     screen(Screen.AddPayment.route, longArgs("cardId")) {
                         AddPaymentScreen(hiltViewModel<AddPaymentViewModel>(), nav::back)
                     }
@@ -265,6 +311,9 @@ fun SolanceNavGraph(
                             onNavigateToTheme = { nav.go(Screen.ThemeSettings.route) },
                             onNavigateToNotifications = { nav.go(Screen.NotificationSettings.route) },
                             preferencesRepository = preferencesRepository,
+                            onNavigateToInbox = { nav.go(Screen.Inbox.route) },
+                            onNavigateToSubscriptions = { nav.go(Screen.Subscriptions.route) },
+                            onNavigateToBudgets = { nav.go(Screen.Budgets.route) },
                         )
                     }
                     screen(Screen.ProfileSettings.route) {

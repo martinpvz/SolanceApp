@@ -36,7 +36,7 @@ class ActiveExpensesNavigationTest {
         compose.onNodeWithTag("active-preview-1").assertHeightIsEqualTo(androidx.compose.ui.unit.Dp(84f))
         compose.onNodeWithTag("active-preview-3").assertHeightIsEqualTo(androidx.compose.ui.unit.Dp(84f))
         compose.onNodeWithText("Ver todos").performClick()
-        compose.onNodeWithText("Compras pendientes").assertIsDisplayed()
+        compose.onNodeWithText("Todos tus gastos activos").assertIsDisplayed()
         compose.onNodeWithText("Todas").assertIsSelected()
         compose.onNodeWithTag("active-expenses-list").performScrollToNode(hasText("Hotel"))
         compose.onNode(hasText("Hotel") and hasAnyAncestor(hasTestTag("active-expenses-list"))).assertIsDisplayed()
@@ -58,13 +58,13 @@ class ActiveExpensesNavigationTest {
         compose.onNode(hasText("Hotel") and hasAnyAncestor(hasTestTag("active-expenses-list"))).assertIsDisplayed()
         compose.onNode(hasText("Computadora") and hasAnyAncestor(hasTestTag("active-expenses-list"))).assertDoesNotExist()
         compose.onNodeWithContentDescription("Volver a inicio").performClick()
-        compose.onNodeWithText("Compras pendientes").assertDoesNotExist()
+        compose.onNodeWithText("Todos tus gastos activos").assertDoesNotExist()
         compose.onNodeWithText("Hotel").assertDoesNotExist()
         compose.onNodeWithText("Ver todos").performClick()
         compose.onNodeWithText("Diaria · 1234").performClick()
         compose.onNodeWithText("Diaria · 1234").assertIsSelected()
         compose.onNode(hasText("Computadora") and hasAnyAncestor(hasTestTag("active-expenses-list"))).performClick()
         compose.runOnIdle { assertEquals(1L,selectedTx) }
-        compose.onNodeWithText("Compras pendientes").assertDoesNotExist()
+        compose.onNodeWithText("Todos tus gastos activos").assertDoesNotExist()
     }
 }

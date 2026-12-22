@@ -1,5 +1,7 @@
 package com.example.solanceapp.viewmodel
 
+import com.example.solanceapp.data.model.CreditCard
+import kotlinx.coroutines.Job
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -51,6 +53,9 @@ data class AddPaymentUiState(
     val prepayMonths: Int = 1,
     val paymentMode: PaymentMode = PaymentMode.CURRENT_MONTH,
     val customAmount: String = "",
+    /** Tarjetas para elegir cuando el pago no se abrió desde una de ellas. */
+    val availableCards: List<CreditCard> = emptyList(),
+    val selectedCardId: Long? = null,
 )
 
 enum class PaymentMode {
@@ -65,7 +70,8 @@ class AddPaymentViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
-    private val cardId: Long = savedStateHandle.get<Long>("cardId") ?: 0L
+    private var cardId: Long = savedStateHandle.get<Long>("cardId") ?: 0L
+    private var balancesJob: Job? = null
     private val routeTransactionId: Long? = savedStateHandle.get<Long>("transactionId")
     private val routePaymentId: Long? = savedStateHandle.get<Long>("paymentId")
 
@@ -74,13 +80,36 @@ class AddPaymentViewModel @Inject constructor(
     val isEdit: Boolean = routePaymentId != null
 
     init {
-        loadCard()
-        observeBalances()
+        if (cardId > 0L) {
+            loadCard()
+            observeBalances()
+        } else {
+            loadAvailableCards()
+        }
         if (routePaymentId != null) {
             loadPayment(routePaymentId)
         } else if (routeTransactionId != null) {
             observeTransaction(routeTransactionId)
         }
+    }
+
+    private fun loadAvailableCards() {
+        viewModelScope.launch {
+            val cards = repository.getAllCards().firstOrNull().orEmpty()
+            _uiState.update { it.copy(availableCards = cards) }
+            cards.singleOrNull()?.let(::selectCard)
+        }
+    }
+
+    fun selectCard(card: CreditCard) {
+        if (_uiState.value.isLoading || _uiState.value.isSaved || card.id == cardId) return
+        // El importe se elige mirando la deuda de esa tarjeta: con otra, ya no significa lo mismo.
+        // Lo escrito antes de elegir la primera sí se conserva.
+        val firstChoice = cardId <= 0L
+        cardId = card.id
+        _uiState.update { it.copy(selectedCardId = card.id, amount = if (firstChoice) it.amount else "") }
+        loadCard()
+        observeBalances()
     }
 
     private fun loadCard() {
@@ -95,7 +124,8 @@ class AddPaymentViewModel @Inject constructor(
     }
 
     private fun observeBalances() {
-        viewModelScope.launch {
+        balancesJob?.cancel()
+        balancesJob = viewModelScope.launch {
             combine(
                 repository.getTransactionsByCard(cardId),
                 repository.getPaymentsByCard(cardId),
@@ -249,6 +279,10 @@ class AddPaymentViewModel @Inject constructor(
         val state = _uiState.value
         if (isEdit && state.paymentId == null) {
             _uiState.update { it.copy(error = "No se puede editar un pago inexistente") }
+            return
+        }
+        if (cardId <= 0L) {
+            _uiState.update { it.copy(error = "Elige la tarjeta que pagaste") }
             return
         }
         if (state.creditLimit <= 0.0) {

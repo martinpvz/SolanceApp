@@ -1,0 +1,85 @@
+package com.example.solanceapp.data
+
+import android.app.Application
+import android.net.Uri
+import androidx.room.Room
+import com.example.solanceapp.data.database.AppDatabase
+import com.example.solanceapp.data.export.CardData
+import com.example.solanceapp.data.export.DataImporter
+import com.example.solanceapp.data.export.ExportData
+import com.example.solanceapp.data.model.BankType
+import com.example.solanceapp.data.model.CardType
+import com.example.solanceapp.data.model.CategoryBudget
+import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.RecurringExpense
+import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.data.repository.FinanceRepository
+import com.example.solanceapp.security.BackupCrypto
+import com.google.gson.Gson
+import com.google.gson.JsonObject
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** Restaura respaldos de esta versión y de la anterior. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35])
+class BackupRoundTripTest {
+    private val context = RuntimeEnvironment.getApplication()
+    private lateinit var db: AppDatabase
+    private lateinit var finance: FinanceRepository
+    private val card = CreditCard(8, "Oro", CardType.VISA, BankType.BBVA, "4821", 10_000.0, 12, 2)
+    private val backup = ExportData(
+        exportDate = "2026-12-22T10:00:00", userProfile = null,
+        cards = listOf(CardData(card, listOf(Transaction(4, 8, "Netflix", 249.0, date = 1_780_000_000_000)), emptyList())),
+        recurring = listOf(RecurringExpense(id = 3, cardId = 8, description = "Netflix", amount = 249.0, nextDate = 21_000, lastTransactionId = 4)),
+        budgets = listOf(CategoryBudget("Salud", 900.0)),
+    )
+
+    @Before fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+        finance = FinanceRepository(db, db.creditCardDao(), db.transactionDao(), db.paymentDao(), db.userProfileDao(), db.installmentPaymentDao())
+    }
+
+    @After fun tearDown() = db.close()
+
+    private fun restore(json: String) = runBlocking {
+        val file = File(context.cacheDir, "respaldo.solance").apply { writeBytes(BackupCrypto.encrypt(json.toByteArray(), "clave-segura".toCharArray())) }
+        DataImporter(context, finance).importData(Uri.fromFile(file), "clave-segura".toCharArray())
+    }
+
+    @Test fun `subscriptions and budgets come back tied to the restored card`() = runBlocking {
+        // Una tarjeta previa hace que la restaurada reciba otro identificador.
+        finance.insertCard(card.copy(id = 0)); finance.insertCard(card.copy(id = 0))
+        restore(Gson().toJson(backup)).getOrThrow()
+        val restored = finance.getAllCards().first().single()
+        val expense = db.planningDao().recurringOnce().single()
+        assertEquals(restored.id, expense.cardId)
+        assertNull(expense.lastTransactionId)
+        assertEquals(900.0, db.planningDao().budgetsOnce().single().monthlyLimit, 0.0)
+    }
+
+    @Test fun `a backup from version 2_0 without plans still opens`() = runBlocking {
+        val old = Gson().toJsonTree(backup).asJsonObject.apply { addProperty("version", "1.2"); remove("recurring"); remove("budgets") }
+        restore((old as JsonObject).toString()).getOrThrow()
+        assertEquals(1, finance.getAllTransactions().first().size)
+        assertTrue(db.planningDao().recurringOnce().isEmpty())
+    }
+
+    @Test fun `a damaged plan leaves current data untouched`() = runBlocking {
+        finance.insertCard(card.copy(id = 0, cardNickname = "Actual"))
+        val broken = backup.copy(recurring = backup.recurring!!.map { it.copy(cardId = 99) })
+        assertTrue(restore(Gson().toJson(broken)).isFailure)
+        assertEquals("Actual", finance.getAllCards().first().single().cardNickname)
+    }
+}

@@ -61,15 +61,14 @@
             </intent-filter>
         </service>
 
-        <activity
-            android:name=".service.TransactionReceiverActivity"
-            android:exported="false"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:excludeFromRecents="true"
-            android:noHistory="true" />
-
+        <!-- Botones de la notificación de una compra detectada -->
         <receiver
-            android:name=".service.NotificationDismissReceiver"
+            android:name=".notification.PurchaseActionReceiver"
+            android:exported="false" />
+
+        <!-- Cargos recurrentes que vencen hoy -->
+        <receiver
+            android:name=".notification.PlanningReceiver"
             android:exported="false" />
 
         <provider

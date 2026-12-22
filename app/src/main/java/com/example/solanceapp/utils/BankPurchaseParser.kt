@@ -3,7 +3,8 @@ package com.example.solanceapp.utils
 import java.text.Normalizer
 import java.util.Locale
 
-data class ParsedBankPurchase(val amount: Double, val currencyCode: String, val merchant: String, val cardLastDigits: String?)
+data class ParsedBankPurchase(val amount: Double, val currencyCode: String, val merchant: String, val cardLastDigits: String?,
+    val installmentMonths: Int = 0)
 
 /** Pure parser shared by notification ingestion and regression fixtures. Never saves a purchase. */
 object BankPurchaseParser {
@@ -21,8 +22,30 @@ object BankPurchaseParser {
     private val merchant = listOf(
         Regex("""(?:comercio|merchant|establecimiento)\s*:\s*([^\n;]+)""", RegexOption.IGNORE_CASE),
         Regex("""(?:\ben\b|\bat\b)\s+([^\n;]+)""", RegexOption.IGNORE_CASE),
+        // "Pagaste $200.00 MXN a Spotify"
+        Regex("""\$\s*[0-9.,]+\s*(?:MXN|USD|EUR)?\s+(?:a|to)\s+([^\n;]+)""", RegexOption.IGNORE_CASE),
     )
     private val merchantEnd = Regex("""\s+(?:con\s+(?:tu\s+)?tarjeta|tarjeta|card|TDC|TDD|terminaci[oó]n|el\s+\d|on\s+\d|por\s+\$|por\s+MXN|saldo|disponible|fecha|autorizaci[oó]n|referencia|\*\d|MXN\b|USD\b)|[.;]\s*(?:saldo|disponible|tarjeta|fecha)""", RegexOption.IGNORE_CASE)
+
+    /** "a 6 MSI" describe la compra; "difiérela a 6 MSI" solo es una oferta. */
+    private val installments = Regex("""\b(\d{1,2})\s*(?:msi\b|(?:meses|mensualidades|pagos)\s+sin\s+(?:intereses|interes)\b)""")
+    private val installmentOffer = Regex("""\b(?:difier\w*|diferir\w*|puedes|podras|hasta|cambia\w*|convierte\w*|convertir\w*|pasala|aprovecha|disponible|elige)\b""")
+    private val walletAmount = Regex("""^\s*(?:MXN|MX\$|USD|US\$|EUR|CAD|\$|€)\s*[0-9]""", RegexOption.IGNORE_CASE)
+
+    private fun installmentMonths(text: String): Int = installments.findAll(text).firstOrNull { match ->
+        !installmentOffer.containsMatchIn(text.substring((match.range.first - 45).coerceAtLeast(0), match.range.first))
+    }?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 2..60 } ?: 0
+
+    private fun cardDigits(text: String): String? = cardPatterns.firstNotNullOfOrNull { it.find(text)?.groupValues?.get(1) }
+
+    /** Google Wallet y Samsung Wallet: el comercio va en el título y el texto empieza con el importe. */
+    fun parseWallet(title: String, body: String): ParsedBankPurchase? {
+        val text = normalized("$title\n$body")
+        if (!walletAmount.containsMatchIn(body) || title.isBlank() || title.any { it == '$' } || title.length > 60) return parse(title, body)
+        if (rejected.containsMatchIn(text) || nonPurchase.containsMatchIn(text) || promotional.containsMatchIn(text)) return null
+        val amount = BankAmountParser.parse(body) ?: return null
+        return ParsedBankPurchase(amount.amount, amount.currencyCode, title.trim(), cardDigits(body))
+    }
 
     fun parseNotification(title: String, text: String, bigText: String, lines: List<String>): List<ParsedBankPurchase> {
         val bodies = if (lines.any { it.isNotBlank() }) lines.filter { it.isNotBlank() } else listOf(bigText.ifBlank { text })
@@ -37,12 +60,12 @@ object BankPurchaseParser {
         val firstClause = normalized(title + " " + body.substringBefore('.').substringBefore('\n'))
         if (promotional.containsMatchIn(firstClause)) return null
         val amount = BankAmountParser.parse(full) ?: return null
-        val digits = cardPatterns.firstNotNullOfOrNull { it.find(full)?.groupValues?.get(1) }
+        val digits = cardDigits(full)
         val description = merchant.asSequence().flatMap { it.findAll(body) }.map { match ->
             match.groupValues[1].split(merchantEnd, limit=2).first().trim().trim('.', ',', ':', '-', ' ')
         }.firstOrNull { candidate ->
             candidate.length in 2..100 && !Regex("""^(?:tu\s+)?(?:tarjeta|cuenta|linea|efectivo)\b|^\d|^\$""", RegexOption.IGNORE_CASE).containsMatchIn(candidate)
         } ?: title.takeIf { it.length in 3..60 && !purchase.containsMatchIn(normalized(it)) } ?: "Compra detectada"
-        return ParsedBankPurchase(amount.amount, amount.currencyCode, description, digits)
+        return ParsedBankPurchase(amount.amount, amount.currencyCode, description, digits, installmentMonths(text))
     }
 }

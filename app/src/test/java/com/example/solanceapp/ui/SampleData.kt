@@ -1,5 +1,12 @@
 package com.example.solanceapp.ui
 
+import com.example.solanceapp.utils.BudgetStatus
+import com.example.solanceapp.viewmodel.PlanningUiState
+import com.example.solanceapp.viewmodel.PendingPurchase
+import com.example.solanceapp.viewmodel.RecurringItem
+import com.example.solanceapp.data.model.DetectedPurchase
+import com.example.solanceapp.data.model.RecurringExpense
+import com.example.solanceapp.data.model.RecurringFrequency
 import com.example.solanceapp.data.model.BankType
 import com.example.solanceapp.data.model.CardType
 import com.example.solanceapp.data.model.CreditCard
@@ -35,13 +42,17 @@ internal object SampleData {
             lastFourDigits = "9930", creditLimit = 20_000.0, cutoffDay = 5, paymentDueDay = 25, createdAt = 3),
     )
     val transactions = listOf(
-        Transaction(1, 1, "Supermercado La Esquina", 1_284.35, "Supermercado", daysAgo(0)),
-        Transaction(2, 1, "Gasolina Reforma", 850.0, "Transporte", daysAgo(1)),
+        Transaction(1, 1, "Walmart", 1_284.35, "Supermercado", daysAgo(0)),
+        Transaction(2, 1, "Pemex Reforma", 850.0, "Gasolina", daysAgo(1)),
         Transaction(3, 2, "Laptop de trabajo", 24_999.0, "Tecnología", daysAgo(40), isInstallment = true,
             installmentMonths = 12, installmentMonthlyAmount = 2_083.25),
-        Transaction(4, 2, "Vuelo a Mérida", 4_620.5, "Viajes", daysAgo(5), notes = "Vacaciones de fin de año"),
-        Transaction(5, 3, "Audífonos", 1_899.0, "Tecnología", daysAgo(9), markedAsPaid = true, markedAsPaidDate = daysAgo(2)),
+        Transaction(4, 2, "Volaris", 4_620.5, "Viajes", daysAgo(5), notes = "Vacaciones de fin de año"),
+        Transaction(5, 3, "Amazon", 1_899.0, "Tecnología", daysAgo(9), markedAsPaid = true, markedAsPaidDate = daysAgo(2)),
         Transaction(6, 3, "Cena de aniversario", 1_460.0, "Comida y Bebidas", daysAgo(12)),
+        Transaction(10, 1, "Starbucks", 94.0, "Comida y Bebidas", daysAgo(0)),
+        Transaction(11, 3, "Uber", 138.5, "Transporte", daysAgo(3)),
+        Transaction(12, 1, "Netflix", 249.0, "Suscripciones", daysAgo(4)),
+        Transaction(13, 3, "Tacos El Güero", 220.0, "Comida y Bebidas", daysAgo(10)),
         Transaction(7, 1, "Farmacia", 389.9, "Salud", daysAgo(33)),
         Transaction(8, 1, "Concierto", 2_200.0, "Entretenimiento", daysAgo(64)),
         Transaction(9, 3, "Tenis para correr", 2_350.0, "Ropa y Accesorios", daysAgo(95)),
@@ -50,6 +61,36 @@ internal object SampleData {
         Payment(1, 2, 3, 4_166.5, daysAgo(8), "Dos mensualidades"),
         Payment(2, 1, null, 2_200.0, daysAgo(30)),
         Payment(3, 3, null, 2_350.0, daysAgo(50)),
+    )
+
+    private fun recurring(id: Long, card: Long, name: String, amount: Double, inDays: Long, frequency: RecurringFrequency = RecurringFrequency.MONTHLY,
+        category: String = "Suscripciones", active: Boolean = true) = RecurringItem(
+        RecurringExpense(id, card, name, amount, category, frequency, LocalDate.now().plusDays(inDays).toEpochDay(), active = active), cards.first { it.id == card })
+
+    private fun pending(id: Long, merchant: String, category: String, amount: Double, card: Long?, minutes: Long, currency: String = "MXN",
+        duplicate: Transaction? = null, months: Int = 0) = PendingPurchase(
+        DetectedPurchase(id, amount, currency, merchant, category, cards.firstOrNull { it.id == card }?.lastFourDigits, card, "BBVA México", months,
+            System.currentTimeMillis() - minutes * 60_000), cards.firstOrNull { it.id == card }, duplicate)
+
+    val plan = PlanningUiState(
+        pending = listOf(
+            pending(1, "Starbucks", "Comida y Bebidas", 89.0, 1, 4),
+            pending(2, "Liverpool", "Ropa y Accesorios", 3_499.0, 2, 95, months = 6),
+            pending(3, "Uber", "Transporte", 138.5, 3, 60 * 26, duplicate = transactions.first { it.description == "Uber" }),
+            pending(4, "Steam", "Entretenimiento", 19.99, null, 60 * 50, currency = "USD"),
+        ),
+        recurring = listOf(
+            recurring(1, 1, "Netflix", 249.0, 2), recurring(2, 3, "Spotify", 129.0, 5), recurring(3, 1, "Smart Fit", 599.0, 9, category = "Deporte"),
+            recurring(4, 2, "iCloud", 49.0, 12), recurring(5, 2, "Disney+", 2_290.0, 80, RecurringFrequency.YEARLY),
+            recurring(6, 3, "ChatGPT", 399.0, 20, active = false),
+        ),
+        suggestions = listOf(recurring(0, 1, "YouTube", 139.0, 7)),
+        monthlyCost = 1_216.83,
+        budgets = listOf(
+            BudgetStatus("Comida y Bebidas", 1_500.0, 1_774.0), BudgetStatus("Supermercado", 1_500.0, 1_284.35),
+            BudgetStatus("Transporte", 1_200.0, 138.5), BudgetStatus("Gasolina", 2_000.0, 850.0),
+        ),
+        spentByCategory = mapOf("Salud" to 389.9), isLoading = false,
     )
 
     fun repository(empty: Boolean = false): FinanceRepository {

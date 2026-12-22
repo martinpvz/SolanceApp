@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.SolIcons
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -22,11 +23,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -73,7 +69,7 @@ fun NotificationSettingsScreen(viewModel: CardViewModel, onNavigateBack: () -> U
         ) {
             item(key = "permission") { PermissionNotice() }
             if (cards.isEmpty()) item(key = "empty") {
-                MessageState("Sin tarjetas", "Agrega una tarjeta para recibir avisos de corte y de pago.", icon = Icons.Default.CreditCard)
+                MessageState("Sin tarjetas", "Agrega una tarjeta para recibir avisos de corte y de pago.", icon = SolIcons.Card)
             }
             items(cards, key = { it.id }) { card ->
                 SolSurface(Modifier.fillMaxWidth(), onClick = { editing = card }) {
@@ -83,7 +79,7 @@ fun NotificationSettingsScreen(viewModel: CardViewModel, onNavigateBack: () -> U
                             Text(card.cardNickname, color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium)
                             Text(reminderSummary(card), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
                         }
-                        Icon(Icons.Default.ChevronRight, null, tint = SolanceDesign.textFaint)
+                        Icon(SolIcons.Next, null, tint = SolanceDesign.textFaint)
                     }
                 }
             }
@@ -191,11 +187,11 @@ private fun ToggleRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
 private fun DaysStepper(value: Int, onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Con cuánta anticipación", Modifier.weight(1f), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
-        IconBtn(Icons.Default.Remove, "Un día menos", { if (value > 1) onChange(value - 1) },
+        IconBtn(SolIcons.Remove, "Un día menos", { if (value > 1) onChange(value - 1) },
             tint = if (value > 1) SolanceDesign.text else SolanceDesign.textFaint)
         Text(days(value), Modifier.widthIn(min = 72.dp), color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center)
-        IconBtn(Icons.Default.Add, "Un día más", { if (value < 15) onChange(value + 1) },
+        IconBtn(SolIcons.Add, "Un día más", { if (value < 15) onChange(value + 1) },
             tint = if (value < 15) SolanceDesign.text else SolanceDesign.textFaint)
     }
 }

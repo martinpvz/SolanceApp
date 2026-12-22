@@ -1,0 +1,58 @@
+package com.example.solanceapp.data.database
+
+import android.app.Application
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** Crea la base tal como la dejó la versión 2.0.0 y la abre con la actual: Room valida cada tabla. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [35])
+class MigrationTest {
+    @Test fun `version 9 data survives the update to version 10`() {
+        val context = RuntimeEnvironment.getApplication()
+        val file = context.getDatabasePath("migration.db").apply { parentFile?.mkdirs(); delete() }
+        val schema = JSONObject(File("schemas/com.example.solanceapp.data.database.AppDatabase/9.json").readText()).getJSONObject("database")
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            val entities = schema.getJSONArray("entities")
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val table = entity.getString("tableName")
+                db.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                entity.optJSONArray("indices")?.let { indices ->
+                    for (j in 0 until indices.length()) db.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
+                }
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
+            db.version = 9
+            val columns = entities.let { all -> (0 until all.length()).map(all::getJSONObject).first { it.getString("tableName") == "credit_cards" } }
+                .getJSONArray("fields")
+            // Rellena cada columna obligatoria según su tipo para no depender del modelo actual.
+            val values = (0 until columns.length()).map(columns::getJSONObject).filter { it.optBoolean("notNull") }.associate {
+                it.getString("columnName") to when (it.getString("columnName")) {
+                    "cardType" -> "'VISA'"; "bankType" -> "'BBVA'"; "cardNickname" -> "'Vieja'"
+                    else -> if (it.getString("affinity") == "TEXT") "'1234'" else "1"
+                }
+            }
+            db.execSQL("INSERT INTO credit_cards (${values.keys.joinToString { "`$it`" }}) VALUES (${values.values.joinToString()})")
+        }
+        val room = Room.databaseBuilder(context, AppDatabase::class.java, "migration.db").addMigrations(*DatabaseMigrations.ALL)
+            .allowMainThreadQueries().build()
+        try {
+            val db = room.openHelper.writableDatabase
+            db.query("SELECT cardNickname FROM credit_cards").use { assertTrue(it.moveToFirst()); assertEquals("Vieja", it.getString(0)) }
+            listOf("detected_purchases", "recurring_expenses", "category_budgets").forEach { table ->
+                db.query("SELECT COUNT(*) FROM $table").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }
+            }
+        } finally { room.close() }
+    }
+}

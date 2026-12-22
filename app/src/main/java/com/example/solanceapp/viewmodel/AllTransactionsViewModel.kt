@@ -3,6 +3,7 @@ package com.example.solanceapp.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.utils.MoneyMath
@@ -48,6 +49,10 @@ data class TransactionWithCard(
     val allocation: TransactionPaymentAllocation,
 )
 
+enum class MovementKind(val label: String) { PURCHASES("Compras"), PAYMENTS("Pagos") }
+
+data class PaymentWithCard(val payment: Payment, val card: CreditCard, val purchase: Transaction?)
+
 data class AllTransactionsUiState(
     val allTransactions: List<TransactionWithCard> = emptyList(),
     val filteredTransactions: List<TransactionWithCard> = emptyList(),
@@ -57,7 +62,11 @@ data class AllTransactionsUiState(
     val totalAmount: Double = 0.0,
     val isLoading: Boolean = true,
     val error: String? = null,
-    val hasActiveFilters: Boolean = false
+    val hasActiveFilters: Boolean = false,
+    val kind: MovementKind = MovementKind.PURCHASES,
+    val allPayments: List<PaymentWithCard> = emptyList(),
+    val filteredPayments: List<PaymentWithCard> = emptyList(),
+    val paymentsTotal: Double = 0.0,
 )
 
 @HiltViewModel
@@ -80,6 +89,7 @@ class AllTransactionsViewModel @Inject constructor(
         val transactions: List<TransactionWithCard>,
         val cards: List<CreditCard>,
         val categories: List<String>,
+        val payments: List<PaymentWithCard>,
     )
 
     private fun loadTransactions() {
@@ -98,7 +108,13 @@ class AllTransactionsViewModel @Inject constructor(
                     val allocation = allocations[transaction.id] ?: return@mapNotNull null
                     TransactionWithCard(transaction, card, allocation)
                 }
-                Loaded(withCards, cards, withCards.map { it.transaction.category }.distinct().sorted())
+                val purchases = transactions.associateBy { it.id }
+                Loaded(
+                    withCards, cards, withCards.map { it.transaction.category }.distinct().sorted(),
+                    payments.mapNotNull { payment ->
+                        PaymentWithCard(payment, cardMap[payment.cardId] ?: return@mapNotNull null, payment.transactionId?.let(purchases::get))
+                    },
+                )
             }
                 .conflate()
                 .flowOn(computation)
@@ -113,6 +129,7 @@ class AllTransactionsViewModel @Inject constructor(
                             allTransactions = loaded.transactions,
                             availableCards = loaded.cards,
                             availableCategories = loaded.categories,
+                            allPayments = loaded.payments,
                             error = null,
                         )
                     }
@@ -129,16 +146,23 @@ class AllTransactionsViewModel @Inject constructor(
         refilter()
     }
 
+    fun selectKind(kind: MovementKind) = _uiState.update { it.copy(kind = kind) }
+
     private fun refilter() {
         filterJob?.cancel()
         filterJob = viewModelScope.launch {
             val state = _uiState.value
-            val (filtered, total) = withContext(computation) {
-                val list = applyFilters(state.allTransactions, state.filters)
-                list to MoneyMath.sumMajor(list.map { it.transaction.amount })
+            val (purchases, payments) = withContext(computation) {
+                applyFilters(state.allTransactions, state.filters) to filterPayments(state.allPayments, state.filters)
             }
             _uiState.update {
-                it.copy(filteredTransactions = filtered, totalAmount = total, isLoading = false)
+                it.copy(
+                    filteredTransactions = purchases,
+                    totalAmount = MoneyMath.sumMajor(purchases.map { item -> item.transaction.amount }),
+                    filteredPayments = payments,
+                    paymentsTotal = MoneyMath.sumMajor(payments.map { item -> item.payment.amount }),
+                    isLoading = false,
+                )
             }
         }
     }
@@ -192,6 +216,24 @@ class AllTransactionsViewModel @Inject constructor(
         }
         
         return filtered
+    }
+
+    /** Los pagos no tienen categoría: ese filtro solo aplica a las compras. */
+    private fun filterPayments(payments: List<PaymentWithCard>, filters: AllTransactionFilters): List<PaymentWithCard> {
+        val (start, end) = getDateRange(filters)
+        val needle = filters.searchQuery.trim().searchable()
+        val filtered = payments.filter { item ->
+            (start == null || end == null || item.payment.date in start..end) &&
+                (filters.selectedCardId == null || item.card.id == filters.selectedCardId) &&
+                (needle.isEmpty() || listOf(item.card.cardNickname, item.card.lastFourDigits, item.payment.notes, item.purchase?.description.orEmpty())
+                    .any { it.searchable().contains(needle) })
+        }
+        return when (filters.sortBy) {
+            SortOption.DATE_DESC -> filtered.sortedByDescending { it.payment.date }
+            SortOption.DATE_ASC -> filtered.sortedBy { it.payment.date }
+            SortOption.AMOUNT_DESC -> filtered.sortedByDescending { it.payment.amount }
+            SortOption.AMOUNT_ASC -> filtered.sortedBy { it.payment.amount }
+        }
     }
 
     private fun getDateRange(filters: AllTransactionFilters): Pair<Long?, Long?> {

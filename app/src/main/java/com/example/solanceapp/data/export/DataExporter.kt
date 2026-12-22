@@ -49,7 +49,9 @@ class DataExporter(
                 exportDate = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault())
                     .format(Date()),
                 userProfile = snapshot.userProfile,
-                cards = cardDataList
+                cards = cardDataList,
+                recurring = snapshot.recurring,
+                budgets = snapshot.budgets,
             )
 
             // Convertir a JSON

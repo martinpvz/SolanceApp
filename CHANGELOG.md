@@ -1,5 +1,34 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.1.0 (22 de diciembre, 2026)
+
+### Funciones nuevas
+- **Una compra, un registro.** Si el banco y Google Wallet avisan de lo mismo, se unen en una sola compra.
+- **Suscripciones y gastos recurrentes.** Se registran solas el día del cobro o esperan tu confirmación; calendario de dos semanas, costo al mes y al año, pausa y sugerencias según tus compras.
+- **Presupuestos por categoría**, con aviso al 80% y al 100%.
+- **Meses anteriores en Análisis.**
+- **Historial de pagos de todas las tarjetas**, en Movimientos.
+- **Por revisar:** bandeja con las compras detectadas para guardar, corregir o descartar, con opción de deshacer.
+
+### Detección y notificaciones
+- Lee también Google Wallet, Samsung Wallet y SMS que nombran a un banco. Reconoce meses sin intereses y convierte el texto del banco («MERPAGO*NETFLIX») en nombre y categoría.
+- Avisa si la compra ya estaba registrada y no guarda de un toque lo que está en otra moneda o sin tarjeta clara.
+- Recupera los avisos recientes que sigan en pantalla si Android apagó el servicio.
+- Notificación nueva con comercio, tarjeta y crédito restante. Se guarda, revisa o descarta sin abrir la app, y se puede deshacer. Con el teléfono bloqueado no muestra el monto.
+
+### Diseño y uso
+- «Actividad reciente» ahora es **Tu semana**: tocar un día filtra ahí mismo y tocar una compra la abre.
+- Una sola regla para los botones: botón grande para la acción principal de la pantalla, píldora para la acción de una fila y texto para «ver más». Tocar una fila siempre abre su detalle.
+- Botón «+» en el centro de la barra para agregar compra, pago, suscripción o tarjeta. «Más» ahora se llama Ajustes.
+- Iconos nuevos en toda la app, un color fijo por categoría y logotipos de comercios conocidos.
+- Tarjetas con brillo holográfico que giran para mostrar sus datos, fondo con aurora, vibración al tocar y confeti al liquidar.
+
+### Correcciones
+- El monto escrito antes de elegir la tarjeta de un pago ya no se borra.
+
+### Datos
+- Base de datos versión 10, con migración desde la 9. Los respaldos (1.3) incluyen suscripciones y presupuestos; los anteriores se siguen pudiendo importar.
+
 ## Versión 2.0.0 (22 de diciembre, 2026)
 
 ### Rediseño

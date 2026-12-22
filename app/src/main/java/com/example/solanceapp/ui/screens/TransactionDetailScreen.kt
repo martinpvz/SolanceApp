@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.MerchantBadge
+import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,13 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -85,17 +80,17 @@ fun TransactionDetailScreen(
     val card = state.card
 
     Column(Modifier.fillMaxSize().background(SolanceDesign.bg).safeDrawingPadding()) {
-        SolTopBar("Transacción", onNavigateBack) {
+        SolTopBar("Compra", onNavigateBack) {
             if (transaction != null && card != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconBtn(Icons.Outlined.Edit, "Editar compra", { onEditTransaction(card.id, transaction.id) })
-                IconBtn(Icons.Outlined.Delete, "Eliminar compra", { confirmDelete = true })
+                IconBtn(SolIcons.Edit, "Editar compra", { onEditTransaction(card.id, transaction.id) })
+                IconBtn(SolIcons.Delete, "Eliminar compra", { confirmDelete = true })
             }
         }
         when {
             state.isLoading -> LoadingIndicator()
             transaction == null || card == null -> MessageState(
                 "No encontramos esta compra", "Es posible que la hayas eliminado.",
-                icon = Icons.AutoMirrored.Filled.ReceiptLong, actionLabel = "Volver", onAction = onNavigateBack,
+                icon = SolIcons.Movements, actionLabel = "Volver", onAction = onNavigateBack,
             )
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
                 item(key = "hero") { Hero(transaction, Modifier.appear(0)) }
@@ -116,7 +111,7 @@ fun TransactionDetailScreen(
                             .background(SolanceDesign.surface).padding(start = 16.dp, end = 6.dp),
                     ) {
                         if (index > 0) SolDivider(Modifier.padding(start = 58.dp))
-                        PaymentListItem(PaymentWithContext(payment, transaction),
+                        PaymentListItem(PaymentWithContext(payment, transaction), title = "Abono",
                             onEdit = { onEditPayment(card.id, payment.id) }, onDelete = { paymentToDelete = payment })
                     }
                 }
@@ -146,7 +141,7 @@ fun TransactionDetailScreen(
 @Composable
 private fun Hero(transaction: Transaction, modifier: Modifier) {
     Column(modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CategoryBadge(transaction.category, size = 64.dp)
+        MerchantBadge(transaction.description, transaction.category, size = 72.dp)
         Text(transaction.description, Modifier.padding(top = 14.dp), color = SolanceDesign.text,
             style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         MoneyDisplay(transaction.amount, integerSize = 48.sp, decimalSize = 24.sp)
@@ -167,7 +162,7 @@ private fun BalancePanel(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (paid) "Compra pagada" else "Pendiente", Modifier.weight(1f), color = SolanceDesign.textDim,
                     style = MaterialTheme.typography.titleSmall)
-                if (paid) Icon(Icons.Default.Check, null, Modifier.size(22.dp), tint = SolanceDesign.positive)
+                if (paid) Icon(SolIcons.Check, null, Modifier.size(22.dp), tint = SolanceDesign.positive)
                 else Text(money(state.remainingAmount), color = SolanceDesign.text, style = MaterialTheme.typography.headlineSmall)
             }
             ProgressBar(if (transaction.amount > 0) (state.totalPaid / transaction.amount).toFloat() else 0f,
@@ -179,9 +174,9 @@ private fun BalancePanel(
                     style = MaterialTheme.typography.bodySmall)
             }
             if (!paid) {
-                BigButton("Pagar esta compra", onPay, Modifier.fillMaxWidth(), icon = Icons.Default.Payments)
+                BigButton("Pagar esta compra", onPay, Modifier.fillMaxWidth(), icon = SolIcons.Payment)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Default.Savings, null, Modifier.size(20.dp),
+                    Icon(SolIcons.Savings, null, Modifier.size(20.dp),
                         tint = if (transaction.markedAsPaid) SolanceDesign.positive else SolanceDesign.textDim)
                     Column(Modifier.weight(1f)) {
                         Text(if (transaction.markedAsPaid) "Dinero apartado" else "¿Ya apartaste el dinero?",
@@ -218,7 +213,7 @@ private fun InstallmentTimeline(transaction: Transaction, totalPaid: Double, mod
                             Modifier.size(24.dp).clip(CircleShape).background(if (done) accent else SolanceDesign.surfaceAlt),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (done) Icon(Icons.Default.Check, "Pagada", Modifier.size(14.dp), tint = SolanceDesign.onAccent)
+                            if (done) Icon(SolIcons.Check, "Pagada", Modifier.size(14.dp), tint = SolanceDesign.onAccent)
                             else Text("${index + 1}", color = SolanceDesign.text, style = MaterialTheme.typography.labelSmall)
                         }
                         Box(Modifier.width(2.dp).height(8.dp).background(

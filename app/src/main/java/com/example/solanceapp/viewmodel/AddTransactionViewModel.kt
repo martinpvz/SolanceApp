@@ -4,7 +4,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.data.model.DetectionStatus
 import com.example.solanceapp.data.repository.FinanceRepository
+import com.example.solanceapp.data.repository.PlanningRepository
+import com.example.solanceapp.utils.MerchantCatalog
 import com.example.solanceapp.utils.BillingPeriod
 import com.example.solanceapp.utils.BillingPeriodUtils
 import com.example.solanceapp.utils.FormatUtils
@@ -43,17 +46,24 @@ data class AddTransactionUiState(
     val installmentMonths: Int = DEFAULT_INSTALLMENT_MONTHS,
     val installmentMonthlyAmount: Double = 0.0,
     val isEditMode: Boolean = false,
-    val hasInstallmentPayments: Boolean = false
+    val hasInstallmentPayments: Boolean = false,
+    /** Compra que viene de Por revisar. */
+    val isDetected: Boolean = false,
 )
 
 @HiltViewModel
 class AddTransactionViewModel @Inject constructor(
     private val repository: FinanceRepository,
-    savedStateHandle: SavedStateHandle
+    savedStateHandle: SavedStateHandle,
+    private val planning: PlanningRepository? = null,
 ) : ViewModel() {
 
     private val cardId: Long? = savedStateHandle.get<Long>("cardId")
     private val transactionId: Long? = savedStateHandle.get<Long>("transactionId")
+
+    private val detectedId: Long? = savedStateHandle.get<Long>("detectedId")?.takeIf { it > 0 }
+    /** Mientras no se elija una categoría a mano, se sugiere según el nombre del comercio. */
+    private var categoryChosen = false
 
     private val _uiState = MutableStateFlow(AddTransactionUiState())
     val uiState: StateFlow<AddTransactionUiState> = _uiState.asStateFlow()
@@ -68,6 +78,27 @@ class AddTransactionViewModel @Inject constructor(
         } else {
             // Modo selección: necesita elegir tarjeta primero
             loadAvailableCards()
+            detectedId?.let(::loadDetected)
+        }
+    }
+
+    private fun loadDetected(id: Long) {
+        viewModelScope.launch {
+            val purchase = planning?.detected(id)
+            if (purchase == null || purchase.status == DetectionStatus.SAVED) {
+                _uiState.update { it.copy(error = "Esta compra ya se había guardado.") }
+                return@launch
+            }
+            _uiState.update { it.copy(isDetected = true, category = purchase.category) }
+            categoryChosen = purchase.category != "General"
+            prefillFromDetectedTransaction(
+                amount = purchase.amount, description = purchase.merchant, cardLastDigits = purchase.cardLastDigits,
+                bankName = purchase.bankName, timestamp = purchase.postedAt, currencyCode = purchase.currencyCode,
+            )
+            if (purchase.installmentMonths > 0) {
+                updateInstallmentMonths(purchase.installmentMonths)
+                toggleInstallment(true)
+            }
         }
     }
     
@@ -167,7 +198,11 @@ class AddTransactionViewModel @Inject constructor(
     }
 
     fun updateDescription(value: String) {
-        _uiState.update { it.copy(description = value) }
+        _uiState.update {
+            val suggested = if (categoryChosen || it.isEditMode) it.category
+            else MerchantCatalog.suggestCategory(value) ?: "General"
+            it.copy(description = value, category = suggested)
+        }
     }
 
     fun updateAmount(value: String) {
@@ -191,6 +226,7 @@ class AddTransactionViewModel @Inject constructor(
     }
 
     fun updateCategory(value: String) {
+        categoryChosen = true
         _uiState.update { it.copy(category = value) }
     }
 
@@ -277,7 +313,8 @@ class AddTransactionViewModel @Inject constructor(
         val balanceWithoutCurrentMinor = signedBalanceMinor -
             MoneyMath.toMinor(state.originalAmount ?: 0.0)
         val newSignedBalanceMinor = balanceWithoutCurrentMinor + MoneyMath.toMinor(amount)
-        if (state.creditLimit > 0 && newSignedBalanceMinor > MoneyMath.toMinor(state.creditLimit)) {
+        // Una compra detectada ya ocurrió: si no cabe en el límite, lo que falta son pagos por registrar.
+        if (!state.isDetected && state.creditLimit > 0 && newSignedBalanceMinor > MoneyMath.toMinor(state.creditLimit)) {
             val available = MoneyMath.fromMinor(
                 (MoneyMath.toMinor(state.creditLimit) - balanceWithoutCurrentMinor).coerceAtLeast(0L)
             )
@@ -336,7 +373,8 @@ class AddTransactionViewModel @Inject constructor(
                 if (transactionId != null) {
                     repository.updateTransaction(transaction)
                 } else {
-                    repository.insertTransaction(transaction)
+                    val newId = repository.insertTransaction(transaction)
+                    detectedId?.let { planning?.markSaved(it, newId) }
                 }
                 
                 _uiState.update { it.copy(isLoading = false, isSaved = true) }

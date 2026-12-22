@@ -16,7 +16,10 @@ data class CardFinancialSnapshot(
     val openCycle: BillingPeriod,
     val openCycleCharges: Double,
     val openCyclePayments: Double,
-)
+) {
+    /** Crédito que queda; negativo si ya se rebasó el límite. */
+    val creditLeft: Double get() = MoneyMath.normalize(availableCredit - overLimitAmount)
+}
 
 data class StatementSnapshot(
     val period: BillingPeriod,

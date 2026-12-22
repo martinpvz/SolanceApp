@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,31 +45,17 @@ fun DateField(
 ) {
     var showPicker by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .springTap(enabled = enabled, onClickLabel = "Cambiar fecha") { showPicker = true }
-            .heightIn(min = 64.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(SolanceDesign.surface)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Icon(Icons.Default.CalendarMonth, null, Modifier.size(20.dp), tint = SolanceDesign.textDim)
-        Column {
-            Text(label, color = SolanceDesign.textDim, style = MaterialTheme.typography.labelSmall)
-            Text(
-                when (FormatUtils.daysUntil(value)) {
-                    0 -> "Hoy"
-                    -1 -> "Ayer"
-                    else -> FormatUtils.formatLongDate(value)
-                },
-                color = if (enabled) SolanceDesign.text else SolanceDesign.textDim,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        }
-    }
+    FormRow(
+        label,
+        when (FormatUtils.daysUntil(value)) {
+            0 -> "Hoy"
+            -1 -> "Ayer"
+            1 -> "Mañana"
+            else -> FormatUtils.formatLongDate(value)
+        },
+        modifier, onClickLabel = "Cambiar fecha", enabled = enabled,
+        leading = { Icon(SolIcons.Calendar, null, Modifier.size(20.dp), tint = SolanceDesign.textDim) },
+    ) { showPicker = true }
 
     if (showPicker) {
         val localDate = Instant.ofEpochMilli(value)

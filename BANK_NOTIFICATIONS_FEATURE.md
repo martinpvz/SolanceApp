@@ -1,195 +1,52 @@
-# 🏦 Feature: Detección Automática de Compras Bancarias
+# Detección de compras
 
-## 📋 Descripción
+Solance lee los avisos de bancos, carteras y SMS bancarios, reconoce las compras y las deja listas para guardar. Nada se registra sin que lo confirmes y nada de lo que lee sale del teléfono.
 
-Esta nueva característica permite a SolanceApp detectar automáticamente compras realizadas con tus tarjetas de crédito leyendo las notificaciones de tu banco. Cuando se detecta una compra, la app te muestra una notificación con la opción de agregar la transacción automáticamente.
+## Cómo se activa
 
-## ✨ Características
+En **Ajustes → Detección de compras → Leer avisos de compras**. Android pide permiso de acceso a notificaciones la primera vez. Ahí mismo están «Por revisar», «Ver un aviso de ejemplo» y «Probar con un texto».
 
-- 🔍 **Detección automática** de compras desde notificaciones bancarias
-- 💳 **Soporta múltiples bancos** (BBVA y American Express por ahora)
-- 📱 **Notificación inteligente** con opción de agregar o ignorar
-- 🎯 **Autocompletado** de monto, descripción y tarjeta
-- 🔒 **100% local** - No envía datos a ningún servidor
+## Qué hace
 
-## 🏦 Bancos Soportados
+1. Llega un aviso con una compra.
+2. Solance obtiene monto, comercio, categoría, tarjeta y meses sin intereses.
+3. Muestra una notificación con **Guardar**, **Revisar** y **Descartar**. La compra también queda en **Por revisar**.
+4. Después de guardar se puede **deshacer**.
 
-### BBVA México
-- ✅ Compras en comercios
-- ✅ Compras en línea
-- ✅ Extracción de monto, comercio y últimos 4 dígitos
+«Guardar» solo aparece si no falta decidir nada. Sin tarjeta clara, en otra moneda o si ya hay una compra igual ese día, primero se revisa.
 
-### American Express México
-- ✅ Compras nacionales e internacionales
-- ✅ Extracción de monto y comercio
-- ✅ Identificación automática de tarjeta
+## Avisos repetidos
 
-## 🚀 Cómo Activar
+| Situación | Resultado |
+|---|---|
+| Banco y cartera avisan del mismo importe con menos de 10 minutos de diferencia y sin terminaciones distintas | Una compra |
+| La cartera muestra otra terminación (número virtual), con el mismo comercio y menos de 3 minutos | Una compra |
+| La misma app actualiza su aviso | Una compra |
+| La misma app manda dos avisos iguales | Dos compras |
+| Llega el aviso de una suscripción que ya se registró sola | Una compra |
 
-### Paso 1: Dar permiso de acceso a notificaciones
+## Qué se lee
 
-1. Abre **Configuración** en tu celular
-2. Ve a **Apps** o **Aplicaciones**
-3. Busca y selecciona **Solance App**
-4. Toca en **Permisos** o **Permisos de app**
-5. Busca **Acceso a notificaciones** o **Notification Access**
-6. Activa el permiso para Solance App
+- **Apps bancarias** del catálogo `BankApps` o cuyo nombre las identifique.
+- **Google Wallet y Samsung Wallet.**
+- **SMS**, solo si el remitente es un banco, o si el texto nombra a uno y trae la terminación de la tarjeta.
+- De cualquier otra app no se abre el contenido.
 
-### Paso 2: Activar la característica en la app
+Se ignoran rechazos, abonos, devoluciones y promociones.
 
-1. Abre **Solance App**
-2. Ve a **Configuración** (⚙️)
-3. Busca la opción **"Detección automática de compras"**
-4. Activa el interruptor
-5. ¡Listo! La app empezará a detectar compras
+## Dónde está en el código
 
-## 💡 Cómo Funciona
+| Archivo | Función |
+|---|---|
+| `service/BankNotificationListener.kt` | Recibe los avisos de Android |
+| `utils/NoticeReader.kt`, `utils/BankPurchaseParser.kt` | Del texto a la compra |
+| `utils/MerchantCatalog.kt` | Nombre, categoría y logotipo del comercio |
+| `utils/PurchaseMatcher.kt` | Decide si dos avisos son la misma compra |
+| `data/repository/PlanningRepository.kt` | Guarda, descarta y deshace |
+| `notification/PurchaseNotifier.kt` | Dibuja la notificación |
 
-1. **Recibes una notificación** de tu banco sobre una compra
-2. **SolanceApp detecta** automáticamente la información (monto, comercio, tarjeta)
-3. **Te muestra una notificación** con los detalles detectados
-4. **Dos opciones:**
-   - ✅ **"Agregar"** - Se abre la pantalla con los datos pre-llenados
-   - ❌ **"Ignorar"** - Descarta la notificación
+Para agregar un banco, incluye su paquete en `knownBankPackages` o su marca en `brandPatterns` (`data/model/BankApps.kt`), y un aviso de ejemplo en `PurchaseDetectionTest`.
 
-## 📊 Ejemplo de Uso
+## Límites
 
-### Escenario Real:
-
-1. Compras $450.00 en OXXO con tu tarjeta BBVA
-2. BBVA envía notificación: "Compra aprobada - $450.00 en OXXO GAS *1234"
-3. SolanceApp detecta y te notifica: "💡 Nueva compra detectada - $450.00 en OXXO GAS"
-4. Tocas "Agregar"
-5. La pantalla se abre con:
-   - Monto: `450.00` ✅
-   - Descripción: `OXXO GAS` ✅
-   - Tarjeta: Autoseleccionada si tienes una *1234 ✅
-6. Solo ajustas la categoría y guardas
-
-## 🔒 Privacidad y Seguridad
-
-- ✅ **Todo es local** - No se envía información a internet
-- ✅ **Solo lee notificaciones** de bancos soportados
-- ✅ **No almacena** números de tarjeta completos
-- ✅ **Puedes desactivar** en cualquier momento
-- ✅ **Código abierto** - Puedes revisar cómo funciona
-
-## ⚙️ Configuración Técnica
-
-### Permisos Requeridos
-
-```xml
-<!-- AndroidManifest.xml -->
-<uses-permission android:name="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" />
-```
-
-### Servicio
-
-```kotlin
-// BankNotificationListener.kt
-class BankNotificationListener : NotificationListenerService() {
-    // Escucha notificaciones de apps bancarias
-    // Parsea información de compras
-    // Crea notificaciones de Solance
-}
-```
-
-### Bancos Soportados (Código)
-
-```kotlin
-enum class SupportedBank(
-    val displayName: String,
-    val packageNames: List<String>
-) {
-    BBVA(
-        displayName = "BBVA",
-        packageNames = listOf(
-            "com.bancomer.mbanking",
-            "com.bbva.bbvacontigo",
-            "com.bbva.nxt_mexico"
-        )
-    ),
-    AMEX(
-        displayName = "American Express",
-        packageNames = listOf(
-            "com.americanexpress.android.acctsvcs.us",
-            "com.amexmexico.android"
-        )
-    )
-}
-```
-
-## 🛠️ Agregar Más Bancos
-
-Para agregar soporte a otro banco:
-
-1. **Identifica el package name** de la app del banco
-2. **Analiza el formato** de sus notificaciones
-3. **Agrega al enum** `SupportedBank`:
-   ```kotlin
-   BANCO_NUEVO(
-       displayName = "Banco Nuevo",
-       packageNames = listOf("com.banconuevo.app")
-   )
-   ```
-4. **Crea función de parseo**:
-   ```kotlin
-   private fun parseBancoNuevoNotification(...): DetectedTransaction? {
-       // Tu lógica aquí
-   }
-   ```
-
-## 🐛 Troubleshooting
-
-### La app no detecta compras
-
-1. ✅ Verifica que diste permiso de acceso a notificaciones
-2. ✅ Asegúrate que la característica esté activada en Configuración
-3. ✅ Confirma que tu banco está en la lista de soportados
-4. ✅ Revisa que las notificaciones de tu banco estén activas
-
-### Detecta mal la información
-
-- Los parsers están optimizados para los formatos más comunes
-- Algunos bancos usan formatos diferentes según el tipo de compra
-- Puedes ajustar manualmente después de agregar
-
-### El servicio se detiene
-
-- Android puede detener servicios en segundo plano para ahorrar batería
-- Agrega Solance a las excepciones de optimización de batería:
-  - Configuración → Batería → Optimización de batería
-  - Busca Solance y selecciona "No optimizar"
-
-## 🔮 Próximas Mejoras
-
-- [ ] Soporte para más bancos (Santander, Banamex, Nu, etc.)
-- [ ] Detección de pagos y abonos
-- [ ] Estadísticas de detecciones
-- [ ] Configuración por banco
-- [ ] Machine learning para mejorar precisión
-
-## 📝 Notas de Versión
-
-### Versión 1.5 (Actual)
-- ✅ Soporte inicial: BBVA y AMEX
-- ✅ Detección de compras
-- ✅ Notificaciones con acciones
-- ✅ Autocompletado de transacciones
-- ✅ Configuración on/off
-
-### Próxima versión (1.6)
-- 🔜 Más bancos
-- 🔜 Mejor UI de configuración
-- 🔜 Logs de detecciones
-
-## 💬 Feedback
-
-Si encuentras problemas o tienes sugerencias:
-- El parser puede no funcionar con todos los formatos de notificación
-- Reporta ejemplos de notificaciones que no se detecten correctamente
-- Sugiere bancos que quieras agregar
-
----
-
-**Desarrollado con ❤️ para la comunidad mexicana**
+Las pruebas usan avisos sintéticos: el formato real de cada banco puede variar. Si uno no se reconoce, pégalo en «Probar con un texto». Si Android detiene el servicio, quita a Solance de la optimización de batería.

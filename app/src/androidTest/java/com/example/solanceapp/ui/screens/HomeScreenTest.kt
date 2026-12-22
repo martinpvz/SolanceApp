@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -58,6 +59,6 @@ class HomeScreenTest {
     @Test
     fun importActionNavigatesToSettings() {
         composeTestRule.onNodeWithText("Importar datos desde respaldo").performClick()
-        composeTestRule.onNodeWithText("Ajustes").assertExists()
+        composeTestRule.onAllNodesWithText("Ajustes").onFirst().assertExists()
     }
 }

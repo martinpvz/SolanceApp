@@ -111,7 +111,19 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    /** Gastos mensuales sugeridos que se descartaron, para no volver a proponerlos. */
+    val dismissedSuggestionsFlow: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        prefs[DISMISSED_SUGGESTIONS_KEY].orEmpty()
+    }
+
+    suspend fun dismissSuggestion(key: String) {
+        context.dataStore.edit { prefs ->
+            prefs[DISMISSED_SUGGESTIONS_KEY] = prefs[DISMISSED_SUGGESTIONS_KEY].orEmpty() + key
+        }
+    }
+
     companion object {
+        private val DISMISSED_SUGGESTIONS_KEY = androidx.datastore.preferences.core.stringSetPreferencesKey("dismissed_suggestions")
         private val HIDE_AMOUNTS_KEY: Preferences.Key<Boolean> = booleanPreferencesKey("hide_amounts")
         private val CARD_SORT_KEY: Preferences.Key<String> = stringPreferencesKey("card_sort_option")
         private val THEME_MODE_KEY: Preferences.Key<String> = stringPreferencesKey("theme_mode")

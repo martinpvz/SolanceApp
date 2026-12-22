@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.categoryAccent
+import com.example.solanceapp.ui.components.SolIcons
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -21,18 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Policy
-import androidx.compose.material.icons.filled.Science
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -94,6 +84,9 @@ fun SettingsScreen(
     onNavigateToNotifications: () -> Unit,
     preferencesRepository: UserPreferencesRepository,
     showBack: Boolean = false,
+    onNavigateToInbox: () -> Unit = {},
+    onNavigateToSubscriptions: () -> Unit = {},
+    onNavigateToBudgets: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     val themeMode by preferencesRepository.themeModeFlow.collectAsState(ThemeMode.SYSTEM)
@@ -109,7 +102,6 @@ fun SettingsScreen(
         if (uri != null) { importUri = uri; dialog = SettingsDialog.IMPORT_PASSWORD }
     }
     val biometrics = remember { BiometricAuthManager(context) }
-    val accent = LocalAccent.current
 
     LaunchedEffect(state.successMessage) {
         state.successMessage?.let { snackbar.showSnackbar(it); viewModel.clearMessages() }
@@ -140,18 +132,24 @@ fun SettingsScreen(
                     listOfNotNull(profile?.nombre, profile?.apellidos).filter { it.isNotBlank() }.joinToString(" "),
                     profile?.email.orEmpty(), onNavigateToProfile,
                 )
+                SolSettingsGroup("Tu dinero") {
+                    SolSettingRow(SolIcons.Subscription, categoryAccent("Suscripciones"), "Suscripciones",
+                        detail = "Cargos que se repiten", onClick = onNavigateToSubscriptions)
+                    SolSettingRow(SolIcons.Budget, categoryAccent("Comida y Bebidas"), "Presupuestos",
+                        detail = "Topes por categoría", onClick = onNavigateToBudgets, last = true)
+                }
                 SolSettingsGroup("Personalización") {
-                    SolSettingRow(Icons.Default.Palette, accent, "Tema y color",
+                    SolSettingRow(SolIcons.Palette, categoryAccent("Ropa y Accesorios"), "Tema y color",
                         value = when (themeMode) {
                             ThemeMode.LIGHT -> "Claro"
                             ThemeMode.DARK -> "Oscuro"
                             ThemeMode.SYSTEM -> "Automático"
                         }, onClick = onNavigateToTheme)
-                    SolSettingRow(Icons.Default.Notifications, accent, "Recordatorios",
+                    SolSettingRow(SolIcons.Bell, categoryAccent("Supermercado"), "Recordatorios",
                         detail = "Avisos de corte y de pago", onClick = onNavigateToNotifications, last = true)
                 }
                 SolSettingsGroup("Seguridad y privacidad") {
-                    SolSettingRow(Icons.Default.Fingerprint, accent, "Bloqueo biométrico",
+                    SolSettingRow(SolIcons.Fingerprint, categoryAccent("Salud"), "Bloqueo biométrico",
                         detail = "Pide tu huella o rostro al abrir", toggle = biometricEnabled,
                         onToggleChange = { enable ->
                             val availability = biometrics.canAuthenticate()
@@ -168,12 +166,12 @@ fun SettingsScreen(
                                 )
                             }
                         })
-                    SolSettingRow(Icons.Default.VisibilityOff, accent, "Ocultar montos", detail = "Muestra puntos en vez de cifras",
+                    SolSettingRow(SolIcons.EyeOff, categoryAccent("Viajes"), "Ocultar montos", detail = "Muestra puntos en vez de cifras",
                         toggle = hideAmounts, onToggleChange = { scope.launch { preferencesRepository.setHideAmounts(it) } }, last = true)
                 }
                 SolSettingsGroup("Detección de compras") {
-                    SolSettingRow(Icons.Default.NotificationsActive, accent, "Leer avisos del banco",
-                        detail = "Experimental. Te propone la compra y tú la confirmas.", toggle = detection.enabled,
+                    SolSettingRow(SolIcons.BellRinging, categoryAccent("Transporte"), "Leer avisos de compras",
+                        detail = "Banco, Google Wallet y SMS. Tú confirmas cada compra.", toggle = detection.enabled,
                         onToggleChange = { enable ->
                             when {
                                 !enable -> detection.set(false)
@@ -181,24 +179,29 @@ fun SettingsScreen(
                                 else -> dialog = SettingsDialog.DETECTION_ACCESS
                             }
                         })
-                    SolSettingRow(Icons.Default.Science, accent, "Probar con un aviso",
+                    SolSettingRow(SolIcons.Inbox, categoryAccent("Entretenimiento"), "Por revisar",
+                        detail = "Compras detectadas sin confirmar", onClick = onNavigateToInbox)
+                    SolSettingRow(SolIcons.Bell, categoryAccent("Supermercado"), "Ver un aviso de ejemplo",
+                        detail = "No guarda nada", onClick = viewModel::sendSampleNotice)
+                    SolSettingRow(SolIcons.TestMessage, categoryAccent("Tecnología"), "Probar con un texto",
+                        detail = "Pega un aviso y mira qué se entiende",
                         onClick = { dialog = SettingsDialog.DETECTION_TEST }, last = true)
                 }
                 SolSettingsGroup("Respaldo") {
-                    SolSettingRow(Icons.Default.FileUpload, accent, if (state.isExporting) "Exportando…" else "Exportar datos",
+                    SolSettingRow(SolIcons.Export, categoryAccent("Tecnología"), if (state.isExporting) "Exportando…" else "Exportar datos",
                         detail = "Archivo cifrado con tu contraseña", onClick = { if (!state.isExporting) dialog = SettingsDialog.EXPORT })
-                    SolSettingRow(Icons.Default.FileDownload, accent, if (state.isImporting) "Importando…" else "Importar datos",
+                    SolSettingRow(SolIcons.Import, categoryAccent("Deporte"), if (state.isImporting) "Importando…" else "Importar datos",
                         detail = "Reemplaza lo que hay en la app", onClick = { if (!state.isImporting) pickBackup.launch("*/*") }, last = true)
                 }
                 SolSettingsGroup("Acerca de") {
-                    SolSettingRow(Icons.Default.Policy, accent, "Política de privacidad", onClick = {
+                    SolSettingRow(SolIcons.Shield, categoryAccent("Salud"), "Política de privacidad", onClick = {
                         try {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL)))
                         } catch (_: ActivityNotFoundException) {
                             scope.launch { snackbar.showSnackbar("No hay un navegador disponible") }
                         }
                     })
-                    SolSettingRow(Icons.Default.Info, accent, "Versión", value = BuildConfig.VERSION_NAME, last = true)
+                    SolSettingRow(SolIcons.Info, categoryAccent("Transporte"), "Versión", value = BuildConfig.VERSION_NAME, last = true)
                 }
                 Box(Modifier.navigationBarsPadding().padding(bottom = SolanceDesign.tabBarSpace))
             }
@@ -277,7 +280,7 @@ private fun ProfileCard(name: String, email: String, onClick: () -> Unit) {
                 Text(email.ifBlank { "Tus datos personales" }, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.Outlined.Edit, "Editar perfil", Modifier.size(20.dp), tint = SolanceDesign.textDim)
+            Icon(SolIcons.Edit, "Editar perfil", Modifier.size(20.dp), tint = SolanceDesign.textDim)
         }
     }
 }
@@ -318,7 +321,7 @@ private fun DetectionTestSheet(onDismiss: () -> Unit) {
     var body by remember { mutableStateOf("") }
     var checked by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<ParsedBankPurchase?>(null) }
-    SolSheet("Probar con un aviso", onDismiss) {
+    SolSheet("Probar con un texto", onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Pega el texto de un aviso de tu banco para ver qué entiende Solance. No se guarda nada.",
                 color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
@@ -333,7 +336,7 @@ private fun DetectionTestSheet(onDismiss: () -> Unit) {
                     color = if (purchase == null) SolanceDesign.warning else SolanceDesign.text, style = MaterialTheme.typography.titleSmall,
                 )
             }
-            BigButton("Probar", { result = BankPurchaseParser.parse(title, body); checked = true },
+            BigButton("Probar", { result = BankPurchaseParser.parse(title, body) ?: BankPurchaseParser.parseWallet(title, body); checked = true },
                 Modifier.fillMaxWidth(), enabled = body.isNotBlank())
         }
     }

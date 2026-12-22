@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.FlippableCreditCard
+import com.example.solanceapp.ui.components.SolIcons
 import com.example.solanceapp.ui.components.formatPercent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,14 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CreditCardOff
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -110,8 +104,8 @@ fun CardDetailScreen(
                 SolTopBar(card.cardNickname, onNavigateBack,
                     subtitle = "${card.bankType.getDisplayName()} · ${card.lastFourDigits}") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconBtn(Icons.Outlined.Edit, "Editar tarjeta", { onEditCard(card.id) })
-                        IconBtn(Icons.Outlined.Delete, "Eliminar tarjeta", { confirmDelete = true })
+                        IconBtn(SolIcons.Edit, "Editar tarjeta", { onEditCard(card.id) })
+                        IconBtn(SolIcons.Delete, "Eliminar tarjeta", { confirmDelete = true })
                     }
                 }
                 CardDetailContent(card, state, viewModel::updateFilters, { showFilters = true },
@@ -121,7 +115,7 @@ fun CardDetailScreen(
             else -> {
                 SolTopBar("Tarjeta", onNavigateBack)
                 MessageState("No encontramos esta tarjeta", state.error ?: "Es posible que la hayas eliminado.",
-                    icon = Icons.Default.CreditCardOff, actionLabel = "Volver al inicio", onAction = onNavigateBack)
+                    icon = SolIcons.Card, actionLabel = "Volver al inicio", onAction = onNavigateBack)
             }
         }
     }
@@ -154,7 +148,7 @@ private fun CardDetailContent(
     val gutter = Modifier.padding(horizontal = 20.dp)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 40.dp)) {
         item(key = "card") {
-            CreditCardView(
+            FlippableCreditCard(
                 CardWithStats(card, state.outstandingBalance, state.availableCredit, state.usagePercentage,
                     state.creditBalance, state.overLimitAmount),
                 gutter.sharedCard(card.id),
@@ -163,8 +157,8 @@ private fun CardDetailContent(
         }
         item(key = "actions") {
             Row(gutter.appear(0).padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigButton("Compra", { onAddTransaction(card.id) }, Modifier.weight(1f), icon = Icons.Default.Add)
-                BigButton("Pago", { onAddPayment(card.id) }, Modifier.weight(1f), icon = Icons.Default.Payments, outlined = true)
+                BigButton("Compra", { onAddTransaction(card.id) }, Modifier.weight(1f), icon = SolIcons.Purchase)
+                BigButton("Pago", { onAddPayment(card.id) }, Modifier.weight(1f), icon = SolIcons.Payment, outlined = true)
             }
         }
         item(key = "statement") { StatementPanel(state, gutter.appear(1).padding(top = 16.dp)) }
@@ -199,7 +193,7 @@ private fun CardDetailContent(
                         onFilters(state.filters.copy(
                             paymentStatus = if (onlyPending) PaymentStatusFilter.ALL else PaymentStatusFilter.NOT_PAID))
                     })
-                    IconBtn(Icons.Default.Tune, "Filtros", onOpenFilters, active = refined)
+                    IconBtn(SolIcons.Filter, "Filtros", onOpenFilters, active = refined)
                 }
             }
         }
@@ -276,7 +270,7 @@ private fun DateTile(label: String, day: Int, next: Long?, modifier: Modifier, w
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, color = SolanceDesign.textDim, style = MaterialTheme.typography.labelMedium)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (urgent) Icon(Icons.Default.Warning, null, Modifier.size(18.dp), tint = SolanceDesign.warning)
+                if (urgent) Icon(SolIcons.Warning, null, Modifier.size(18.dp), tint = SolanceDesign.warning)
                 Text(
                     days?.let { FormatUtils.relativeDays(it).replaceFirstChar(Char::titlecase) } ?: "Día $day",
                     color = if (urgent) SolanceDesign.warning else SolanceDesign.text,

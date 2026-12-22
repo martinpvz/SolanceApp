@@ -75,7 +75,10 @@ fun ChartLegend(label: String, color: Color, dashed: Boolean = false) {
  * lee cualquier día.
  */
 @Composable
-fun PaceChart(current: List<ConsumptionBucket>, previous: List<ConsumptionBucket>, modifier: Modifier = Modifier) {
+fun PaceChart(
+    current: List<ConsumptionBucket>, previous: List<ConsumptionBucket>, modifier: Modifier = Modifier,
+    currentLabel: String = "Este mes",
+) {
     val days = maxOf(previous.size, current.size, 28)
     val max = maxOf(current.maxOfOrNull { it.amount } ?: 0.0, previous.maxOfOrNull { it.amount } ?: 0.0).coerceAtLeast(1.0)
     val progress = rememberChartProgress(current)
@@ -89,7 +92,7 @@ fun PaceChart(current: List<ConsumptionBucket>, previous: List<ConsumptionBucket
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Column {
-                ChartLegend("Este mes, día ${day + 1}", line)
+                ChartLegend("$currentLabel, día ${day + 1}", line)
                 Text(current.getOrNull(day)?.let { money(it.amount) } ?: "Aún no llega",
                     color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge)
             }
@@ -166,8 +169,8 @@ fun PaceChart(current: List<ConsumptionBucket>, previous: List<ConsumptionBucket
 
 /** Compras y pagos por mes. Al tocar un mes se leen sus dos valores. */
 @Composable
-fun MonthlyChart(series: List<MonthlyActivity>, modifier: Modifier = Modifier) {
-    var selected by remember(series.size) { mutableIntStateOf((series.size - 1).coerceAtLeast(0)) }
+fun MonthlyChart(series: List<MonthlyActivity>, modifier: Modifier = Modifier, monthsAgo: Int = 0) {
+    var selected by remember(series.size, monthsAgo) { mutableIntStateOf((series.size - 1 - monthsAgo).coerceIn(0, (series.size - 1).coerceAtLeast(0))) }
     val max = series.maxOfOrNull { maxOf(it.purchases, it.payments) }?.coerceAtLeast(1.0) ?: 1.0
     val progress = rememberChartProgress(series.size)
     val purchase = accentInk
@@ -238,7 +241,7 @@ fun MonthlyChart(series: List<MonthlyActivity>, modifier: Modifier = Modifier) {
 fun CategoryBreakdown(categories: List<ConsumptionBucket>, modifier: Modifier = Modifier) {
     val total = MoneyMath.sumMajor(categories.map { it.amount })
     if (total <= 0) {
-        Text("Aún no hay compras este mes.", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
+        Text("Sin compras en este mes.", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
         return
     }
     val rest = categories.drop(5)
@@ -314,6 +317,17 @@ fun SpendStrip(buckets: List<Double>, modifier: Modifier = Modifier) {
                 androidx.compose.ui.geometry.CornerRadius(minOf(3.dp.toPx(), w / 2)),
             )
         }
+    }
+}
+
+/** "12% más que", o "3.4 veces lo de" cuando el porcentaje deja de decir algo. */
+fun changeText(now: Double, before: Double, period: String): String {
+    val ratio = now / before
+    val change = (ratio - 1) * 100
+    return when {
+        kotlin.math.abs(change) < 1 -> "Igual que $period"
+        ratio >= 3 -> String.format(FormatUtils.mexicanLocale, "%.1f veces lo de %s", ratio, period).replace("de el ", "del ")
+        else -> "${formatPercent(kotlin.math.abs(change))} ${if (change > 0) "más" else "menos"} que $period"
     }
 }
 

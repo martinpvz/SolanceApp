@@ -37,26 +37,33 @@ data class DashboardSummary(
     val regularRemaining: Double = 0.0,
     /** Conciliación por compra, para no repetir el cálculo en otras vistas. */
     val allocations: Map<Long, TransactionPaymentAllocation> = emptyMap(),
+    /** Falso al consultar un mes que ya terminó. */
+    val isCurrentMonth: Boolean = true,
 )
 
 object DashboardCalculator {
     fun calculate(
         transactions: List<Transaction>, payments: List<Payment>,
         now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault(),
-        cards: List<CreditCard> = emptyList()
+        cards: List<CreditCard> = emptyList(),
+        /** Mes del resumen de consumo; lo que se debe hoy y la actividad anual no cambian con él. */
+        month: YearMonth? = null,
     ): DashboardSummary {
-        val current = YearMonth.from(Instant.ofEpochMilli(now).atZone(zone))
+        val thisMonth = YearMonth.from(Instant.ofEpochMilli(now).atZone(zone))
+        val current = month?.takeIf { it < thisMonth } ?: thisMonth
         val purchases = transactions.filter { it.date <= now }
         val allocations = PaymentAllocationCalculator.allocate(transactions, payments, now)
-        fun month(t: Transaction) = YearMonth.from(Instant.ofEpochMilli(t.date).atZone(zone))
-        val totals = purchases.groupBy(::month).mapValues { (_, list) -> MoneyMath.sumMajor(list.map { it.amount }) }
+        fun monthOf(t: Transaction): YearMonth = YearMonth.from(Instant.ofEpochMilli(t.date).atZone(zone))
+        val totals = purchases.groupBy(::monthOf).mapValues { (_, list) -> MoneyMath.sumMajor(list.map { it.amount }) }
         val formatter = java.time.format.DateTimeFormatter.ofPattern("MMM yy", java.util.Locale.forLanguageTag("es-MX"))
-        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-        val monthPurchases = purchases.filter { month(it) == current }
+        val isCurrent = current == thisMonth
+        // Un mes terminado se cuenta completo y se compara contra el anterior completo.
+        val lastDay = if (isCurrent) Instant.ofEpochMilli(now).atZone(zone).toLocalDate() else current.atEndOfMonth()
+        val monthPurchases = purchases.filter { monthOf(it) == current }
         val effectivePayments = payments.filter { it.date <= now }
         val paymentsByMonth = effectivePayments.groupBy { YearMonth.from(Instant.ofEpochMilli(it.date).atZone(zone)) }
             .mapValues { (_, list) -> MoneyMath.sumMajor(list.map { it.amount }) }
-        val priorEnd = today.minusMonths(1)
+        val priorEnd = if (isCurrent) lastDay.minusMonths(1) else current.minusMonths(1).atEndOfMonth()
         val priorStart = current.minusMonths(1).atDay(1)
         val sortedAmounts = monthPurchases.map { it.amount }.sorted()
         val active = purchases.map { ActiveExpense(it, allocations.getValue(it.id).remainingAmount) }
@@ -70,7 +77,7 @@ object DashboardCalculator {
             }
         }
         val previous = current.minusMonths(1)
-        val previousDaily = purchases.filter { month(it) == previous }
+        val previousDaily = purchases.filter { monthOf(it) == previous }
             .groupBy { Instant.ofEpochMilli(it.date).atZone(zone).dayOfMonth }
         val transactionsByCard = transactions.groupBy { it.cardId }
         val paymentsByCard = payments.groupBy { it.cardId }
@@ -83,15 +90,15 @@ object DashboardCalculator {
             monthTotal = totals[current] ?: 0.0,
             previousMonthTotal = totals[current.minusMonths(1)] ?: 0.0,
             generalPayments = MoneyMath.sumMajor(effectivePayments.filter { it.transactionId == null }.map { it.amount }),
-            activity = (11 downTo 0).map { current.minusMonths(it.toLong()) }.map {
+            activity = (11 downTo 0).map { thisMonth.minusMonths(it.toLong()) }.map {
                 MonthlyActivity(it.format(formatter), totals[it] ?: 0.0, paymentsByMonth[it] ?: 0.0)
             },
-            dailyCumulative = cumulative(daily, today.dayOfMonth),
+            dailyCumulative = cumulative(daily, lastDay.dayOfMonth),
             previousDailyCumulative = cumulative(previousDaily, previous.lengthOfMonth()),
             cards = cards.map { card -> DashboardCard(card, FinanceCalculator.calculate(card,
                 transactionsByCard[card.id].orEmpty(), paymentsByCard[card.id].orEmpty(), now)) },
             monthLabel = current.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.forLanguageTag("es-MX"))),
-            elapsedDays = today.dayOfMonth,
+            elapsedDays = lastDay.dayOfMonth,
             paymentsThisMonth = paymentsByMonth[current] ?: 0.0,
             previousComparableTotal = MoneyMath.sumMajor(purchases.filter {
                 val date = Instant.ofEpochMilli(it.date).atZone(zone).toLocalDate()
@@ -108,6 +115,7 @@ object DashboardCalculator {
             msiRemaining = MoneyMath.sumMajor(active.filter { it.transaction.isInstallment }.map { it.remaining }),
             regularRemaining = MoneyMath.sumMajor(active.filterNot { it.transaction.isInstallment }.map { it.remaining }),
             allocations = allocations,
+            isCurrentMonth = isCurrent,
         )
     }
 }

@@ -1,10 +1,15 @@
 package com.example.solanceapp.ui
 
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performTouchInput
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,6 +23,8 @@ import com.example.solanceapp.MainActivity
 import com.example.solanceapp.data.database.AppDatabase
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.data.repository.FinanceRepository
+import com.example.solanceapp.data.repository.PlanningRepository
+import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.di.DataModule
 import dagger.Module
 import dagger.Provides
@@ -74,6 +81,7 @@ class AppFlowTest {
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
 
     @Inject lateinit var repository: FinanceRepository
+    @Inject lateinit var planning: PlanningRepository
     @Inject lateinit var preferences: UserPreferencesRepository
 
     @Before fun setup() {
@@ -122,9 +130,9 @@ class AppFlowTest {
         waitFor("Total de 1 compra")
         compose.onNodeWithText("Análisis").performClick()
         waitFor("Ritmo de gasto")
-        compose.onNodeWithText("Más").performClick()
+        compose.onNodeWithText("Ajustes").performClick()
         waitFor("Bloqueo biométrico")
-        compose.onNodeWithText("Ajustes").assertIsDisplayed()
+        compose.onAllNodesWithText("Ajustes").onFirst().assertIsDisplayed()
         compose.onNodeWithText("Tema y color").performClick()
         waitFor("Color de acento")
         compose.onNodeWithContentDescription("Volver").performClick()
@@ -147,6 +155,49 @@ class AppFlowTest {
         assertEquals(500.0, runBlocking { repository.getAllPayments().first() }.single().amount, 0.0)
         compose.onNodeWithContentDescription("Volver").performClick()
         waitFor("Saldo total · 1 tarjeta")
+    }
+
+    @Test fun recentActivityOpensThePurchaseAndPlansAreCreated() {
+        addCard()
+        compose.onNodeWithContentDescription("Agregar").performClick()
+        waitFor("Un cargo que se repite")
+        compose.onNodeWithText("Un cargo que se repite").performClick()
+        waitFor("Nueva suscripción")
+        waitFor("Spotify")
+        compose.onNodeWithText("Spotify").performClick()
+        listOf("1", "2", "9").forEach { compose.onNodeWithContentDescription("Tecla $it").performClick() }
+        compose.onNodeWithText("Agregar suscripción").performClick()
+        waitGone("Nueva suscripción")
+        val saved = runBlocking { planning.recurring.first() }.single()
+        assertEquals("Spotify", saved.description)
+        assertEquals(129.0, saved.amount, 0.0)
+
+        // Tocar una compra reciente abre esa compra, no la pestaña Movimientos.
+        val cardId = saved.cardId
+        runBlocking { repository.insertTransaction(Transaction(cardId = cardId, description = "Tacos", amount = 80.0, category = "Comida y Bebidas")) }
+        // Inicio también tiene un carrusel: se busca la lista vertical.
+        val list = hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        compose.onNode(list).performScrollToNode(hasText("Tu semana"))
+        waitFor("Tacos")
+        // Se aleja del borde inferior, donde la barra flotante recibiría el toque.
+        compose.onNode(list).performTouchInput { swipeUp() }
+        compose.onAllNodesWithText("Tacos").onLast().performClick()
+        waitFor("Pagar esta compra")
+        compose.onNodeWithContentDescription("Volver").performClick()
+        waitGone("Pagar esta compra")
+
+        compose.onNodeWithText("Ajustes").performClick()
+        waitFor("Presupuestos")
+        compose.onNodeWithText("Presupuestos").performClick()
+        waitFor("Agregar presupuesto")
+        compose.onNodeWithText("Agregar presupuesto").performClick()
+        waitFor("Comida y Bebidas")
+        compose.onAllNodesWithText("Comida y Bebidas").onLast().performClick()
+        waitFor("Tope al mes · llevas $80.00")
+        listOf("5", "0", "0").forEach { compose.onNodeWithContentDescription("Tecla $it").performClick() }
+        compose.onAllNodesWithText("Agregar presupuesto").onLast().performClick()
+        waitFor("$80.00 de $500.00")
+        assertEquals(500.0, runBlocking { planning.budgets.first() }.single().monthlyLimit, 0.0)
     }
 
     @Test fun deletingACardReturnsHomeOnlyAfterItIsGone() {

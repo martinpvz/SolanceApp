@@ -19,6 +19,7 @@ class BootReceiver : BroadcastReceiver() {
     @InstallIn(SingletonComponent::class)
     interface BootReceiverEntryPoint {
         fun creditCardDao(): CreditCardDao
+        fun planningAlarm(): PlanningScheduler
     }
 
     private companion object {
@@ -40,6 +41,7 @@ class BootReceiver : BroadcastReceiver() {
             BootReceiverEntryPoint::class.java
         )
         val creditCardDao = entry.creditCardDao()
+        entry.planningAlarm().schedule()
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {

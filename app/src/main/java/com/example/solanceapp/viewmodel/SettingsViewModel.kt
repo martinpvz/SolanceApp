@@ -1,5 +1,6 @@
 package com.example.solanceapp.viewmodel
 
+import com.example.solanceapp.notification.PurchaseNotifier
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -35,6 +36,7 @@ class SettingsViewModel @Inject constructor(
     private val repository: FinanceRepository,
     @ApplicationContext private val context: Context,
     private val notificationHelper: NotificationHelper,
+    private val purchaseNotifier: PurchaseNotifier? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState(isLoading = true))
@@ -184,6 +186,19 @@ class SettingsViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    /** Manda un aviso inventado para ver cómo se ven los de verdad. */
+    fun sendSampleNotice() {
+        val notifier = purchaseNotifier ?: return
+        if (!notifier.canNotify()) {
+            _uiState.update { it.copy(error = "Primero permite los avisos de Solance en Recordatorios") }
+            return
+        }
+        viewModelScope.launch {
+            notifier.showSample(repository.getAllCards().first().firstOrNull())
+            _uiState.update { it.copy(successMessage = "Listo: baja la barra de avisos para verlo") }
         }
     }
 

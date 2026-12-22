@@ -1,5 +1,16 @@
 package com.example.solanceapp.ui
 
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import com.example.solanceapp.ui.theme.SolViolet
+import com.example.solanceapp.viewmodel.UndoAction
+import com.example.solanceapp.viewmodel.SubscriptionViewModel
+import com.example.solanceapp.viewmodel.PlanningUiState
+import com.example.solanceapp.ui.screens.BudgetsContent
+import com.example.solanceapp.ui.screens.SubscriptionFormScreen
+import com.example.solanceapp.ui.screens.SubscriptionsContent
+import com.example.solanceapp.ui.screens.InboxContent
 import androidx.compose.ui.test.onNodeWithContentDescription
 import com.example.solanceapp.ui.components.MainScaffold
 import com.example.solanceapp.ui.components.MainTab
@@ -96,6 +107,11 @@ class HomeRenderTest : ScreenRenderer() {
         val vm = viewModel(); show { HomeScreen(vm, {}, {}) }; capture("home")
     }
 
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi", fontScale = 1.3f) fun homeNarrowLargeText() {
+        val vm = viewModel()
+        show { MainScaffold(MainTab.HOME, {}) { HomeScreen(vm, {}, {}, plan = SampleData.plan) } }; capture("home_narrow")
+    }
+
     @Test fun homeWithTabs() {
         val vm = viewModel()
         show(accent = SolCyan) { MainScaffold(MainTab.HOME, {}) { HomeScreen(vm, {}, {}) } }; capture("home_tabs")
@@ -114,18 +130,41 @@ class HomeRenderTest : ScreenRenderer() {
         val vm = viewModel(); show(dark = false) { HomeScreen(vm, {}, {}) }; capture("home_light")
     }
 
+    @Test @Config(qualifiers = "w411dp-h2600dp-xhdpi") fun homeWithPlan() {
+        val vm = viewModel()
+        show(accent = SolViolet) { MainScaffold(MainTab.HOME, {}) { HomeScreen(vm, {}, {}, plan = SampleData.plan) } }; capture("home_plan")
+    }
+
+    @Test @Config(qualifiers = TALL) fun homeWeekDay() {
+        val vm = viewModel(); show { HomeScreen(vm, {}, {}) }
+        compose.onNode(hasContentDescription("${'$'}94.00", substring = true) or hasContentDescription("${'$'}1,378.35", substring = true)).performClick()
+        settle(); capture("home_week_day")
+    }
+
+    @Test fun addMenu() {
+        val vm = viewModel(); show { MainScaffold(MainTab.HOME, {}) { HomeScreen(vm, {}, {}) } }
+        compose.onNodeWithContentDescription("Agregar").performClick(); settle(); capture("add_menu")
+        compose.onNodeWithText("Suscripción").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = TALL) fun analysisPastMonth() {
+        val vm = viewModel(); show { AnalysisScreen(vm, {}, {}) }
+        compose.onNodeWithContentDescription("Mes anterior").performClick(); settle(); capture("analysis_past")
+        compose.onNodeWithText("Tu posición actual").assertDoesNotExist()
+    }
+
     @Test fun homeEmpty() {
         val vm = CardsViewModel(SampleData.repository(empty = true), preferences, mockk(relaxed = true))
         show { HomeScreen(vm, {}, {}) }; capture("home_empty")
     }
 
-    @Test @Config(qualifiers = "w411dp-h3200dp-xhdpi") fun analysis() {
-        val vm = viewModel(); show { AnalysisScreen(vm, {}, {}) }; capture("analysis")
+    @Test @Config(qualifiers = "w411dp-h3900dp-xhdpi") fun analysis() {
+        val vm = viewModel(); show { AnalysisScreen(vm, {}, {}, budgets = SampleData.plan.budgets, onOpenBudgets = {}) }; capture("analysis")
     }
 }
 
 class LightRenderTest : ScreenRenderer() {
-    @Test @Config(qualifiers = "w411dp-h3200dp-xhdpi") fun analysis() {
+    @Test @Config(qualifiers = "w411dp-h3900dp-xhdpi") fun analysis() {
         val vm = CardsViewModel(repository, preferences, mockk(relaxed = true))
         show(dark = false, accent = SolCyan) { AnalysisScreen(vm, {}, {}) }; capture("analysis_light")
     }
@@ -218,4 +257,64 @@ class FormsRenderTest : ScreenRenderer() {
     }
 
     @Test fun lock() { show { BiometricLockScreen({}) }; capture("lock") }
+}
+
+class PlanningRenderTest : ScreenRenderer() {
+    private val plan = SampleData.plan
+
+    private fun inbox(dark: Boolean) = show(dark) { InboxContent(plan.copy(undo = UndoAction(9, "Oxxo guardada")), {}, {}, {}, {}, {}, {}, {}) }
+
+    @Test fun inbox() { inbox(true); capture("inbox") }
+
+    @Test fun inboxLight() { inbox(false); capture("inbox_light") }
+
+    @Test fun inboxEmpty() {
+        show { InboxContent(PlanningUiState(isLoading = false), {}, {}, {}, {}, {}, {}, {}) }; capture("inbox_empty")
+    }
+
+    @Test @Config(qualifiers = "w411dp-h1300dp-xhdpi") fun subscriptions() {
+        show(accent = SolViolet) { SubscriptionsContent(plan, {}, {}, {}, {}, {}) }; capture("subscriptions")
+    }
+
+    @Test @Config(qualifiers = "w411dp-h1300dp-xhdpi") fun subscriptionsLight() {
+        show(dark = false) { SubscriptionsContent(plan, {}, {}, {}, {}, {}) }; capture("subscriptions_light")
+    }
+
+    @Test fun subscriptionForm() {
+        val vm = SubscriptionViewModel(mockk(relaxed = true), repository, handle())
+        show { SubscriptionFormScreen(vm, {}) }; capture("subscription_form")
+    }
+
+    @Test fun budgets() { show { BudgetsContent(plan, {}, { _, _ -> }, {}) }; capture("budgets") }
+
+    @Test fun budgetsLight() { show(dark = false) { BudgetsContent(plan, {}, { _, _ -> }, {}) }; capture("budgets_light") }
+
+    @Test fun budgetSheet() {
+        show { BudgetsContent(plan, {}, { _, _ -> }, {}) }
+        compose.onNodeWithText("Transporte").performClick(); settle(); capture("budget_sheet")
+    }
+
+    @Test fun payments() {
+        val vm = AllTransactionsViewModel(repository); show { AllTransactionsScreen(vm, {}) }
+        compose.onNodeWithText("Pagos").performClick(); settle(); capture("payments")
+    }
+
+    @Test fun categoryGrid() {
+        val vm = AddTransactionViewModel(repository, handle()); show { AddTransactionScreen(vm, {}) }
+        compose.onNodeWithText("Categoría").performClick(); settle(); capture("category_grid")
+    }
+
+    @Test fun paymentPicksCard() {
+        val vm = AddPaymentViewModel(repository, handle()); show { AddPaymentScreen(vm, {}) }
+        compose.onNodeWithText("Elige la tarjeta que pagaste").assertIsDisplayed()
+        compose.onNodeWithText("BBVA México · 4821").performClick(); settle(); capture("payment_card")
+        compose.onNodeWithText("Debes", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun cardBack() {
+        val vm = CardDetailViewModel(repository, mockk(relaxed = true), handle("cardId" to 1L))
+        show { CardDetailScreen(vm, {}, {}, {}, { _, _, _ -> }) }
+        compose.onAllNodesWithText("Oro diario").onLast().performClick(); settle(); capture("card_back")
+        compose.onNodeWithText("Día 12").assertIsDisplayed()
+    }
 }

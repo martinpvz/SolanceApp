@@ -47,14 +47,20 @@ object TransactionCategories {
         "Comida y Bebidas",
         "Supermercado",
         "Transporte",
+        "Gasolina",
         "Entretenimiento",
         "Servicios",
+        "Suscripciones",
         "Salud",
         "Ropa y Accesorios",
         "Educación",
         "Tecnología",
         "Viajes",
         "Hogar",
+        "Belleza",
+        "Deporte",
+        "Mascotas",
+        "Regalos",
         "General"
     )
 }

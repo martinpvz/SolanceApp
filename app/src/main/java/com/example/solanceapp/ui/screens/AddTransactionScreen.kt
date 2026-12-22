@@ -1,5 +1,10 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.FormSwitch
+import com.example.solanceapp.ui.components.FormFooter
+import com.example.solanceapp.ui.components.CategoryField
+import com.example.solanceapp.ui.components.CardChips
+import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,9 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Notes
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,44 +70,32 @@ fun AddTransactionScreen(
 
     Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            SolTopBar(if (isEdit) "Editar compra" else "Nueva compra", onNavigateBack)
+            SolTopBar(
+                when { isEdit -> "Editar compra"; state.isDetected -> "Revisar compra"; else -> "Nueva compra" }, onNavigateBack,
+                subtitle = "Confirma los datos antes de guardar".takeIf { state.isDetected && !isEdit },
+            )
             AmountEntry(state.amount, amountCaption(state), Modifier.padding(vertical = 8.dp),
                 captionColor = if (state.exceedsCredit()) SolanceDesign.warning else SolanceDesign.textDim)
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (state.availableCards.isNotEmpty()) LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(state.availableCards, key = { it.id }) { card ->
-                        SolChip("${card.bankType.getDisplayName()} · ${card.lastFourDigits}", state.selectedCardId == card.id,
-                            { viewModel.selectCard(card) }, dot = cardAccent(card.customGradientId))
-                    }
-                }
+                if (state.availableCards.isNotEmpty()) CardChips(state.availableCards, state.selectedCardId, viewModel::selectCard)
                 SolField(state.description, viewModel::updateDescription, "¿Dónde compraste?", gutter,
-                    placeholder = "Comercio o descripción", icon = Icons.Default.Storefront, imeAction = ImeAction.Done)
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(TransactionCategories.categories, key = { it }) { category ->
-                        SolChip(category, state.category == category, { viewModel.updateCategory(category) }, icon = categoryIcon(category))
-                    }
-                }
+                    placeholder = "Comercio o descripción", icon = SolIcons.Store, imeAction = ImeAction.Done)
+                CategoryField(state.category, viewModel::updateCategory, gutter)
                 InstallmentRow(state, viewModel, gutter)
                 DateField(state.transactionDate, viewModel::updateTransactionDate, gutter, label = "Fecha de compra", enabled = !locked)
                 SolField(state.notes, viewModel::updateNotes, "Notas (opcional)", gutter,
-                    icon = Icons.AutoMirrored.Filled.Notes, imeAction = ImeAction.Done)
+                    icon = SolIcons.Note, imeAction = ImeAction.Done)
                 if (locked) Text(
                     "Esta compra ya tiene pagos, así que su monto, fecha y meses no se pueden cambiar. Sí puedes editar la descripción, la categoría y las notas.",
                     gutter, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(SolanceDesign.surface)
-                    .navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            FormFooter {
                 if (!locked) NumericKeypad({ handleKeypad(it, state.amount, viewModel::updateAmount) })
-                BigButton(if (isEdit) "Guardar cambios" else "Registrar compra", viewModel::saveTransaction,
+                BigButton(when { isEdit -> "Guardar cambios"; state.isDetected -> "Guardar compra"; else -> "Registrar compra" }, viewModel::saveTransaction,
                     Modifier.fillMaxWidth(), enabled = !state.isLoading && !state.isSaved)
             }
         }
@@ -137,25 +127,12 @@ private fun amountCaption(state: AddTransactionUiState): String {
 private fun InstallmentRow(state: AddTransactionUiState, viewModel: AddTransactionViewModel, modifier: Modifier) {
     val enabled = !state.hasInstallmentPayments
     Column {
-        Row(
-            modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(SolanceDesign.surface)
-                .toggleable(state.isInstallment, enabled, Role.Switch, viewModel::toggleInstallment)
-                .semantics { contentDescription = "Meses sin intereses" }
-                .heightIn(min = 64.dp)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Meses sin intereses", color = SolanceDesign.text, style = MaterialTheme.typography.bodyLarge)
-                if (state.isInstallment) Text(
-                    "${state.installmentMonths} meses · ${FormatUtils.formatCurrency(state.installmentMonthlyAmount)}/mes",
-                    color = accentInk, style = MaterialTheme.typography.titleSmall,
-                )
-            }
-            SolToggle(state.isInstallment)
-        }
+        FormSwitch(
+            "Meses sin intereses", state.isInstallment, viewModel::toggleInstallment, SolIcons.Installments,
+            modifier.semantics { contentDescription = "Meses sin intereses" },
+            detail = if (state.isInstallment) "${state.installmentMonths} meses · ${FormatUtils.formatCurrency(state.installmentMonthlyAmount)}/mes" else null,
+            enabled = enabled, highlightDetail = true,
+        )
         AnimatedVisibility(state.isInstallment && enabled) {
             LazyRow(
                 Modifier.padding(top = 12.dp),

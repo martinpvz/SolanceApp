@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,8 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +38,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.ui.components.CardThumb
-import com.example.solanceapp.ui.components.CategoryBadge
+import com.example.solanceapp.ui.components.MerchantBadge
 import com.example.solanceapp.ui.components.IconBtn
 import com.example.solanceapp.ui.components.MoneyDisplay
 import com.example.solanceapp.ui.components.SectionTitle
@@ -108,7 +107,7 @@ private fun ActiveExpensePreviewRow(expense: ActiveExpense, card: CreditCard?, o
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        CategoryBadge(tx.category)
+        MerchantBadge(tx.description, tx.category)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(tx.description, color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -178,8 +177,8 @@ private fun ActiveExpensesPage(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                IconBtn(Icons.AutoMirrored.Filled.ArrowBack, "Volver a inicio", onBack)
-                Text("Compras pendientes", color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge)
+                IconBtn(SolIcons.Back, "Volver a inicio", onBack)
+                Text("Todos tus gastos activos", color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge)
             }
             LazyColumn(Modifier.fillMaxSize().testTag("active-expenses-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {

@@ -22,6 +22,10 @@ enum class BankType {
     LIVERPOOL,
     SEARS,
     STORI,
+    PLATA,
+    RAPPICARD,
+    MERCADO_PAGO,
+    UALA,
     OTRO;
 
     fun getDisplayName(): String {
@@ -47,6 +51,10 @@ enum class BankType {
             LIVERPOOL -> "Liverpool"
             SEARS -> "Sears"
             STORI -> "Stori"
+            PLATA -> "Plata"
+            RAPPICARD -> "RappiCard"
+            MERCADO_PAGO -> "Mercado Pago"
+            UALA -> "Ualá"
             OTRO -> "Otro"
         }
     }
@@ -74,6 +82,10 @@ enum class BankType {
             LIVERPOOL -> 0xFFE41937
             SEARS -> 0xFF006FB9
             STORI -> 0xFF6C5DD3
+            PLATA -> 0xFF2B2B2B
+            RAPPICARD -> 0xFFFF441F
+            MERCADO_PAGO -> 0xFF00A1EA
+            UALA -> 0xFF3A56F5
             OTRO -> 0xFF607D8B
         }
     }

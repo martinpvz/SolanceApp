@@ -99,8 +99,6 @@
 # ===================================================
 # Mantener el servicio de detección de notificaciones bancarias
 -keep class com.example.solanceapp.service.BankNotificationListener { *; }
--keep class com.example.solanceapp.service.TransactionReceiverActivity { *; }
--keep class com.example.solanceapp.service.NotificationDismissReceiver { *; }
 
 # Mantener clases necesarias para NotificationListenerService
 -keep class * extends android.service.notification.NotificationListenerService {
@@ -109,7 +107,6 @@
 }
 
 # Mantener DetectedTransaction (Parcelable)
--keep class com.example.solanceapp.data.model.DetectedTransaction { *; }
 
 # ===================================================
 # REFLECTION & NATIVE METHODS

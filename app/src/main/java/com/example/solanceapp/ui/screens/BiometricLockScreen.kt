@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,9 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,13 +35,13 @@ fun BiometricLockScreen(onAuthenticate: () -> Unit, errorMessage: String? = null
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
             Box(Modifier.padding(bottom = 12.dp).size(96.dp).clip(CircleShape).background(LocalAccent.current), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Lock, null, Modifier.size(40.dp), tint = SolanceDesign.onAccent)
+                Icon(SolIcons.Lock, null, Modifier.size(40.dp), tint = SolanceDesign.onAccent)
             }
             Text("Solance está bloqueada", color = SolanceDesign.text, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
             Text(errorMessage ?: "Usa tu huella o tu rostro para ver tus tarjetas.",
                 color = if (errorMessage != null) SolanceDesign.danger else SolanceDesign.textDim,
                 style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         }
-        BigButton("Desbloquear", onAuthenticate, Modifier.fillMaxWidth(), icon = Icons.Default.Fingerprint)
+        BigButton("Desbloquear", onAuthenticate, Modifier.fillMaxWidth(), icon = SolIcons.Fingerprint)
     }
 }

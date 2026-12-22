@@ -13,6 +13,6 @@ object DetectedCardMatcher {
         if (exact.isNotEmpty()) return exact.singleOrNull()
         val byDigits = cards.filter { it.lastFourDigits == digits }
         return byDigits.singleOrNull()?.takeIf { byBank.isEmpty() &&
-            (it.bankType == com.example.solanceapp.data.model.BankType.OTRO || bank == "Banco") }
+            (it.bankType == com.example.solanceapp.data.model.BankType.OTRO || !BankApps.isKnownBank(bank)) }
     }
 }

@@ -40,6 +40,7 @@ class DataImporter(
                     )
                 }
                 validateExportData(exportData)
+                validatePlanning(exportData)
 
                 val stats = repository.runInTransaction {
                     repository.clearAllData()
@@ -49,9 +50,11 @@ class DataImporter(
                     var paymentsImported = 0
                     var allocationsRebuilt = 0
 
+                    val cardIdMap = mutableMapOf<Long, Long>()
                     exportData.cards.forEach { cardData ->
                         val transactionIdMap = mutableMapOf<Long, Long>()
                         val newCardId = repository.insertCard(cardData.card.copy(id = 0))
+                        cardIdMap[cardData.card.id] = newCardId
 
                         cardData.transactions.forEach { transaction ->
                             val newId = repository.insertTransaction(
@@ -77,6 +80,11 @@ class DataImporter(
                         allocationsRebuilt += repository.rebuildInstallmentAllocationsForCard(newCardId)
                     }
 
+                    repository.restorePlanning(
+                        recurring = exportData.recurring.orEmpty().map { it.copy(cardId = cardIdMap.getValue(it.cardId)) },
+                        budgets = exportData.budgets.orEmpty(),
+                    )
+
                     ImportStats(
                         cardsImported = exportData.cards.size,
                         transactionsImported = transactionsImported,
@@ -95,7 +103,7 @@ class DataImporter(
     }
 
     companion object {
-        private val SUPPORTED_VERSIONS = setOf("1.0", "1.1", "1.2")
+        private val SUPPORTED_VERSIONS = setOf("1.0", "1.1", "1.2", "1.3")
         private const val MAX_BACKUP_BYTES = 50 * 1024 * 1024
     }
 
@@ -154,6 +162,17 @@ class DataImporter(
                     }
                 }
             }
+        }
+    }
+
+    private fun validatePlanning(exportData: ExportData) {
+        val cardIds = exportData.cards.map { it.card.id }.toSet()
+        exportData.recurring.orEmpty().forEach {
+            require(it.cardId in cardIds) { "Una suscripción referencia una tarjeta inexistente" }
+            require(MoneyMath.isValidPositiveMajor(it.amount) && it.anchorDay in 1..31) { "Suscripción inválida" }
+        }
+        exportData.budgets.orEmpty().forEach {
+            require(it.category.isNotBlank() && MoneyMath.isValidPositiveMajor(it.monthlyLimit)) { "Presupuesto inválido" }
         }
     }
 

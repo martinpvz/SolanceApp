@@ -14,10 +14,15 @@ import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.model.UserProfile
 import com.example.solanceapp.data.model.InstallmentPayment
+import com.example.solanceapp.data.model.DetectedPurchase
+import com.example.solanceapp.data.model.RecurringExpense
+import com.example.solanceapp.data.model.CategoryBudget
+import com.example.solanceapp.data.dao.PlanningDao
 
 @Database(
-    entities = [CreditCard::class, Transaction::class, Payment::class, UserProfile::class, InstallmentPayment::class],
-    version = 9,
+    entities = [CreditCard::class, Transaction::class, Payment::class, UserProfile::class, InstallmentPayment::class,
+        DetectedPurchase::class, RecurringExpense::class, CategoryBudget::class],
+    version = 10,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -27,4 +32,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun paymentDao(): PaymentDao
     abstract fun userProfileDao(): UserProfileDao
     abstract fun installmentPaymentDao(): InstallmentPaymentDao
+    abstract fun planningDao(): PlanningDao
 }

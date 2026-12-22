@@ -26,9 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -117,7 +114,7 @@ fun NumericKeypad(onPress: (String) -> Unit, modifier: Modifier = Modifier) {
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (key == "back") Icon(Icons.AutoMirrored.Filled.Backspace, null, Modifier.size(24.dp), tint = SolanceDesign.text)
+                        if (key == "back") Icon(SolIcons.Backspace, null, Modifier.size(24.dp), tint = SolanceDesign.text)
                         else Text(key, Modifier.clearAndSetSemantics { }, color = SolanceDesign.text, style = MaterialTheme.typography.headlineLarge)
                     }
                 }
@@ -207,9 +204,12 @@ fun SolField(
     }
 }
 
-/** Confirmación al guardar: una palomita breve y una vibración antes de regresar. */
+/**
+ * Confirmación al guardar: una palomita breve y una vibración antes de regresar. Con
+ * [celebrate], además, confeti y el motivo: es para cuando se termina de pagar algo.
+ */
 @Composable
-fun SavedOverlay(visible: Boolean, onFinished: () -> Unit) {
+fun SavedOverlay(visible: Boolean, onFinished: () -> Unit, celebrate: String? = null) {
     if (!visible) return
     val haptics = LocalHapticFeedback.current
     val scale = remember { Animatable(0.4f) }
@@ -217,7 +217,7 @@ fun SavedOverlay(visible: Boolean, onFinished: () -> Unit) {
     LaunchedEffect(Unit) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         scale.animateTo(1f, spring(0.55f, 420f))
-        hold.animateTo(1f, tween(120))
+        hold.animateTo(1f, tween(if (celebrate != null) 1100 else 120))
         onFinished()
     }
     Box(
@@ -228,6 +228,11 @@ fun SavedOverlay(visible: Boolean, onFinished: () -> Unit) {
             Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
                 .size(112.dp).clip(CircleShape).background(LocalAccent.current),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Default.Check, null, Modifier.size(56.dp), tint = SolanceDesign.onAccent) }
+        ) { Icon(SolIcons.Check, null, Modifier.size(56.dp), tint = SolanceDesign.onAccent) }
+        if (celebrate != null) {
+            Text(celebrate, Modifier.padding(top = 190.dp).padding(horizontal = 32.dp), color = SolanceDesign.text,
+                style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Confetti()
+        }
     }
 }

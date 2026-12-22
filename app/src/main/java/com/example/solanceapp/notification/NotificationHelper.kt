@@ -13,9 +13,10 @@ import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.example.solanceapp.MainActivity
 import com.example.solanceapp.R
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.navigation.AppLink
+import com.example.solanceapp.ui.components.SolIcons
 import com.example.solanceapp.utils.BillingPeriodUtils
 import com.example.solanceapp.utils.CardFinancialSnapshot
 import com.example.solanceapp.utils.FormatUtils
@@ -34,12 +35,14 @@ class NotificationHelper @Inject constructor(
 
     companion object {
         const val CHANNEL_ID = "credit_card_notifications"
-        const val CHANNEL_NAME = "Recordatorios de Tarjetas"
-        const val CHANNEL_DESCRIPTION = "Notificaciones de fechas de corte y pago"
+        const val CHANNEL_NAME = "Corte y pago"
+        const val CHANNEL_DESCRIPTION = "Fechas de corte y de pago de tus tarjetas"
         
         const val CHANNEL_DETECTED_TRANSACTIONS = "detected_transactions"
-        const val CHANNEL_DETECTED_NAME = "Transacciones Detectadas"
-        const val CHANNEL_DETECTED_DESCRIPTION = "Notificaciones de compras detectadas automáticamente"
+        const val CHANNEL_DETECTED_NAME = "Compras detectadas"
+        const val CHANNEL_DETECTED_DESCRIPTION = "Compras leídas de los avisos de tu banco"
+        const val CHANNEL_PLANNING = "planning"
+        const val CHANNEL_CONFIRMATIONS = "confirmations"
         
         const val NOTIFICATION_TYPE_CUTOFF = "cutoff"
         const val NOTIFICATION_TYPE_PAYMENT = "payment"
@@ -99,24 +102,15 @@ class NotificationHelper @Inject constructor(
     }
 
     private fun createNotificationChannel() {
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            
-            // Canal para recordatorios de tarjetas
-            val channel1 = NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH).apply {
-                description = CHANNEL_DESCRIPTION
-                enableLights(true)
-                enableVibration(true)
-            }
-            
-            // Canal para transacciones detectadas
-            val channel2 = NotificationChannel(CHANNEL_DETECTED_TRANSACTIONS, CHANNEL_DETECTED_NAME, NotificationManager.IMPORTANCE_HIGH).apply {
-                description = CHANNEL_DETECTED_DESCRIPTION
-                enableLights(true)
-                enableVibration(true)
-            }
-            
-            notificationManager.createNotificationChannel(channel1)
-        notificationManager.createNotificationChannel(channel2)
+        fun channel(id: String, name: String, description: String, importance: Int) =
+            NotificationChannel(id, name, importance).apply { this.description = description }
+        val high = NotificationManager.IMPORTANCE_HIGH
+        context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
+            channel(CHANNEL_ID, CHANNEL_NAME, CHANNEL_DESCRIPTION, high),
+            channel(CHANNEL_DETECTED_TRANSACTIONS, CHANNEL_DETECTED_NAME, CHANNEL_DETECTED_DESCRIPTION, high),
+            channel(CHANNEL_PLANNING, "Suscripciones y presupuestos", "Cargos recurrentes y topes por categoría", NotificationManager.IMPORTANCE_DEFAULT),
+            channel(CHANNEL_CONFIRMATIONS, "Confirmaciones", "Aviso breve al guardar una compra desde una notificación", NotificationManager.IMPORTANCE_LOW),
+        ))
     }
 
     fun scheduleNotification(card: CreditCard) {
@@ -212,26 +206,28 @@ class NotificationHelper @Inject constructor(
             else -> return
         }
 
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-        }
-        
         val notificationId = getDisplayNotificationId(cardId, notificationType)
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            notificationId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
+        val isPayment = notificationType == NOTIFICATION_TYPE_PAYMENT
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_solance)
             .setContentTitle(title)
             .setContentText(content)
             .setStyle(NotificationCompat.BigTextStyle().bigText(content))
+            .setLargeIcon(NotificationArt.badge(
+                androidx.compose.ui.graphics.Color(NotificationArt.cardColor(card.customGradientId)),
+                if (isPayment) SolIcons.Payment else SolIcons.Calendar,
+            ))
+            .setColor(NotificationArt.cardColor(card.customGradientId))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
+            .setContentIntent(AppLink.pendingIntent(context, AppLink.CARD, cardId))
+            .apply {
+                if (isPayment && MoneyMath.toMinor(financials.nextStatement.amountToAvoidInterest) > 0L) {
+                    addAction(0, "Registrar pago", AppLink.pendingIntent(context, AppLink.PAY_CARD, cardId))
+                }
+            }
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

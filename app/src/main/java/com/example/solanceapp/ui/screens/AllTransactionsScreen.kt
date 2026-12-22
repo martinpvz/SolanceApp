@@ -1,5 +1,10 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.viewmodel.PaymentWithContext
+import com.example.solanceapp.viewmodel.MovementKind
+import com.example.solanceapp.ui.components.PaymentListItem
+import com.example.solanceapp.ui.components.SegmentedControl
+import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,13 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -89,15 +87,19 @@ fun AllTransactionsScreen(
     onNavigateBack: () -> Unit,
     onViewTransactionDetail: (Long, Long) -> Unit = { _, _ -> },
     autoFocusSearch: Boolean = false,
+    onEditPayment: (Long, Long) -> Unit = { _, _ -> },
 ) {
     val state by viewModel.uiState.collectAsState()
     var showFilters by rememberSaveable { mutableStateOf(false) }
+    val payments = state.kind == MovementKind.PAYMENTS
 
     Column(
         Modifier.fillMaxSize().background(SolanceDesign.bg)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
         SolTopBar("Movimientos", onBack = if (autoFocusSearch) onNavigateBack else null)
+        SegmentedControl(MovementKind.entries, state.kind, viewModel::selectKind, { it.label },
+            Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp))
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -108,8 +110,9 @@ fun AllTransactionsScreen(
                 { viewModel.updateFilters(state.filters.copy(searchQuery = it)) },
                 Modifier.weight(1f), autoFocusSearch,
             )
-            val sheetFilters = state.filters.copy(dateFilter = DateFilterOption.ALL, searchQuery = "") != AllTransactionFilters()
-            IconBtn(Icons.Default.Tune, "Filtros", { showFilters = true }, active = sheetFilters)
+            val sheetFilters = state.filters.copy(dateFilter = DateFilterOption.ALL, searchQuery = "",
+                selectedCategory = state.filters.selectedCategory.takeIf { !payments }) != AllTransactionFilters()
+            IconBtn(SolIcons.Filter, "Filtros", { showFilters = true }, active = sheetFilters)
         }
         LazyRow(
             Modifier.padding(vertical = 14.dp),
@@ -124,13 +127,16 @@ fun AllTransactionsScreen(
         when {
             state.isLoading -> LoadingIndicator()
             state.error != null -> MessageState("No pudimos cargar tus movimientos", state.error.orEmpty(),
-                icon = Icons.Default.CloudOff, actionLabel = "Reintentar", onAction = viewModel::refresh)
-            state.filteredTransactions.isEmpty() && state.hasActiveFilters -> MessageState(
-                "Sin resultados", "Ningún movimiento coincide con lo que buscas.",
-                icon = Icons.Default.SearchOff, actionLabel = "Limpiar filtros", onAction = viewModel::clearFilters)
+                icon = SolIcons.Offline, actionLabel = "Reintentar", onAction = viewModel::refresh)
+            (if (payments) state.filteredPayments.isEmpty() else state.filteredTransactions.isEmpty()) && state.hasActiveFilters -> MessageState(
+                "Sin resultados", if (payments) "Ningún pago coincide con lo que buscas." else "Ninguna compra coincide con lo que buscas.",
+                icon = SolIcons.NoResults, actionLabel = "Limpiar filtros", onAction = viewModel::clearFilters)
+            payments && state.filteredPayments.isEmpty() -> MessageState(
+                "Aún no hay pagos", "Los abonos a todas tus tarjetas aparecerán aquí.", icon = SolIcons.Payment)
+            payments -> PaymentList(state, onEditPayment)
             state.filteredTransactions.isEmpty() -> MessageState(
                 "Aún no hay movimientos", "Tus compras aparecerán aquí cuando las registres.",
-                icon = Icons.AutoMirrored.Filled.ReceiptLong)
+                icon = SolIcons.Movements)
             else -> TransactionList(state, onViewTransactionDetail)
         }
     }
@@ -138,21 +144,21 @@ fun AllTransactionsScreen(
     if (showFilters) FilterBottomSheet(
         currentFilters = state.filters,
         availableCards = state.availableCards,
-        availableCategories = state.availableCategories,
+        availableCategories = if (payments) emptyList() else state.availableCategories,
         onDismiss = { showFilters = false },
         onApply = { viewModel.updateFilters(it); showFilters = false },
     )
 }
 
-private class DayGroup(val date: LocalDate?, val items: List<TransactionWithCard>, val total: Double)
+private class DayGroup<T>(val date: LocalDate?, val items: List<T>, val total: Double)
 
 private fun Long.toLocalDate(): LocalDate = Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
 
 /** Al ordenar por monto no hay días que agrupar: la lista va completa y cada fila muestra su fecha. */
-private fun group(items: List<TransactionWithCard>, sort: SortOption): List<DayGroup> {
+private fun <T> group(items: List<T>, sort: SortOption, date: (T) -> Long, amount: (T) -> Double): List<DayGroup<T>> {
     if (sort == SortOption.AMOUNT_ASC || sort == SortOption.AMOUNT_DESC) return listOf(DayGroup(null, items, 0.0))
-    return items.groupBy { it.transaction.date.toLocalDate() }
-        .map { (date, list) -> DayGroup(date, list, MoneyMath.sumMajor(list.map { it.transaction.amount })) }
+    return items.groupBy { date(it).toLocalDate() }
+        .map { (day, list) -> DayGroup(day, list, MoneyMath.sumMajor(list.map(amount))) }
 }
 
 /** Reparte el gasto en tramos iguales entre la primera y la última compra visibles. */
@@ -178,7 +184,7 @@ private fun dayLabel(date: LocalDate, today: LocalDate): String = when (date) {
 @Composable
 private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long) -> Unit) {
     val items = state.filteredTransactions
-    val groups = remember(items) { group(items, state.filters.sortBy) }
+    val groups = remember(items) { group(items, state.filters.sortBy, { it.transaction.date }, { it.transaction.amount }) }
     val buckets = remember(items) { spendBuckets(items) }
     val today = LocalDate.now()
     LazyColumn(
@@ -206,15 +212,7 @@ private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long)
         groups.forEach { group ->
             val id = group.date?.toString() ?: "all"
             item(key = "day-$id") {
-                Row(
-                    Modifier.animateItem().fillMaxWidth().padding(horizontal = 24.dp).padding(top = 18.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(group.date?.let { dayLabel(it, today) } ?: "Por monto",
-                        Modifier.weight(1f).semantics { heading() }, color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall)
-                    if (group.date != null && group.items.size > 1) Text(money(group.total), color = SolanceDesign.textDim,
-                        style = MaterialTheme.typography.titleSmall)
-                }
+                DayHeader(group, today, Modifier.animateItem())
             }
             itemsIndexed(group.items, key = { _, it -> it.transaction.id }) { index, item ->
                 Box(
@@ -243,6 +241,55 @@ private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long)
 }
 
 @Composable
+private fun DayHeader(group: DayGroup<*>, today: LocalDate, modifier: Modifier) {
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 18.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(group.date?.let { dayLabel(it, today) } ?: "Por monto",
+            Modifier.weight(1f).semantics { heading() }, color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall)
+        if (group.date != null && group.items.size > 1) Text(money(group.total), color = SolanceDesign.textDim,
+            style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+/** Los pagos de todas las tarjetas, agrupados igual que las compras. */
+@Composable
+private fun PaymentList(state: AllTransactionsUiState, onEdit: (Long, Long) -> Unit) {
+    val items = state.filteredPayments
+    val groups = remember(items) { group(items, state.filters.sortBy, { it.payment.date }, { it.payment.amount }) }
+    val today = LocalDate.now()
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            bottom = SolanceDesign.tabBarSpace + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+        ),
+    ) {
+        item(key = "summary") {
+            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
+                Text(if (items.size == 1) "Total de 1 pago" else "Total de ${items.size} pagos",
+                    color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
+                MoneyDisplay(state.paymentsTotal, integerSize = 40.sp, decimalSize = 20.sp)
+            }
+        }
+        groups.forEach { group ->
+            item(key = "day-${group.date ?: "all"}") { DayHeader(group, today, Modifier.animateItem()) }
+            itemsIndexed(group.items, key = { _, it -> it.payment.id }) { index, item ->
+                Box(
+                    Modifier.animateItem().padding(horizontal = 20.dp)
+                        .clip(groupShape(index == 0, index == group.items.lastIndex))
+                        .background(SolanceDesign.surface).padding(horizontal = 16.dp),
+                ) {
+                    if (index > 0) SolDivider(Modifier.padding(start = 58.dp))
+                    PaymentListItem(PaymentWithContext(item.payment, item.purchase), onEdit = { onEdit(item.card.id, item.payment.id) },
+                        card = item.card, showDate = group.date == null)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier, autoFocus: Boolean) {
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -262,13 +309,13 @@ private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Mod
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(Icons.Default.Search, null, Modifier.size(20.dp), tint = SolanceDesign.textDim)
+            Icon(SolIcons.Search, null, Modifier.size(20.dp), tint = SolanceDesign.textDim)
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("Comercio, categoría o tarjeta", color = SolanceDesign.textDim,
+                if (query.isEmpty()) Text("Comercio o tarjeta", color = SolanceDesign.textDim,
                     style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                 field()
             }
-            if (query.isNotEmpty()) IconBtn(Icons.Default.Close, "Borrar búsqueda", { onChange("") }, filled = false)
+            if (query.isNotEmpty()) IconBtn(SolIcons.Close, "Borrar búsqueda", { onChange("") }, filled = false)
         }
     }
 }

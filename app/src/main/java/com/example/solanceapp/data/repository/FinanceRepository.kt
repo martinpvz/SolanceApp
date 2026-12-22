@@ -8,6 +8,8 @@ import com.example.solanceapp.data.dao.UserProfileDao
 import com.example.solanceapp.data.dao.InstallmentPaymentDao
 import com.example.solanceapp.data.database.AppDatabase
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.RecurringExpense
+import com.example.solanceapp.data.model.CategoryBudget
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.model.UserProfile
@@ -108,7 +110,15 @@ class FinanceRepository(
                     payments = paymentDao.getPaymentsByCardOnce(card.id),
                 )
             },
+            recurring = database.planningDao().recurringOnce(),
+            budgets = database.planningDao().budgetsOnce(),
         )
+    }
+
+    /** Suscripciones y presupuestos de un respaldo, con los ids de tarjeta que recibieron al importarse. */
+    suspend fun restorePlanning(recurring: List<RecurringExpense>, budgets: List<CategoryBudget>) {
+        recurring.forEach { database.planningDao().upsertRecurring(it.copy(id = 0, lastTransactionId = null)) }
+        budgets.forEach { database.planningDao().upsertBudget(it) }
     }
 
     /**
@@ -311,6 +321,11 @@ class FinanceRepository(
     suspend fun hasProfile(): Boolean = userProfileDao.hasProfile() > 0
 
     suspend fun clearAllData() = database.withTransaction {
+        database.planningDao().run {
+            deleteAllDetected()
+            deleteAllRecurring()
+            deleteAllBudgets()
+        }
         installmentPaymentDao.deleteAllInstallments()
         paymentDao.deleteAllPayments()
         transactionDao.deleteAllTransactions()
@@ -393,6 +408,8 @@ class FinanceRepository(
 data class FinanceBackupSnapshot(
     val userProfile: UserProfile?,
     val cards: List<CardBackupSnapshot>,
+    val recurring: List<RecurringExpense> = emptyList(),
+    val budgets: List<CategoryBudget> = emptyList(),
 )
 
 data class CardBackupSnapshot(

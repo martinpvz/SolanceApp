@@ -1,5 +1,10 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -28,8 +33,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -226,6 +229,7 @@ fun BigButton(
     val bg by animateColorAsState(
         if (outlined || !enabled) SolanceDesign.surfaceAlt else color, tween(SolMotion.MEDIUM), label = "buttonBg",
     )
+    val haptics = LocalHapticFeedback.current
     val fg = when {
         !enabled -> SolanceDesign.textFaint
         outlined -> SolanceDesign.text
@@ -233,7 +237,7 @@ fun BigButton(
     }
     Row(
         modifier = modifier
-            .springTap(enabled = enabled, onClick = onClick)
+            .springTap(enabled = enabled) { haptics.tick(); onClick() }
             .heightIn(min = 56.dp)
             .clip(CircleShape)
             .background(bg)
@@ -259,10 +263,11 @@ fun IconBtn(
     active: Boolean = false,
     filled: Boolean = true,
     tint: Color = SolanceDesign.text,
+    enabled: Boolean = true,
 ) {
     Box(
         modifier = modifier
-            .springTap(onClick = onClick)
+            .springTap(enabled = enabled, onClick = onClick)
             .size(48.dp)
             .clip(CircleShape)
             .background(
@@ -274,7 +279,7 @@ fun IconBtn(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription, Modifier.size(20.dp), tint = if (active) SolanceDesign.onAccent else tint)
+        Icon(icon, contentDescription, Modifier.size(20.dp), tint = if (active) SolanceDesign.onAccent else if (enabled) tint else tint.copy(alpha = .3f))
     }
 }
 
@@ -422,18 +427,6 @@ fun HeavyAmount(text: String, color: Color, fontSize: TextUnit, modifier: Modifi
     )
 }
 
-/** Icono de categoría dentro de un círculo teñido. */
-@Composable
-fun CategoryBadge(category: String, modifier: Modifier = Modifier, size: Dp = 44.dp) {
-    val color = categoryAccent(category)
-    Box(
-        modifier.size(size).clip(CircleShape).background(color.copy(alpha = if (SolanceDesign.isDark) .16f else .12f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(categoryIcon(category), null, Modifier.size(size * 0.45f), tint = color)
-    }
-}
-
 /** Fila de compra: categoría, descripción, contexto y monto. */
 @Composable
 fun SolanceTxRow(
@@ -473,7 +466,7 @@ fun SolanceTxRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        CategoryBadge(category)
+        MerchantBadge(description, category)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 description,
@@ -563,10 +556,7 @@ fun SolSettingRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(
-                Modifier.size(40.dp).clip(CircleShape).background(iconTint.copy(alpha = .14f)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(icon, null, Modifier.size(19.dp), tint = iconTint) }
+            IconBadge(icon, iconTint, size = 40.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(label, color = labelColor, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
                 if (detail != null) Text(detail, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
@@ -574,7 +564,7 @@ fun SolSettingRow(
             if (value != null) Text(value, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
             if (toggle != null) SolToggle(on = toggle)
             else if (onClick != null) Icon(
-                Icons.Default.ChevronRight, null, Modifier.size(20.dp), tint = SolanceDesign.textFaint,
+                SolIcons.Next, null, Modifier.size(16.dp), tint = SolanceDesign.textFaint,
             )
         }
         if (!last) SolDivider(Modifier.padding(start = 54.dp))
@@ -606,7 +596,18 @@ fun SolToggle(on: Boolean, modifier: Modifier = Modifier, onChange: ((Boolean) -
     }
 }
 
-/** Acción rápida de Inicio: icono arriba, texto abajo. */
+/** Atajo de Inicio: placa con icono y nombre debajo. */
+/**
+ * Para piezas de tamaño fijo (tarjeta, barra, accesos): el texto sigue el tamaño elegido en
+ * Android hasta donde cabe. El resto de la app crece sin límite.
+ */
+@Composable
+fun CompactText(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val limit = (LocalConfiguration.current.screenWidthDp / 411f * 1.12f).coerceIn(.85f, 1.3f)
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(limit)), content = content)
+}
+
 @Composable
 fun QuickAction(
     label: String,
@@ -615,17 +616,18 @@ fun QuickAction(
     modifier: Modifier = Modifier,
     solid: Boolean = false,
 ) {
-    val fg = if (solid) SolanceDesign.onAccent else SolanceDesign.text
+    val haptics = LocalHapticFeedback.current
     Column(
-        modifier = modifier
-            .springTap(onClick = onClick)
-            .clip(RoundedCornerShape(SolanceDesign.radius))
-            .background(if (solid) LocalAccent.current else SolanceDesign.surface)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        modifier = modifier.springTap { haptics.tick(); onClick() }.padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(icon, null, Modifier.size(22.dp), tint = if (solid) fg else accentInk)
-        Text(label, color = fg, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), maxLines = 1)
+        Box(
+            Modifier.size(60.dp).clip(RoundedCornerShape(21.dp)).background(if (solid) LocalAccent.current else SolanceDesign.surface)
+                .border(1.dp, if (solid) Color.Transparent else SolanceDesign.line, RoundedCornerShape(21.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, Modifier.size(27.dp), tint = if (solid) SolanceDesign.onAccent else accentInk) }
+        Text(label, color = SolanceDesign.text, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = (-.2).sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -645,9 +647,8 @@ fun MessageState(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (icon != null) Box(
-            Modifier.padding(bottom = 6.dp).size(72.dp).clip(CircleShape).background(SolanceDesign.surfaceAlt),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, Modifier.size(30.dp), tint = accentInk) }
+            Modifier.padding(bottom = 6.dp), contentAlignment = Alignment.Center,
+        ) { IconBadge(icon, accentInk, size = 76.dp) }
         Text(title, color = SolanceDesign.text, style = MaterialTheme.typography.headlineSmall,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Text(message, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium,

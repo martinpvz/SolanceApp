@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,9 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CreditCardOff
-import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,7 +55,7 @@ fun PaymentHistoryScreen(
         when {
             state.isLoading -> LoadingIndicator()
             card == null -> MessageState("No encontramos esta tarjeta", state.error ?: "Es posible que la hayas eliminado.",
-                icon = Icons.Default.CreditCardOff, actionLabel = "Volver", onAction = onNavigateBack)
+                icon = SolIcons.Card, actionLabel = "Volver", onAction = onNavigateBack)
             else -> {
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { SolChip("Todos", state.selectedPeriod == null, { viewModel.selectPeriod(null) }) }
@@ -79,7 +77,7 @@ fun PaymentHistoryScreen(
                         }
                     }
                     if (payments.isEmpty()) item(key = "empty") {
-                        MessageState("Sin pagos", "No registraste pagos en este período.", icon = Icons.Default.Payments)
+                        MessageState("Sin pagos", "No registraste pagos en este período.", icon = SolIcons.Payment)
                     }
                     itemsIndexed(payments, key = { _, it -> it.payment.id }) { index, detail ->
                         Box(

@@ -3,7 +3,6 @@ package com.example.solanceapp
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.util.Log
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -32,10 +31,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.navigation.compose.rememberNavController
 import com.example.solanceapp.biometric.BiometricAuthManager
-import com.example.solanceapp.data.model.DetectedTransaction
 import com.example.solanceapp.data.preferences.ThemeMode
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
-import com.example.solanceapp.navigation.Screen
+import com.example.solanceapp.navigation.AppLink
 import com.example.solanceapp.navigation.SolanceNavGraph
 import com.example.solanceapp.ui.screens.BiometricLockScreen
 import com.example.solanceapp.ui.screens.OnboardingScreen
@@ -55,13 +53,14 @@ class MainActivity : FragmentActivity() {
     @Inject
     lateinit var preferencesRepository: UserPreferencesRepository
 
-    private var detectedTransaction by mutableStateOf<DetectedTransaction?>(null)
+    /** Destino pendiente de una notificación; se abre al pasar el bloqueo. */
+    private var linkedRoute by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Tras girar la pantalla el intent sigue siendo el mismo: solo cuenta la primera vez.
-        if (savedInstanceState == null) detectedTransaction = intent.detectedTransaction()
+        if (savedInstanceState == null) linkedRoute = intent.linkedRoute()
 
         setContent {
             // Hasta conocer las preferencias se ve el fondo de la ventana, sin parpadeo de tema.
@@ -78,7 +77,7 @@ class MainActivity : FragmentActivity() {
             ) {
                 SolanceAppTheme(dark) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        SolanceApp(startup, preferencesRepository, this@MainActivity, detectedTransaction) { detectedTransaction = null }
+                        SolanceApp(startup, preferencesRepository, this@MainActivity, linkedRoute) { linkedRoute = null }
                     }
                 }
             }
@@ -88,7 +87,7 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        intent.detectedTransaction()?.let { detectedTransaction = it }
+        intent.linkedRoute()?.let { linkedRoute = it }
     }
 
     /** Con el bloqueo activo, la vista de apps recientes no debe mostrar saldos. */
@@ -98,17 +97,9 @@ class MainActivity : FragmentActivity() {
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
-    private fun Intent.detectedTransaction(): DetectedTransaction? = try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            getParcelableExtra("DETECTED_TRANSACTION", DetectedTransaction::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            getParcelableExtra("DETECTED_TRANSACTION")
-        }
-    } catch (error: RuntimeException) {
-        Log.e("MainActivity", "No se pudo leer la compra detectada", error)
-        null
-    }
+    /** Al volver desde Recientes, Android reenvía el intent viejo: ese destino ya se visitó. */
+    private fun Intent.linkedRoute(): String? =
+        if (flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) null else AppLink.routeOf(this)
 }
 
 class StartupPreferences(
@@ -138,8 +129,8 @@ fun SolanceApp(
     startup: StartupPreferences,
     preferencesRepository: UserPreferencesRepository,
     activity: FragmentActivity,
-    detectedTransaction: DetectedTransaction?,
-    onDetectedTransactionConsumed: () -> Unit,
+    linkedRoute: String?,
+    onLinkOpened: () -> Unit,
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -186,9 +177,10 @@ fun SolanceApp(
         !startup.onboardingSeen -> Gate.ONBOARDING
         else -> Gate.OPEN
     }
-    LaunchedEffect(detectedTransaction, gate) {
-        if (detectedTransaction != null && gate == Gate.OPEN) {
-            navController.navigate(Screen.AddTransactionFromHome.route) { launchSingleTop = true }
+    LaunchedEffect(linkedRoute, gate) {
+        if (linkedRoute != null && gate == Gate.OPEN) {
+            navController.navigate(linkedRoute)
+            onLinkOpened()
         }
     }
 
@@ -196,7 +188,7 @@ fun SolanceApp(
         when (current) {
             Gate.LOCKED -> BiometricLockScreen(authenticate, error)
             Gate.ONBOARDING -> OnboardingScreen { scope.launch { preferencesRepository.setOnboardingSeen(true) } }
-            Gate.OPEN -> SolanceNavGraph(navController, preferencesRepository, detectedTransaction, onDetectedTransactionConsumed)
+            Gate.OPEN -> SolanceNavGraph(navController, preferencesRepository)
         }
     }
 }

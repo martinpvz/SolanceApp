@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,8 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -141,7 +140,7 @@ private fun ColorPicker(selected: String?, onSelect: (String?) -> Unit) {
                     .padding(6.dp).clip(CircleShape).background(cardBrush(id)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (active) Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = cardContentColor(id))
+                if (active) Icon(SolIcons.Check, null, Modifier.size(18.dp), tint = cardContentColor(id))
             }
         }
     }

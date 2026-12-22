@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,8 +18,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -117,7 +116,7 @@ private fun AccentOption(label: String, color: Color, selected: Boolean, modifie
             Modifier.size(56.dp).border(2.dp, if (selected) SolanceDesign.text else Color.Transparent, CircleShape)
                 .padding(6.dp).clip(CircleShape).background(color),
             contentAlignment = Alignment.Center,
-        ) { if (selected) Icon(Icons.Default.Check, null, Modifier.size(20.dp), tint = SolanceDesign.onAccent) }
+        ) { if (selected) Icon(SolIcons.Check, null, Modifier.size(20.dp), tint = SolanceDesign.onAccent) }
         Text(label, color = if (selected) SolanceDesign.text else SolanceDesign.textDim, style = MaterialTheme.typography.labelMedium)
     }
 }
