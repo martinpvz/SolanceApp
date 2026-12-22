@@ -83,6 +83,18 @@ class PlanningRepositoryTest {
         assertEquals(id, planning.pending.first().single().id)
     }
 
+    @Test fun `two equal rides the same day are not flagged as duplicates`() = runBlocking {
+        val noon = LocalDate.now().atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val first = (planning.record(report(BANK, "METROBUSL1NTAPAMEX", 6.0, at = noon)) as DetectionOutcome.New).purchase
+        planning.savePending(first.id)
+        val back = planning.record(report(BANK, "METROBUSL1NTAPAMEX", 6.0, at = noon + 3_600_000)) as DetectionOutcome.New
+        assertNull(back.duplicateOf)
+        val typed = planning.record(report("com.nu.production", "METROBUS", 6.0, at = noon + 7_200_000)) as DetectionOutcome.New
+        assertNotNull("De otra app y fuera de tiempo sí conviene revisarla", typed.duplicateOf)
+        assertNotNull(planning.savePending(back.purchase.id))
+        assertEquals(2, transactions().size)
+    }
+
     @Test fun `undo keeps a purchase that already has payments`() = runBlocking {
         val id = (planning.record(report(BANK)) as DetectionOutcome.New).purchase.id
         val saved = planning.savePending(id)!!

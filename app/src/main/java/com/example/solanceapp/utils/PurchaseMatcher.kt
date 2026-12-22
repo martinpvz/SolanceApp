@@ -91,15 +91,21 @@ object PurchaseMatcher {
         )
     }
 
-    /** Compra ya registrada a mano que probablemente es la misma: igual importe y tarjeta, el mismo día. */
+    /**
+     * Compra ya registrada que probablemente es la misma: igual importe y tarjeta, el mismo día.
+     * Si la registrada también salió de un aviso de la misma app, son dos compras (ida y vuelta en Metrobús).
+     */
     fun alreadyRegistered(
         purchase: DetectedPurchase,
         transactions: List<Transaction>,
+        saved: List<DetectedPurchase> = emptyList(),
         zone: ZoneId = ZoneId.systemDefault(),
     ): Transaction? {
         val day = Instant.ofEpochMilli(purchase.postedAt).atZone(zone).toLocalDate()
+        val sources = seen(purchase).map { it.source }.toSet()
+        val separate = saved.filter { it.id != purchase.id && seen(it).any { report -> report.source in sources } }.mapNotNullTo(HashSet()) { it.transactionId }
         return transactions.firstOrNull {
-            MoneyMath.toMinor(it.amount) == MoneyMath.toMinor(purchase.amount) &&
+            it.id !in separate && MoneyMath.toMinor(it.amount) == MoneyMath.toMinor(purchase.amount) &&
                 (purchase.cardId == null || it.cardId == purchase.cardId) &&
                 Instant.ofEpochMilli(it.date).atZone(zone).toLocalDate() == day
         }

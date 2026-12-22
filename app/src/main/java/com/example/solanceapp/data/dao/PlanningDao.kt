@@ -23,6 +23,9 @@ interface PlanningDao {
     @Query("SELECT * FROM detected_purchases WHERE postedAt >= :since ORDER BY postedAt DESC")
     suspend fun detectedSince(since: Long): List<DetectedPurchase>
 
+    @Query("SELECT * FROM detected_purchases WHERE transactionId IS NOT NULL")
+    fun savedDetections(): Flow<List<DetectedPurchase>>
+
     @Insert suspend fun insertDetected(purchase: DetectedPurchase): Long
     @Update suspend fun updateDetected(purchase: DetectedPurchase)
 

@@ -74,7 +74,7 @@ class PlanningViewModel @Inject constructor(
 
     init {
         val finances = combine(finance.getAllCards(), finance.getAllTransactions(), ::Pair)
-        val plans = combine(planning.pending, planning.recurring, planning.budgets, preferences.dismissedSuggestionsFlow, ::Plans)
+        val plans = combine(planning.pending, planning.recurring, planning.budgets, preferences.dismissedSuggestionsFlow, planning.savedDetections, ::Plans)
         viewModelScope.launch {
             combine(finances, plans, today) { (cards, transactions), plan, day ->
                 val byId = cards.associateBy { it.id }
@@ -85,7 +85,7 @@ class PlanningViewModel @Inject constructor(
                 ).associate { it.category to it.spent }
                 PlanningUiState(
                     pending = plan.pending.map {
-                        PendingPurchase(it, it.cardId?.let(byId::get), PurchaseMatcher.alreadyRegistered(it, transactions))
+                        PendingPurchase(it, it.cardId?.let(byId::get), PurchaseMatcher.alreadyRegistered(it, transactions, plan.saved))
                     },
                     recurring = plan.recurring.map { RecurringItem(it, byId[it.cardId]) },
                     suggestions = RecurringPlanner.suggest(transactions, plan.recurring, plan.dismissed, day)
@@ -106,6 +106,7 @@ class PlanningViewModel @Inject constructor(
     private class Plans(
         val pending: List<DetectedPurchase>, val recurring: List<RecurringExpense>,
         val budgets: List<com.example.solanceapp.data.model.CategoryBudget>, val dismissed: Set<String>,
+        val saved: List<DetectedPurchase>,
     )
 
     fun onResume() { today.value = LocalDate.now() }

@@ -49,6 +49,19 @@ class PurchaseDetectionTest {
         assertEquals("4821", read.cardLastDigits)
     }
 
+    /** Aviso real de Amex México, diciembre de 2026: terminación de cinco cifras y comercio sin espacios. */
+    @Test fun `reads a real Amex Mexico notice`() {
+        val text = "Gastaste MX\$6.00 en tu Tarjeta American Express terminación 71008 en METROBUSL1NTAPAMEX."
+        val read = NoticeReader.read(notice("app.desconocida", "Amex MX", text, app = "Amex MX")).single()
+        assertEquals(6.0, read.amount, 0.0)
+        assertEquals("MXN", read.currencyCode)
+        assertEquals("American Express", read.bankName)
+        assertEquals("1008", read.cardLastDigits)
+        val merchant = MerchantCatalog.resolve(read.merchant)
+        assertEquals("Metrobús", merchant.name)
+        assertEquals("Transporte", merchant.category)
+    }
+
     @Test fun `an SMS counts only when a bank is involved`() {
         val text = "Compra por \$250.00 en OXXO con tarjeta terminada en 4821"
         assertEquals("BBVA", NoticeReader.read(notice(SMS, "BBVA", text)).single().bankName)
@@ -122,6 +135,8 @@ class PurchaseDetectionTest {
     }
 
     @Test fun `a merchant is recognised by whole words only`() {
+        assertEquals("Metrobús", MerchantCatalog.find("METROBUSL1NTAPAMEX")?.name)
+        assertNull("Un nombre corto pegado no basta", MerchantCatalog.find("CINEMEXICANA"))
         assertEquals("Uber", MerchantCatalog.find("UBER TRIP")?.name)
         assertNull("Maximiliano no es Max", MerchantCatalog.find("Tienda Maximiliano"))
         assertFalse(MerchantCatalog.similar("Uber", "Uber Eats"))

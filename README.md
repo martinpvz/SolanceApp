@@ -1,6 +1,6 @@
 # 💳 Solance - App de Finanzas Mexicana
 
-Versión actual: **2.1.0 (40)** · Android 9 o posterior.
+Versión actual: **2.1.1 (41)** · Android 9 o posterior.
 
 Esta versión conserva el diseño avanzado de Solance, la conciliación de pagos generales y específicos, los cálculos MSI y la base local cifrada con SQLCipher. La 2.1 agrega suscripciones, presupuestos, meses anteriores e historial de pagos, y une los avisos repetidos de una misma compra. La navegación es Inicio, Movimientos, Análisis y Ajustes, con un «+» central para agregar; los cambios están en [CHANGELOG.md](./CHANGELOG.md). Los meses usan la zona horaria del dispositivo y los importes se calculan en centavos.
 
@@ -18,7 +18,7 @@ Los respaldos nuevos se cifran con contraseña; se mantiene la importación de J
 
 Para generar una versión de distribución necesitas tu propia configuración local de firma, siguiendo keystore.properties.example. Las claves, contraseñas, respaldos personales y binarios de distribución no se incluyen en este repositorio.
 
-Validación de 2.1.0: 185 pruebas en la JVM aprobadas, incluidas las que dibujan cada pantalla y recorren la app completa. Las pruebas Android de `androidTest` compilan, pero no se han ejecutado en un dispositivo para esta versión; la última validación en dispositivo fue la de 1.6.0.
+Validación de 2.1.1: 187 pruebas en la JVM aprobadas, incluidas las que dibujan cada pantalla y recorren la app completa. Las pruebas Android de `androidTest` compilan, pero no se han ejecutado en un dispositivo para esta versión; la última validación en dispositivo fue la de 1.6.0.
 
 
 Una aplicación moderna y minimalista para gestionar tus tarjetas de crédito mexicanas, diseñada con Material Design 3 y Jetpack Compose.

@@ -14,14 +14,16 @@ object BankPurchaseParser {
     private val rejected = Regex("""\b(?:(?:compra|cargo|pago|transaccion|operacion|purchase|transaction).{0,45}(?:rechazad[ao]|declinad[ao]|cancelad[ao]|reversad[ao]|no\s+(?:reconocid[ao]|autorizad[ao])|denied|declined|failed)|(?:rechazad[ao]|declinad[ao]|cancelad[ao]|reversad[ao]|refund|reembolso|devolucion|reversal)\b)""")
     private val nonPurchase = Regex("""\b(?:transferencia|transferiste|deposito|abono\s+(?:recibido|a\s+tu)|recibiste\s+(?:un\s+)?pago|pago\s+(?:recibido|de\s+tu\s+tarjeta|a\s+tu\s+tarjeta)|pagaste\s+tu\s+tarjeta|retiro\s+(?:de|por|en)|retiraste|disposicion\s+de\s+efectivo|cash\s+withdrawal|payment\s+received)\b""")
     private val promotional = Regex("""\b(?:podras|puedes|podrias|gana|gana?r?\s+cashback|obt[eé]n|recibe\s+(?:hasta|un)|aprovecha|promocion|descuento|bonificacion|compra\s+(?:y|ahora)|si\s+compras|por\s+cada\s+compra|hasta\s+\$|codigo\s+de\s+(?:seguridad|verificacion)|otp)\b""")
+    // American Express muestra cinco cifras; en la app se guardan las últimas cuatro.
     private val cardPatterns = listOf(
-        Regex("""(?:[*xX•·●]\s*){2,}([0-9]{4})(?![0-9])"""),
-        Regex("""(?:terminaci[oó]n|terminada?\s+en|termina\s+en|ending\s+(?:in|with)|[uú]ltimos\s+(?:4\s+)?d[ií]gitos|last\s+(?:4\s+)?digits|tarjeta|card|TDC|TDD)\s*[:#.-]?\s*(?:[*xX•·●]\s*)*([0-9]{4})(?![0-9])""", RegexOption.IGNORE_CASE),
-        Regex("""\*([0-9]{4})(?![0-9])"""),
+        Regex("""(?:[*xX•·●]\s*){2,}([0-9]{4,5})(?![0-9])"""),
+        Regex("""(?:terminaci[oó]n|terminada?\s+en|termina\s+en|ending\s+(?:in|with)|[uú]ltimos\s+(?:4\s+)?d[ií]gitos|last\s+(?:4\s+)?digits|tarjeta|card|TDC|TDD)\s*[:#.-]?\s*(?:[*xX•·●]\s*)*([0-9]{4,5})(?![0-9])""", RegexOption.IGNORE_CASE),
+        Regex("""\*([0-9]{4,5})(?![0-9])"""),
     )
     private val merchant = listOf(
         Regex("""(?:comercio|merchant|establecimiento)\s*:\s*([^\n;]+)""", RegexOption.IGNORE_CASE),
-        Regex("""(?:\ben\b|\bat\b)\s+([^\n;]+)""", RegexOption.IGNORE_CASE),
+        // Se miran todos los "en": "en tu Tarjeta American Express terminación 71008 en METROBUS".
+        Regex("""(?:\ben\b|\bat\b)\s+(?=([^\n;]+))""", RegexOption.IGNORE_CASE),
         // "Pagaste $200.00 MXN a Spotify"
         Regex("""\$\s*[0-9.,]+\s*(?:MXN|USD|EUR)?\s+(?:a|to)\s+([^\n;]+)""", RegexOption.IGNORE_CASE),
     )
@@ -36,7 +38,7 @@ object BankPurchaseParser {
         !installmentOffer.containsMatchIn(text.substring((match.range.first - 45).coerceAtLeast(0), match.range.first))
     }?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 2..60 } ?: 0
 
-    private fun cardDigits(text: String): String? = cardPatterns.firstNotNullOfOrNull { it.find(text)?.groupValues?.get(1) }
+    private fun cardDigits(text: String): String? = cardPatterns.firstNotNullOfOrNull { it.find(text)?.groupValues?.get(1)?.takeLast(4) }
 
     /** Google Wallet y Samsung Wallet: el comercio va en el título y el texto empieza con el importe. */
     fun parseWallet(title: String, body: String): ParsedBankPurchase? {
@@ -64,7 +66,7 @@ object BankPurchaseParser {
         val description = merchant.asSequence().flatMap { it.findAll(body) }.map { match ->
             match.groupValues[1].split(merchantEnd, limit=2).first().trim().trim('.', ',', ':', '-', ' ')
         }.firstOrNull { candidate ->
-            candidate.length in 2..100 && !Regex("""^(?:tu\s+)?(?:tarjeta|cuenta|linea|efectivo)\b|^\d|^\$""", RegexOption.IGNORE_CASE).containsMatchIn(candidate)
+            candidate.length in 2..100 && !Regex("""^(?:tu\s+)?(?:tarjeta|cuenta|linea|efectivo)\b|^(?:tu|su|mi|la|el|your)$|^\d|^\$""", RegexOption.IGNORE_CASE).containsMatchIn(candidate)
         } ?: title.takeIf { it.length in 3..60 && !purchase.containsMatchIn(normalized(it)) } ?: "Compra detectada"
         return ParsedBankPurchase(amount.amount, amount.currencyCode, description, digits, installmentMonths(text))
     }

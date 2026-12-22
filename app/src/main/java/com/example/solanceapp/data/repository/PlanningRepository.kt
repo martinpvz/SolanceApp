@@ -52,6 +52,9 @@ class PlanningRepository @Inject constructor(
 
     val pending: Flow<List<DetectedPurchase>> get() = dao.pendingPurchases()
 
+    /** Detecciones que ya son una compra registrada. */
+    val savedDetections: Flow<List<DetectedPurchase>> get() = dao.savedDetections()
+
     suspend fun detected(id: Long): DetectedPurchase? = dao.detectedPurchase(id)
 
     suspend fun record(report: PurchaseReport): DetectionOutcome = detectionLock.withLock {
@@ -107,7 +110,7 @@ class PlanningRepository @Inject constructor(
     }
 
     suspend fun duplicateOf(purchase: DetectedPurchase): Transaction? =
-        PurchaseMatcher.alreadyRegistered(purchase, finance.getAllTransactions().first())
+        PurchaseMatcher.alreadyRegistered(purchase, finance.getAllTransactions().first(), savedDetections.first())
 
     /** Registra la compra detectada. Devuelve null si le falta la tarjeta o ya no está pendiente. */
     suspend fun savePending(id: Long): SavedPurchase? = database.withTransaction {

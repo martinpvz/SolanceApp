@@ -1,5 +1,11 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.1.1 (22 de diciembre, 2026)
+
+- Reconoce el aviso real de Amex México: terminación de cinco cifras y comercio después de la tarjeta.
+- Reconoce comercios largos aunque el banco los pegue a otro texto («METROBUSL1NTAPAMEX» → Metrobús, Transporte).
+- Dos compras iguales el mismo día avisadas por la misma app ya no se marcan como repetidas.
+
 ## Versión 2.1.0 (22 de diciembre, 2026)
 
 ### Funciones nuevas

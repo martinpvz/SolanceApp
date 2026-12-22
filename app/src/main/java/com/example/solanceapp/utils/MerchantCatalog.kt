@@ -72,6 +72,7 @@ object MerchantCatalog {
         // Transporte y gasolina
         m("Uber", TRANSPORT, 0xFF000000, "uber", "uber", "uber trip"),
         m("DiDi", TRANSPORT, 0xFFFF6B35, null, "didi"),
+        m("Metrobús", TRANSPORT, 0xFFC8102E, null, "metrobus"),
         m("Cabify", TRANSPORT, 0xFF7145D6, null, "cabify"),
         m("inDrive", TRANSPORT, 0xFF7BA800, null, "indrive", "in drive"),
         m("ADO", TRAVEL, 0xFFC8102E, null, "ado", "mobility ado"),
@@ -236,8 +237,12 @@ object MerchantCatalog {
     fun find(description: String): KnownMerchant? = synchronized(cache) {
         if (description in cache) return cache[description]
         val padded = " ${key(description)} "
-        index.firstOrNull { (keyword, _) -> padded.contains(" $keyword ") }?.second.also { cache[description] = it }
+        val match = index.firstOrNull { (keyword, _) -> padded.contains(" $keyword ") } ?: glued(padded.trim())
+        match?.second.also { cache[description] = it }
     }
+
+    /** "METROBUSL1NTAPAMEX": el banco pegó todo. Solo con nombres largos, que no se confunden con otra palabra. */
+    private fun glued(text: String) = index.firstOrNull { (keyword, _) -> keyword.length >= 8 && text.startsWith(keyword) }
 
     fun suggestCategory(description: String): String? {
         find(description)?.let { known -> return known.category.takeIf { it != GENERAL } }
