@@ -19,6 +19,7 @@ import com.example.solanceapp.utils.CardFinancialSnapshot
 import com.example.solanceapp.utils.FinanceCalculator
 import com.example.solanceapp.utils.InstallmentManager
 import com.example.solanceapp.utils.MoneyMath
+import com.example.solanceapp.utils.PaymentAllocationCalculator
 import kotlinx.coroutines.flow.Flow
 
 class FinanceRepository(
@@ -189,6 +190,29 @@ class FinanceRepository(
             }
 
         paymentId
+    }
+
+    /**
+     * Paga lo que falta de una compra. El monto se calcula aquí mismo, con los datos del momento:
+     * repetir la acción no paga dos veces. Nulo si la compra ya no existe o ya no debe nada.
+     */
+    suspend fun settleTransaction(transactionId: Long): SettledExpense? = database.withTransaction {
+        val transaction = transactionDao.getTransactionByIdOnce(transactionId) ?: return@withTransaction null
+        val now = System.currentTimeMillis()
+        val remaining = PaymentAllocationCalculator.allocate(
+            transactionDao.getTransactionsByCardOnce(transaction.cardId), paymentDao.getPaymentsByCardOnce(transaction.cardId), now,
+        ).getValue(transactionId).remainingAmount
+        if (MoneyMath.toMinor(remaining) <= 0L) return@withTransaction null
+        val payment = Payment(cardId = transaction.cardId, transactionId = transactionId, amount = remaining, date = now)
+        SettledExpense(savePaymentAtomic(payment), transaction, remaining)
+    }
+
+    /** Quita ese pago y devuelve la marca de "Apartada" que tenía la compra. */
+    suspend fun undoSettle(settled: SettledExpense) = database.withTransaction {
+        deletePaymentAndReconcile(settled.paymentId)
+        if (settled.transaction.markedAsPaid) transactionDao.getTransactionByIdOnce(settled.transaction.id)?.let {
+            transactionDao.updateTransaction(it.copy(markedAsPaid = true, markedAsPaidDate = settled.transaction.markedAsPaidDate))
+        }
     }
 
     suspend fun deletePaymentAndReconcile(paymentId: Long) = database.withTransaction {
@@ -411,6 +435,9 @@ class FinanceRepository(
     }
 
 }
+
+/** Una compra recién pagada por completo; [transaction] es como estaba antes. */
+data class SettledExpense(val paymentId: Long, val transaction: Transaction, val amount: Double)
 
 data class FinanceBackupSnapshot(
     val userProfile: UserProfile?,

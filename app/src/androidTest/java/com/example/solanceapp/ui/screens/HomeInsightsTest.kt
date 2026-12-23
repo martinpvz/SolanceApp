@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -20,7 +22,12 @@ class HomeInsightsTest {
         var openedTransaction = 0L
         val transaction = Transaction(id = 1, cardId = 7, description = "Compra de prueba", amount = 6304.0, isInstallment = true, installmentMonths = 3)
         compose.setContent {
-            MaterialTheme { ActiveExpensesSection(DashboardSummary(active = listOf(ActiveExpense(transaction, 3654.0))), emptyList()) { card, tx -> openedCard = card; openedTransaction = tx } }
+            val list = rememberLazyListState()
+            MaterialTheme {
+                LazyColumn(state = list) {
+                    activeExpenses(DashboardSummary(active = listOf(ActiveExpense(transaction, 3654.0))), emptyMap(), list, {}) { card, tx -> openedCard = card; openedTransaction = tx }
+                }
+            }
         }
         compose.onNodeWithText("Gastos activos", ignoreCase = true).assertIsDisplayed()
         compose.onAllNodesWithText(FormatUtils.formatCurrency(3654.0)).onLast().assertIsDisplayed()

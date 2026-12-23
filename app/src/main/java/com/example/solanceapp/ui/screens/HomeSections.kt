@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.solanceapp.ui.components.CardThumb
+import com.example.solanceapp.ui.components.ExpenseSwipe
 import com.example.solanceapp.ui.components.MerchantBadge
 import com.example.solanceapp.ui.components.MoneyDisplay
 import com.example.solanceapp.ui.components.PillButton
@@ -63,6 +67,7 @@ import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
+import com.example.solanceapp.ui.theme.appear
 import com.example.solanceapp.ui.theme.rememberChartProgress
 import com.example.solanceapp.ui.theme.springTap
 import com.example.solanceapp.utils.DashboardCard
@@ -82,71 +87,80 @@ private fun LocalDate.toMillis() = atTime(12, 0).atZone(ZoneId.systemDefault()).
 
 /**
  * Los últimos siete días. Tocar un día muestra ahí mismo sus compras; "Ver todo" es lo único
- * que lleva a Movimientos.
+ * que lleva a Movimientos. Cada compra es un elemento de [list]: se crean de una en una al bajar.
+ * [selected] es la fecha y no la posición: a medianoche los días se recorren.
  */
-@Composable
-internal fun WeekSection(
+internal fun LazyListScope.weekSection(
     week: WeekActivity,
     recent: List<RecentTx>,
     today: LocalDate,
-    modifier: Modifier = Modifier,
+    selected: Long?,
+    list: LazyListState,
+    onSelect: (Long?) -> Unit,
     onSeeAll: () -> Unit,
     onTxClick: (Long, Long) -> Unit,
 ) {
-    // Se guarda la fecha y no la posición: a medianoche los días se recorren.
-    var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     val day = week.days.firstOrNull { it.date.toEpochDay() == selected }
-    Column(modifier.padding(horizontal = 20.dp).padding(top = 24.dp)) {
-        SectionTitle("Tu semana", trailing = { TextLink("Ver todo", onSeeAll) })
-        SolSurface(Modifier.fillMaxWidth(), padded = false) {
-            Column {
-                if (week.days.isNotEmpty()) Column(Modifier.padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 12.dp)) {
-                    Text(
-                        when {
-                            day == null -> "Gastaste en 7 días"
-                            day.date == today -> "Gastaste hoy"
-                            else -> FormatUtils.formatWeekdayDate(day.date.toMillis()).replaceFirstChar(Char::titlecase)
-                        },
-                        color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall,
-                    )
-                    MoneyDisplay(day?.total ?: week.total, integerSize = 34.sp, decimalSize = 17.sp)
-                    WeekComparison(week, day)
-                    WeekBars(week.days, day, today, Modifier.padding(top = 16.dp)) { tapped ->
-                        selected = tapped.date.toEpochDay().takeIf { it != selected }
-                    }
-                }
-                AnimatedContent(
-                    day, transitionSpec = {
-                        (fadeIn(tween(SolMotion.MEDIUM, 60)) togetherWith fadeOut(tween(SolMotion.SHORT))) using SizeTransform(clip = false)
+    val items = day?.items ?: recent
+    item(key = "week") {
+        Column(Modifier.appear(5, list).padding(horizontal = 20.dp).padding(top = 24.dp)) {
+            SectionTitle("Tu semana", trailing = { TextLink("Ver todo", onSeeAll) })
+            if (week.days.isNotEmpty()) Column(
+                Modifier.fillMaxWidth().clip(groupShape(first = true, last = false)).background(SolanceDesign.surface)
+                    .padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 12.dp),
+            ) {
+                Text(
+                    when {
+                        day == null -> "Gastaste en 7 días"
+                        day.date == today -> "Gastaste hoy"
+                        else -> FormatUtils.formatWeekdayDate(day.date.toMillis()).replaceFirstChar(Char::titlecase)
                     },
-                    contentKey = { it?.date }, label = "weekList",
-                ) { shown ->
-                    val items = shown?.items ?: recent
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        SolDivider()
-                        if (items.isEmpty()) Text(
-                            "No compraste nada este día.", Modifier.padding(horizontal = 4.dp, vertical = 22.dp),
-                            color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium,
-                        )
-                        items.forEachIndexed { index, item ->
-                            if (index > 0) SolDivider(Modifier.padding(start = 58.dp))
-                            val tx = item.transaction
-                            SolanceTxRow(
-                                description = tx.description, category = tx.category, dateMillis = tx.date, amount = tx.amount,
-                                cardAccent = cardAccent(item.card.customGradientId), cardLast4 = item.card.lastFourDigits,
-                                remainingAmount = item.allocation.remainingAmount,
-                                isMsi = tx.isInstallment,
-                                msiPaid = InstallmentManager.fullyPaidMonths(tx, item.allocation.totalPaid),
-                                msiMonths = tx.installmentMonths,
-                                isPaid = item.allocation.remainingAmount <= 0.0,
-                                isReserved = tx.markedAsPaid && item.allocation.remainingAmount > 0.0,
-                                showDate = shown == null,
-                                onClick = { onTxClick(item.card.id, tx.id) },
-                            )
-                        }
-                    }
+                    color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall,
+                )
+                MoneyDisplay(day?.total ?: week.total, integerSize = 34.sp, decimalSize = 17.sp, countUp = false)
+                WeekComparison(week, day)
+                WeekBars(week.days, day, today, Modifier.padding(top = 16.dp)) { tapped ->
+                    onSelect(tapped.date.toEpochDay().takeIf { it != selected })
                 }
             }
+        }
+    }
+    if (items.isEmpty()) item(key = "week-empty") {
+        Box(Modifier.animateItem().padding(horizontal = 20.dp).fillMaxWidth().clip(groupShape(first = false, last = true)).background(SolanceDesign.surface)) {
+            SolDivider(Modifier.padding(horizontal = 16.dp))
+            Text("No compraste nada este día.", Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
+                color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    itemsIndexed(items, key = { _, it -> "week-${it.transaction.id}" }, contentType = { _, _ -> "tx" }) { index, item ->
+        Box(
+            Modifier.animateItem().appear(5, list).padding(horizontal = 20.dp)
+                .clip(groupShape(first = index == 0 && week.days.isEmpty(), last = index == items.lastIndex)).background(SolanceDesign.surface),
+        ) {
+            RecentRow(item, showDate = day == null) { onTxClick(item.card.id, item.transaction.id) }
+            SolDivider(Modifier.padding(start = if (index == 0) 16.dp else 74.dp, end = 16.dp))
+        }
+    }
+}
+
+@Composable
+private fun RecentRow(item: RecentTx, showDate: Boolean, onClick: () -> Unit) {
+    val tx = item.transaction
+    ExpenseSwipe(tx, item.allocation.remainingAmount) { actions ->
+        Box(Modifier.padding(horizontal = 16.dp)) {
+            SolanceTxRow(
+                description = tx.description, category = tx.category, dateMillis = tx.date, amount = tx.amount,
+                cardAccent = cardAccent(item.card.customGradientId), cardLast4 = item.card.lastFourDigits,
+                modifier = actions,
+                remainingAmount = item.allocation.remainingAmount,
+                isMsi = tx.isInstallment,
+                msiPaid = InstallmentManager.fullyPaidMonths(tx, item.allocation.totalPaid),
+                msiMonths = tx.installmentMonths,
+                isPaid = item.allocation.remainingAmount <= 0.0,
+                isReserved = tx.markedAsPaid && item.allocation.remainingAmount > 0.0,
+                showDate = showDate,
+                onClick = onClick,
+            )
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.example.solanceapp.ui.screens
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.solanceapp.ui.components.ExpenseSwipe
 import com.example.solanceapp.viewmodel.PaymentWithContext
 import com.example.solanceapp.viewmodel.MovementKind
 import com.example.solanceapp.ui.components.PaymentListItem
@@ -218,11 +219,10 @@ private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long)
                 Box(
                     Modifier.animateItem().padding(horizontal = 20.dp)
                         .clip(groupShape(index == 0, index == group.items.lastIndex))
-                        .background(SolanceDesign.surface).padding(horizontal = 16.dp),
+                        .background(SolanceDesign.surface),
                 ) {
-                    if (index > 0) SolDivider(Modifier.padding(start = 58.dp))
                     val tx = item.transaction
-                    SolanceTxRow(
+                    ExpenseSwipe(tx, item.allocation.remainingAmount) { actions -> Box(Modifier.padding(horizontal = 16.dp)) { SolanceTxRow(
                         description = tx.description, category = tx.category, dateMillis = tx.date, amount = tx.amount,
                         cardAccent = cardAccent(item.card.customGradientId), cardLast4 = item.card.lastFourDigits,
                         remainingAmount = item.allocation.remainingAmount,
@@ -232,8 +232,10 @@ private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long)
                         isPaid = item.allocation.remainingAmount <= 0.0,
                         isReserved = tx.markedAsPaid && item.allocation.remainingAmount > 0.0,
                         showDate = group.date == null,
+                        modifier = actions,
                         onClick = { onClick(item.card.id, tx.id) },
-                    )
+                    ) } }
+                    if (index > 0) SolDivider(Modifier.padding(start = 74.dp, end = 16.dp))
                 }
             }
         }

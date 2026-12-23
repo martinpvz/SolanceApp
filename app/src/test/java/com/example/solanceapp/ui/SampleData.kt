@@ -121,6 +121,7 @@ internal object SampleData {
             every { prefs.biometricEnabledFlow } returns flowOf(false)
             every { prefs.bankNotificationsEnabled } returns flowOf(false)
             every { prefs.onboardingSeenFlow } returns flowOf(true)
+            every { prefs.swipeLearnedFlow } returns flowOf(false)
             every { prefs.hideAmountsFlow } returns flowOf(false)
         }
 }

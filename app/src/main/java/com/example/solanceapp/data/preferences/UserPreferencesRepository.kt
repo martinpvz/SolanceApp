@@ -86,6 +86,13 @@ class UserPreferencesRepository(private val context: Context) {
         prefs[ONBOARDING_SEEN_KEY] ?: false
     }
 
+    /** Ya deslizó una compra alguna vez: deja de hacer falta explicarlo. */
+    val swipeLearnedFlow: Flow<Boolean> = preferences.map { prefs -> prefs[SWIPE_LEARNED_KEY] ?: false }
+
+    suspend fun setSwipeLearned() {
+        context.dataStore.edit { prefs -> prefs[SWIPE_LEARNED_KEY] = true }
+    }
+
     val accentColorFlow: Flow<String> = preferences.map { prefs ->
         prefs[ACCENT_COLOR_KEY] ?: "LIME"
     }
@@ -155,6 +162,7 @@ class UserPreferencesRepository(private val context: Context) {
         private val BIOMETRIC_ENABLED_KEY: Preferences.Key<Boolean> = booleanPreferencesKey("biometric_enabled")
         private val BANK_NOTIFICATIONS_KEY: Preferences.Key<Boolean> = booleanPreferencesKey("bank_notifications_enabled")
         private val ONBOARDING_SEEN_KEY: Preferences.Key<Boolean> = booleanPreferencesKey("onboarding_seen")
+        private val SWIPE_LEARNED_KEY: Preferences.Key<Boolean> = booleanPreferencesKey("swipe_learned")
         private val ACCENT_COLOR_KEY: Preferences.Key<String> = stringPreferencesKey("accent_color")
     }
 }

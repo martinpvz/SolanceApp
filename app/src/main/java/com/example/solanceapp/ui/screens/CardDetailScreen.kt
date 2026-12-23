@@ -1,6 +1,8 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.solanceapp.ui.components.ExpenseSwipe
 import com.example.solanceapp.ui.components.FlippableCreditCard
 import com.example.solanceapp.ui.components.SolIcons
 import com.example.solanceapp.ui.components.formatPercent
@@ -144,7 +146,8 @@ private fun CardDetailContent(
 ) {
     val accent = cardAccent(card.customGradientId)
     val gutter = Modifier.padding(horizontal = 20.dp)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 40.dp)) {
+    val list = rememberLazyListState()
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = 4.dp, bottom = 40.dp)) {
         item(key = "card") {
             FlippableCreditCard(
                 CardWithStats(card, state.outstandingBalance, state.availableCredit, state.usagePercentage,
@@ -153,21 +156,21 @@ private fun CardDetailContent(
             )
         }
         item(key = "actions") {
-            Row(gutter.appear(0).padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(gutter.appear(0, list).padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigButton("Compra", { onAddTransaction(card.id) }, Modifier.weight(1f), icon = SolIcons.Purchase)
                 BigButton("Pago", { onAddPayment(card.id) }, Modifier.weight(1f), icon = SolIcons.Payment, outlined = true)
             }
         }
-        item(key = "statement") { StatementPanel(state, gutter.appear(1).padding(top = 16.dp)) }
+        item(key = "statement") { StatementPanel(state, gutter.appear(1, list).padding(top = 16.dp)) }
         item(key = "dates") {
-            Row(gutter.appear(2).padding(top = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(gutter.appear(2, list).padding(top = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 DateTile("Próximo corte", card.cutoffDay, state.nextCutoffDate, Modifier.weight(1f).fillMaxHeight())
                 DateTile("Fecha de pago", card.paymentDueDay, state.nextPaymentDate, Modifier.weight(1f).fillMaxHeight(), warn = state.currentPeriodBalance > 0)
             }
         }
-        item(key = "credit") { CreditPanel(card, state, gutter.appear(3).padding(top = 12.dp)) }
+        item(key = "credit") { CreditPanel(card, state, gutter.appear(3, list).padding(top = 12.dp)) }
         item(key = "cycle") {
-            SolSurface(gutter.appear(4).padding(top = 12.dp).fillMaxWidth()) {
+            SolSurface(gutter.appear(4, list).padding(top = 12.dp).fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Ciclo abierto", color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge)
                     Row {
@@ -203,12 +206,16 @@ private fun CardDetailContent(
             )
         }
         itemsIndexed(transactions, key = { _, it -> it.transaction.id }) { index, detail ->
-            Column(
+            Box(
                 Modifier.animateItem().then(gutter).clip(groupShape(index == 0, index == transactions.lastIndex))
-                    .background(SolanceDesign.surface).padding(horizontal = 16.dp),
+                    .background(SolanceDesign.surface),
             ) {
-                if (index > 0) SolDivider(Modifier.padding(start = 58.dp))
-                TransactionItem(detail, card, accent) { onTxClick(card.id, detail.transaction.id) }
+                ExpenseSwipe(detail.transaction, detail.remainingAmount) { actions ->
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        TransactionItem(detail, card, accent, actions) { onTxClick(card.id, detail.transaction.id) }
+                    }
+                }
+                if (index > 0) SolDivider(Modifier.padding(start = 74.dp, end = 16.dp))
             }
         }
         item { Box(Modifier.navigationBarsPadding()) }
@@ -220,6 +227,7 @@ private fun TransactionItem(
     detail: TransactionWithPayments,
     card: CreditCard,
     accent: androidx.compose.ui.graphics.Color,
+    modifier: Modifier,
     onClick: () -> Unit,
 ) {
     val tx = detail.transaction
@@ -230,7 +238,7 @@ private fun TransactionItem(
         remainingAmount = detail.remainingAmount,
         isMsi = tx.isInstallment, msiPaid = detail.paidInstallments, msiMonths = tx.installmentMonths,
         isPaid = paid, isReserved = tx.markedAsPaid && !paid, showCard = false,
-        onClick = onClick,
+        modifier = modifier, onClick = onClick,
     )
     if (tx.notes.isNotBlank()) Text(
         tx.notes, Modifier.padding(start = 58.dp, bottom = 12.dp), color = SolanceDesign.textDim,

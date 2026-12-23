@@ -1,0 +1,181 @@
+package com.example.solanceapp.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.ui.theme.SolanceDesign
+import com.example.solanceapp.utils.MoneyMath
+import com.example.solanceapp.viewmodel.ExpenseActionsViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Acciones rápidas sobre una compra. Sin ellas, las filas simplemente no se deslizan. */
+val LocalExpenseActions = staticCompositionLocalOf<ExpenseActionsViewModel?> { null }
+
+private val TRIGGER = 88.dp
+
+/** Da a [content] las acciones rápidas y muestra sus confirmaciones. */
+@Composable
+fun ExpenseActionsHost(viewModel: ExpenseActionsViewModel, content: @Composable () -> Unit) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalExpenseActions provides viewModel, content = content)
+    state.toDelete?.let { transaction ->
+        ConfirmDialog(
+            title = "¿Eliminar esta compra?",
+            message = "${transaction.description} · ${money(transaction.amount)}\n\nSi ya le hiciste pagos, se conservan en el historial de la tarjeta. No se puede deshacer.",
+            confirmLabel = "Eliminar", destructive = true, onConfirm = viewModel::confirmDelete, onDismiss = viewModel::cancel,
+        )
+    }
+    state.toSettle?.let { (transaction, remaining) ->
+        ConfirmDialog(
+            title = "¿Liquidar todos los meses?",
+            message = "Se registrará un pago de ${money(remaining)}, todo lo que falta de ${transaction.description}.",
+            confirmLabel = "Pagar todo", onConfirm = viewModel::confirmSettle, onDismiss = viewModel::cancel,
+        )
+    }
+    state.error?.let { MessageDialog("No se completó la operación", it, viewModel::clearError) }
+}
+
+/** "Pagaste Starbucks", con Deshacer. */
+@Composable
+fun ExpenseUndoBar(modifier: Modifier = Modifier) {
+    val actions = LocalExpenseActions.current ?: return
+    val state by actions.uiState.collectAsStateWithLifecycle()
+    val undo = state.undo
+    UndoBar(undo?.let { "Pagaste ${money(it.amount)} de ${it.transaction.description}" }, actions::undo, { undo?.let(actions::clearUndo) }, modifier, id = undo)
+}
+
+/** Explica el gesto hasta que se usa por primera vez. */
+@Composable
+fun ExpenseSwipeHint(modifier: Modifier = Modifier) {
+    val actions = LocalExpenseActions.current ?: return
+    val state by actions.uiState.collectAsStateWithLifecycle()
+    if (state.showHint) Text(
+        "Desliza una compra a la derecha para pagarla completa o a la izquierda para eliminarla.", modifier,
+        color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/**
+ * Fila de una compra que se desliza: a la derecha la paga completa, a la izquierda la elimina.
+ * La fila siempre regresa a su lugar; si cambia o desaparece es porque cambiaron los datos.
+ * [content] recibe un modificador con las mismas acciones para lectores de pantalla.
+ */
+@Composable
+fun ExpenseSwipe(transaction: Transaction, remaining: Double, content: @Composable (Modifier) -> Unit) {
+    val actions = LocalExpenseActions.current
+    if (actions == null) {
+        content(Modifier)
+        return
+    }
+    val canPay = MoneyMath.toMinor(remaining) > 0L
+    val pay by rememberUpdatedState { actions.pay(transaction, remaining) }
+    val delete by rememberUpdatedState { actions.delete(transaction) }
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val trigger = with(LocalDensity.current) { TRIGGER.toPx() }
+    val offset = remember { mutableFloatStateOf(0f) }
+    val settling = remember { arrayOfNulls<Job>(1) }
+    val payable by rememberUpdatedState(canPay)
+    fun drag(delta: Float) {
+        val from = offset.floatValue
+        // Pasado el punto de acción la fila opone resistencia.
+        val next = from + if (abs(from) >= trigger && from * delta > 0) delta * .3f else delta
+        offset.floatValue = next.coerceIn(-trigger * 1.7f, if (payable) trigger * 1.7f else 0f)
+        if (abs(from) < trigger != abs(offset.floatValue) < trigger) haptics.tick()
+    }
+    fun settle() {
+        settling[0] = scope.launch {
+            animate(offset.floatValue, 0f, animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) { value, _ -> offset.floatValue = value }
+        }
+    }
+    Box(
+        Modifier.fillMaxWidth().pointerInput(trigger) {
+            detectHorizontalDragGestures(
+                onDragStart = { settling[0]?.cancel() },
+                onDragEnd = {
+                    if (offset.floatValue >= trigger) pay() else if (offset.floatValue <= -trigger) delete()
+                    settle()
+                },
+                // Si Android interrumpe el gesto, nadie soltó la fila: solo regresa.
+                onDragCancel = { settle() },
+            ) { change, delta -> change.consume(); drag(delta) }
+        },
+    ) {
+        val direction by remember { derivedStateOf { offset.floatValue.compareTo(0f) } }
+        if (direction != 0) SwipeAction(direction > 0, { offset.floatValue }, trigger, Modifier.matchParentSize())
+        Box(Modifier.offset { IntOffset(offset.floatValue.roundToInt(), 0) }) {
+            content(Modifier.semantics {
+                customActions = listOfNotNull(
+                    if (canPay) CustomAccessibilityAction("Pagar completa") { pay(); true } else null,
+                    CustomAccessibilityAction("Eliminar") { delete(); true },
+                )
+            })
+        }
+    }
+}
+
+/** Lo que se descubre al deslizar. Toma color pleno cuando soltar ya hace algo. */
+@Composable
+private fun SwipeAction(paying: Boolean, offset: () -> Float, trigger: Float, modifier: Modifier) {
+    val armed by remember(trigger) { derivedStateOf { abs(offset()) >= trigger } }
+    val tone = if (paying) SolanceDesign.positive else SolanceDesign.danger
+    val color by animateColorAsState(if (armed) tone else lerp(SolanceDesign.surfaceAlt, tone, .22f), label = "swipeColor")
+    val ink = if (armed) SolanceDesign.onColor(tone) else SolanceDesign.text
+    Box(
+        modifier.drawWithContent {
+            val shown = offset()
+            clipRect(left = if (shown > 0) 0f else size.width + shown, right = if (shown > 0) shown else size.width) {
+                drawRect(color)
+                this@drawWithContent.drawContent()
+            }
+        },
+        contentAlignment = if (paying) Alignment.CenterStart else Alignment.CenterEnd,
+    ) {
+        Column(Modifier.width(TRIGGER).fillMaxHeight(), Arrangement.Center, Alignment.CenterHorizontally) {
+            Icon(if (paying) SolIcons.Check else SolIcons.Delete, null, Modifier.size(22.dp), tint = ink)
+            Text(if (paying) "Pagar" else "Eliminar", Modifier.padding(top = 2.dp), color = ink, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
+}

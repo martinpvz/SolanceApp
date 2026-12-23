@@ -1,5 +1,11 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.solanceapp.data.model.*
@@ -28,8 +34,14 @@ class ActiveExpensesNavigationTest {
         var selectedTx = 0L
         compose.setContent {
             SolanceAppTheme(darkTheme=true) {
-                ActiveExpensesSection(DashboardSummary(active=expenses),
-                    listOf(CardWithStats(first,4704.0,20296.0,18f),CardWithStats(second,1200.0,23800.0,5f))) { _, tx -> selectedTx=tx }
+                val summary = DashboardSummary(active=expenses)
+                val list = rememberLazyListState()
+                var showAll by remember { mutableStateOf(false) }
+                LazyColumn(state=list) {
+                    activeExpenses(summary, listOf(first,second).associateBy { it.id }, list, { showAll=true }) { _, tx -> selectedTx=tx }
+                }
+                if (showAll) ActiveExpensesDialog(summary,
+                    listOf(CardWithStats(first,4704.0,20296.0,18f),CardWithStats(second,1200.0,23800.0,5f)), { showAll=false }) { _, tx -> selectedTx=tx }
             }
         }
         compose.onNodeWithText("Hotel").assertDoesNotExist()

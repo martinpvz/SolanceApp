@@ -1,5 +1,12 @@
 package com.example.solanceapp.navigation
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.example.solanceapp.ui.components.ExpenseActionsHost
+import com.example.solanceapp.ui.components.ExpenseUndoBar
 import com.example.solanceapp.ui.screens.HomePlanActions
 import com.example.solanceapp.ui.screens.BudgetsScreen
 import com.example.solanceapp.ui.screens.SubscriptionFormScreen
@@ -7,6 +14,7 @@ import com.example.solanceapp.ui.screens.SubscriptionsScreen
 import com.example.solanceapp.ui.screens.InboxScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.example.solanceapp.viewmodel.ExpenseActionsViewModel
 import com.example.solanceapp.viewmodel.SubscriptionViewModel
 import com.example.solanceapp.viewmodel.PlanningViewModel
 import com.example.solanceapp.ui.components.AddAction
@@ -134,6 +142,7 @@ fun SolanceNavGraph(
     // Varias pantallas comparten destino para pagar: sin tarjeta elegida, se escoge en el formulario.
     fun pay(cardId: Long) = nav.go(if (cardId > 0) Screen.AddPayment.createRoute(cardId) else Screen.AddPaymentFromHome.route)
 
+    ExpenseActionsHost(hiltViewModel<ExpenseActionsViewModel>()) { Box {
     MainScaffold(
         currentTab = currentTab,
         onTabChange = { if (it != currentTab) nav.switchTab(it) },
@@ -331,4 +340,6 @@ fun SolanceNavGraph(
             }
         }
     }
+        ExpenseUndoBar(Modifier.align(Alignment.BottomCenter).padding(bottom = if (currentTab != null) 80.dp else 0.dp))
+    } }
 }

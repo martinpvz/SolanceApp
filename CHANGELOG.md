@@ -1,5 +1,18 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.2.0 (23 de diciembre, 2026)
+
+### Deslizar para pagar o eliminar
+- En gastos activos, Tu semana, Movimientos y el detalle de una tarjeta, deslizar una compra a la derecha la paga completa y a la izquierda la elimina.
+- El pago se registra al instante y se puede deshacer. Eliminar siempre pide confirmación, y liquidar una compra a meses también.
+- Las mismas acciones están disponibles para lectores de pantalla.
+
+### Rendimiento
+- Al bajar rápido en Inicio, «Gastos activos» y «Tu semana» ya no aparecen con retraso: el fundido escalonado solo se ve al abrir la pantalla y las filas se crean de una en una.
+- El efecto al tocar una fila no cuesta nada hasta que se toca.
+- Las gráficas ya no se vuelven a animar cada vez que pasan por la pantalla.
+- Nueva variante `prueba` para teléfonos: misma firma y mismos datos que la de depuración, pero sin las trabas que Android pone a las apps depurables.
+
 ## Versión 2.1.3 (23 de diciembre, 2026)
 
 Corrige lo encontrado en la auditoría de la 2.1.2.

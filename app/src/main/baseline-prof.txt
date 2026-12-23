@@ -1,0 +1,2 @@
+HSPLcom/example/solanceapp/**->**(**)**
+Lcom/example/solanceapp/**;

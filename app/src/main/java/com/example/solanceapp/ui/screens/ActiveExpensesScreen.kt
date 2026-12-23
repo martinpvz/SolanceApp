@@ -1,7 +1,13 @@
 package com.example.solanceapp.ui.screens
 
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.remember
 import com.example.solanceapp.ui.components.DialogSystemBars
+import com.example.solanceapp.ui.components.ExpenseSwipe
+import com.example.solanceapp.ui.components.ExpenseSwipeHint
+import com.example.solanceapp.ui.components.ExpenseUndoBar
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +57,7 @@ import com.example.solanceapp.ui.components.TextLink
 import com.example.solanceapp.ui.components.cardAccent
 import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.SolanceDesign
+import com.example.solanceapp.ui.theme.appear
 import com.example.solanceapp.ui.theme.springTap
 import com.example.solanceapp.utils.ActiveExpense
 import com.example.solanceapp.utils.DashboardSummary
@@ -63,48 +70,58 @@ private data class ExpenseGroup(val id: Long, val card: CreditCard?, val expense
     val total get() = MoneyMath.sumMajor(expenses.map { it.remaining })
 }
 
-@Composable
-internal fun ActiveExpensesSection(
+/** Lo que falta por pagar, para Inicio. Cada compra es un elemento de [list]: se crean de una en una al bajar. */
+internal fun LazyListScope.activeExpenses(
     summary: DashboardSummary,
-    cards: List<CardWithStats>,
+    cardById: Map<Long, CreditCard>,
+    list: LazyListState,
+    onSeeAll: () -> Unit,
     onTxClick: (Long, Long) -> Unit,
 ) {
-    var showAll by rememberSaveable { mutableStateOf(false) }
-    var selectedCard by rememberSaveable { mutableStateOf<Long?>(null) }
-    val cardById = cards.associate { it.card.id to it.card }
-    val byCard = summary.active.groupBy { it.transaction.cardId }
-    val order = cards.map { it.card.id } + byCard.keys.filter { it !in cardById }
-    val groups = order.mapNotNull { id -> byCard[id]?.let { ExpenseGroup(id, cardById[id], it) } }
-
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 24.dp)) {
-        SectionTitle("Gastos activos", trailing = {
-            if (groups.isNotEmpty()) TextLink("Ver todos", { selectedCard = null; showAll = true })
+    item(key = "active") {
+        SectionTitle("Gastos activos", Modifier.appear(4, list).padding(horizontal = 20.dp).padding(top = 24.dp), trailing = {
+            if (summary.active.isNotEmpty()) TextLink("Ver todos", onSeeAll)
         })
-        if (groups.isEmpty()) {
-            Text("No tienes compras pendientes.", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
-        } else {
-            Column(
-                Modifier.fillMaxWidth().testTag("active-expenses-preview")
-                    .clip(RoundedCornerShape(SolanceDesign.radius)).background(SolanceDesign.surface),
-            ) {
-                summary.active.take(3).forEachIndexed { index, expense ->
-                    if (index > 0) SolDivider(Modifier.padding(start = 74.dp, end = 16.dp))
-                    ActiveExpensePreviewRow(expense, cardById[expense.transaction.cardId], onTxClick)
-                }
+    }
+    val preview = summary.active.take(3)
+    if (preview.isEmpty()) item(key = "active-empty") {
+        Text("No tienes compras pendientes.", Modifier.padding(horizontal = 20.dp), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
+    }
+    itemsIndexed(preview, key = { _, it -> "active-${it.transaction.id}" }, contentType = { _, _ -> "active" }) { index, expense ->
+        Box(
+            Modifier.animateItem().appear(4, list).padding(horizontal = 20.dp).clip(groupShape(index == 0, index == preview.lastIndex))
+                .background(SolanceDesign.surface).then(if (index == 0) Modifier.testTag("active-expenses-preview") else Modifier),
+        ) {
+            ExpenseSwipe(expense.transaction, expense.remaining) { actions ->
+                ActiveExpensePreviewRow(expense, cardById[expense.transaction.cardId], actions, onTxClick)
             }
+            if (index > 0) SolDivider(Modifier.padding(start = 74.dp, end = 16.dp))
         }
     }
-    if (showAll) ActiveExpensesPage(groups, selectedCard, { selectedCard = it }, { showAll = false }) { card, tx ->
-        showAll = false
+    if (preview.isNotEmpty()) item(key = "active-hint") { ExpenseSwipeHint(Modifier.padding(horizontal = 24.dp).padding(top = 10.dp)) }
+}
+
+/** Todos los gastos activos, agrupados por tarjeta. */
+@Composable
+internal fun ActiveExpensesDialog(summary: DashboardSummary, cards: List<CardWithStats>, onDismiss: () -> Unit, onTxClick: (Long, Long) -> Unit) {
+    var selectedCard by rememberSaveable { mutableStateOf<Long?>(null) }
+    val groups = remember(summary.active, cards) {
+        val cardById = cards.associate { it.card.id to it.card }
+        val byCard = summary.active.groupBy { it.transaction.cardId }
+        val order = cards.map { it.card.id } + byCard.keys.filter { it !in cardById }
+        order.mapNotNull { id -> byCard[id]?.let { ExpenseGroup(id, cardById[id], it) } }
+    }
+    ActiveExpensesPage(groups, selectedCard, { selectedCard = it }, onDismiss) { card, tx ->
+        onDismiss()
         onTxClick(card, tx)
     }
 }
 
 @Composable
-private fun ActiveExpensePreviewRow(expense: ActiveExpense, card: CreditCard?, onClick: (Long, Long) -> Unit) {
+private fun ActiveExpensePreviewRow(expense: ActiveExpense, card: CreditCard?, modifier: Modifier, onClick: (Long, Long) -> Unit) {
     val tx = expense.transaction
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 84.dp).testTag("active-preview-${tx.id}")
+        modifier.fillMaxWidth().heightIn(min = 84.dp).testTag("active-preview-${tx.id}")
             .springTap { onClick(tx.cardId, tx.id) }.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -151,7 +168,7 @@ private fun GroupHeader(group: ExpenseGroup) {
 }
 
 @Composable
-private fun ExpenseRow(expense: ActiveExpense, card: CreditCard?, onClick: (Long, Long) -> Unit) {
+private fun ExpenseRow(expense: ActiveExpense, card: CreditCard?, modifier: Modifier, onClick: (Long, Long) -> Unit) {
     val tx = expense.transaction
     SolanceTxRow(
         description = tx.description, category = tx.category, dateMillis = tx.date,
@@ -160,7 +177,7 @@ private fun ExpenseRow(expense: ActiveExpense, card: CreditCard?, onClick: (Long
         isMsi = tx.isInstallment,
         msiPaid = InstallmentManager.fullyPaidMonths(tx, (tx.amount - expense.remaining).coerceAtLeast(0.0)),
         msiMonths = tx.installmentMonths, showCard = false, isReserved = tx.markedAsPaid,
-        onClick = { onClick(tx.cardId, tx.id) },
+        modifier = modifier, onClick = { onClick(tx.cardId, tx.id) },
     )
 }
 
@@ -175,7 +192,7 @@ private fun ActiveExpensesPage(
     val visible = groups.filter { selectedCard == null || it.id == selectedCard }
     Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         DialogSystemBars()
-        Column(Modifier.fillMaxSize().background(SolanceDesign.bg).safeDrawingPadding()) {
+        Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) { Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -200,6 +217,7 @@ private fun ActiveExpensesPage(
                         Text("Falta por pagar", color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
                         MoneyDisplay(MoneyMath.sumMajor(visible.map { it.total }), integerSize = 40.sp, decimalSize = 20.sp)
                         Text("Ya descuenta los pagos que registraste.", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
+                        ExpenseSwipeHint(Modifier.padding(top = 8.dp))
                     }
                 }
                 visible.forEach { group ->
@@ -212,10 +230,12 @@ private fun ActiveExpensesPage(
                         Box(
                             Modifier.animateItem().padding(horizontal = 20.dp)
                                 .clip(groupShape(first = false, last = index == group.expenses.lastIndex))
-                                .background(SolanceDesign.surface).padding(horizontal = 16.dp),
+                                .background(SolanceDesign.surface),
                         ) {
-                            SolDivider()
-                            ExpenseRow(expense, group.card, onTxClick)
+                            ExpenseSwipe(expense.transaction, expense.remaining) { actions ->
+                                Box(Modifier.padding(horizontal = 16.dp)) { ExpenseRow(expense, group.card, actions, onTxClick) }
+                            }
+                            SolDivider(Modifier.padding(horizontal = 16.dp))
                         }
                     }
                     item(key = "end-${group.id}") { Spacer(Modifier.height(16.dp)) }
@@ -224,6 +244,9 @@ private fun ActiveExpensesPage(
                     Text("No hay compras pendientes en esta tarjeta.", Modifier.padding(20.dp), color = SolanceDesign.textDim)
                 }
             }
+        }
+            // Esta ventana tapa el aviso general, así que muestra el suyo.
+            ExpenseUndoBar(Modifier.align(Alignment.BottomCenter))
         }
     }
 }

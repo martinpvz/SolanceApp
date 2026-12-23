@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performTouchInput
 import android.content.Context
@@ -236,5 +238,51 @@ class AppFlowTest {
 
         runBlocking { preferences.setBiometricEnabled(false) }
         waitFor("Aún no hay movimientos")
+    }
+
+    @Test fun swipingAPurchasePaysItOrDeletesItAfterConfirming() {
+        addCard()
+        val cardId = runBlocking { repository.getAllCards().first() }.single().id
+        runBlocking {
+            repository.insertTransaction(Transaction(cardId = cardId, description = "Tacos", amount = 80.0, category = "Comida y Bebidas"))
+            repository.insertTransaction(Transaction(cardId = cardId, description = "Pantalla", amount = 3_000.0, category = "Tecnología", isInstallment = true, installmentMonths = 6))
+        }
+        fun payments() = runBlocking { repository.getAllPayments().first() }
+        fun row(name: String) = compose.onNodeWithText(name)
+        compose.onNodeWithText("Movimientos").performClick()
+        waitFor("Tacos")
+
+        // Un movimiento corto no hace nada.
+        row("Tacos").performTouchInput { swipe(center, center.copy(x = center.x + 60), 200) }
+        compose.waitForIdle()
+        assertEquals(0, payments().size)
+
+        // Un gesto interrumpido tampoco, aunque ya hubiera llegado al punto de pagar.
+        row("Tacos").performTouchInput { down(center); moveBy(Offset(100f, 0f)); moveBy(Offset(400f, 0f)); cancel() }
+        compose.waitForIdle()
+        assertEquals(0, payments().size)
+
+        row("Tacos").performTouchInput { swipe(center, center.copy(x = center.x + 500), 300) }
+        waitFor("Pagaste $80.00 de Tacos")
+        assertEquals(80.0, payments().single().amount, 0.0)
+        compose.onNodeWithText("Deshacer").performClick()
+        compose.waitUntil(10_000) { payments().isEmpty() }
+
+        // A meses es más dinero: primero pregunta.
+        row("Pantalla").performTouchInput { swipe(center, center.copy(x = center.x + 500), 300) }
+        waitFor("¿Liquidar todos los meses?")
+        assertEquals(0, payments().size)
+        compose.onNodeWithText("Pagar todo").performClick()
+        compose.waitUntil(10_000) { payments().singleOrNull()?.amount == 3_000.0 }
+
+        row("Tacos").performTouchInput { swipe(center, center.copy(x = center.x - 500), 300) }
+        waitFor("¿Eliminar esta compra?")
+        compose.onNodeWithText("Cancelar").performClick()
+        waitGone("¿Eliminar esta compra?")
+        assertEquals(2, runBlocking { repository.getAllTransactions().first() }.size)
+        row("Tacos").performTouchInput { swipe(center, center.copy(x = center.x - 500), 300) }
+        waitFor("¿Eliminar esta compra?")
+        compose.onNodeWithText("Eliminar").performClick()
+        compose.waitUntil(10_000) { runBlocking { repository.getAllTransactions().first() }.singleOrNull()?.description == "Pantalla" }
     }
 }

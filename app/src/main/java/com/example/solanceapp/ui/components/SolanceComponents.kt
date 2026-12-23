@@ -377,9 +377,11 @@ fun MoneyDisplay(
     color: Color = SolanceDesign.text,
     dimColor: Color = SolanceDesign.textDim,
     animate: Boolean = true,
+    /** Falso en contenido que se descubre al deslizar: contar desde cero ahí solo estorba. */
+    countUp: Boolean = true,
 ) {
     val hidden = LocalHideAmounts.current
-    var settled by rememberSaveable { mutableDoubleStateOf(if (animate) 0.0 else amount) }
+    var settled by rememberSaveable { mutableDoubleStateOf(if (animate && countUp) 0.0 else amount) }
     val fraction = remember { Animatable(1f) }
     var from by remember { mutableDoubleStateOf(settled) }
     LaunchedEffect(amount) {

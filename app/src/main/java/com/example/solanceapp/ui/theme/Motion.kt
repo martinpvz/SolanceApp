@@ -13,12 +13,12 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -35,13 +36,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Constraints
@@ -50,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.launch
 
 /** Duraciones y curvas compartidas, para que toda la app se mueva igual. */
 object SolMotion {
@@ -79,15 +86,20 @@ fun Modifier.sharedCard(cardId: Long): Modifier {
     }
 }
 
-/** Entrada escalonada: aparece y sube la primera vez que se muestra. */
-fun Modifier.appear(index: Int = 0): Modifier = composed {
+/**
+ * Entrada escalonada: aparece y sube la primera vez que se muestra. Dentro de una lista se pasa [list]:
+ * lo que se descubre al deslizar aparece de inmediato, porque esperar su turno se ve como un hueco.
+ */
+fun Modifier.appear(index: Int = 0, list: LazyListState? = null): Modifier = composed {
     var shown by rememberSaveable { mutableStateOf(false) }
-    val progress = remember { Animatable(if (shown) 1f else 0f) }
+    val progress = remember {
+        // Sin observar la lista: solo importa cómo estaba al crear el elemento.
+        val scrolled = list != null && Snapshot.withoutReadObservation { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }
+        Animatable(if (shown || scrolled) 1f else 0f)
+    }
     LaunchedEffect(Unit) {
-        if (!shown) {
-            shown = true
-            progress.animateTo(1f, tween(SolMotion.LONG, delayMillis = index * 45, easing = SolMotion.Emphasized))
-        }
+        shown = true
+        if (progress.value < 1f) progress.animateTo(1f, tween(SolMotion.LONG, delayMillis = index * 45, easing = SolMotion.Emphasized))
     }
     graphicsLayer {
         alpha = progress.value
@@ -95,38 +107,58 @@ fun Modifier.appear(index: Int = 0): Modifier = composed {
     }
 }
 
-/** Avance de 0 a 1 para dibujar gráficas. Se repite cuando cambia [key]. */
+/** Avance de 0 a 1 para dibujar gráficas. Se repite cuando cambia [key], no al volver a pasar por la gráfica. */
 @Composable
 fun rememberChartProgress(key: Any?): State<Float> {
-    val progress = remember(key) { Animatable(0f) }
-    LaunchedEffect(key) { progress.animateTo(1f, tween(SolMotion.CHART, easing = SolMotion.Emphasized)) }
+    var drawn by rememberSaveable { mutableStateOf(false) }
+    val restored = remember { booleanArrayOf(drawn) }
+    val progress = remember(key) { Animatable(if (restored[0]) 1f else 0f).also { restored[0] = false } }
+    LaunchedEffect(key) {
+        drawn = true
+        if (progress.value < 1f) progress.animateTo(1f, tween(SolMotion.CHART, easing = SolMotion.Emphasized))
+    }
     return progress.asState()
 }
 
-/** Pulsación con rebote. La escala vive en la capa gráfica y no recompone el contenido. */
+/** Pulsación con rebote. No cuesta nada hasta el primer toque, así las listas largas se desplazan sin trabas. */
 fun Modifier.springTap(
     enabled: Boolean = true,
     role: Role? = Role.Button,
     onClickLabel: String? = null,
     onClick: () -> Unit,
-): Modifier = composed {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.97f else 1f,
-        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium),
-        label = "springTap",
-    )
-    this
-        .graphicsLayer { scaleX = scale; scaleY = scale }
-        .clickable(
-            interactionSource = interactionSource,
-            indication = null,
-            enabled = enabled,
-            onClickLabel = onClickLabel,
-            role = role,
-            onClick = onClick,
-        )
+): Modifier = clickable(
+    interactionSource = null, indication = SpringIndication, enabled = enabled, onClickLabel = onClickLabel, role = role, onClick = onClick,
+)
+
+private object SpringIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = SpringNode(interactionSource)
+    override fun equals(other: Any?) = other === this
+    override fun hashCode() = System.identityHashCode(this)
+}
+
+private class SpringNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+    private val scale = Animatable(1f)
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            val pressed = mutableSetOf<PressInteraction.Press>()
+            source.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> pressed += interaction
+                    is PressInteraction.Release -> pressed -= interaction.press
+                    is PressInteraction.Cancel -> pressed -= interaction.press
+                    else -> return@collect
+                }
+                val target = if (pressed.isEmpty()) 1f else .97f
+                launch { scale.animateTo(target, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) }
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        val value = scale.value
+        if (value == 1f) drawContent() else scale(value) { this@draw.drawContent() }
+    }
 }
 
 /** Espacio de arriba y de los lados: barra de estado, cámara y, de lado, los botones de Android. */

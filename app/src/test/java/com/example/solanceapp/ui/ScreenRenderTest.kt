@@ -1,8 +1,18 @@
 package com.example.solanceapp.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import com.example.solanceapp.ui.components.ExpenseActionsHost
 import com.example.solanceapp.ui.theme.SolViolet
 import com.example.solanceapp.viewmodel.UndoAction
 import com.example.solanceapp.viewmodel.SubscriptionViewModel
@@ -151,6 +161,28 @@ class HomeRenderTest : ScreenRenderer() {
         val vm = viewModel(); show { AnalysisScreen(vm, {}, {}) }
         compose.onNodeWithContentDescription("Mes anterior").performClick(); settle(); capture("analysis_past")
         compose.onNodeWithText("Tu posición actual").assertDoesNotExist()
+    }
+
+    /** Al bajar rápido, lo que entra en pantalla se ve desde el primer cuadro. */
+    @Test fun homeScrolledShowsRowsAtOnce() {
+        val vm = viewModel(); show { HomeScreen(vm, {}, {}) }
+        compose.mainClock.autoAdvance = false
+        val list = compose.onNode(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 1_700f) }
+        repeat(30) { compose.mainClock.advanceTimeByFrame() }
+        capture("home_scrolled")
+    }
+
+    @Test fun homeSwipe() {
+        val vm = viewModel(); val actions = ExpenseActionsViewModel(repository, preferences)
+        show { ExpenseActionsHost(actions) { HomeScreen(vm, {}, {}) } }
+        val list = compose.onNode(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        list.performScrollToNode(hasText("Tu semana"))
+        val rows = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
+        rows[0].performTouchInput { down(center); moveBy(Offset(60f, 0f)); moveBy(Offset(300f, 0f)) }
+        settle(); capture("home_swipe_pay"); rows[0].performTouchInput { cancel() }
+        rows[1].performTouchInput { down(center); moveBy(Offset(-60f, 0f)); moveBy(Offset(-90f, 0f)) }
+        settle(); capture("home_swipe_delete"); rows[1].performTouchInput { cancel() }
     }
 
     @Test fun homeEmpty() {

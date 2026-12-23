@@ -39,8 +39,8 @@ android {
         applicationId = "com.nodo.solance"
         minSdk = 28
         targetSdk = 36
-        versionCode = 43
-        versionName = "2.1.3"
+        versionCode = 44
+        versionName = "2.2.0"
 
         testInstrumentationRunner = "com.example.solanceapp.HiltTestRunner"
 
@@ -54,6 +54,14 @@ android {
             isDebuggable = true
             // applicationIdSuffix = ".debug"  // Comentado para permitir instalación
             versionNameSuffix = "-debug"
+        }
+        // Para probar en un teléfono: se instala sobre la de depuración y conserva los datos, pero corre a
+        // velocidad real. Android desactiva sus optimizaciones en las apps depurables.
+        create("prueba") {
+            initWith(getByName("debug"))
+            isDebuggable = false
+            versionNameSuffix = "-prueba"
+            matchingFallbacks += "release"
         }
         release {
             isMinifyEnabled = true

@@ -1,6 +1,7 @@
 package com.example.solanceapp.ui.screens
 
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -215,7 +216,15 @@ private fun HomeContent(
     val glowEnd by animateColorAsState(colors.last(), tween(900), label = "glowEnd")
     val insets = WindowInsets.safeDrawing.asPaddingValues()
 
+    val list = rememberLazyListState()
+    val cardById = remember(cards) { cards.associate { it.card.id to it.card } }
+    val upcoming = remember(state.dashboard) { state.dashboard.upcomingPayments() }
+    var showActive by rememberSaveable { mutableStateOf(false) }
+    var weekDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    if (showActive) ActiveExpensesDialog(state.dashboard, cards, { showActive = false }, onViewTransactionDetail)
+
     LazyColumn(
+        state = list,
         modifier = Modifier.fillMaxSize().aurora({ glow }, { glowEnd }, if (SolanceDesign.isDark) .36f else .26f) {
             ((pagerState.currentPage + pagerState.currentPageOffsetFraction) % 2f).let { if (it > 1f) 2f - it else it }
         },
@@ -246,22 +255,19 @@ private fun HomeContent(
         if (plan.pending.isNotEmpty()) item(key = "review") {
             ReviewSection(plan.pending, Modifier.animateItem(), planActions.onOpenInbox, planActions.onReview, planActions.onSave)
         }
-        val upcoming = state.dashboard.upcomingPayments()
         if (upcoming.isNotEmpty()) item(key = "upcoming") {
-            Column(Modifier.appear(3).padding(horizontal = 20.dp).padding(top = 24.dp)) {
+            Column(Modifier.appear(3, list).padding(horizontal = 20.dp).padding(top = 24.dp)) {
                 SectionTitle("Próximos pagos")
                 RowGroup(upcoming, dividerStart = 60) { entry ->
                     PaymentDueRow(entry, state.today, { onCardClick(entry.card.id) }, { onAddPaymentClick(entry.card.id) })
                 }
             }
         }
-        item(key = "active") {
-            Box(Modifier.appear(4)) { ActiveExpensesSection(state.dashboard, cards, onViewTransactionDetail) }
-        }
-        if (state.recentTransactions.isNotEmpty()) item(key = "week") {
-            WeekSection(state.week, state.recentTransactions, state.today, Modifier.appear(5),
-                onSeeAll = { onNavigateToAllTransactions(false) }, onTxClick = onViewTransactionDetail)
-        }
+        activeExpenses(state.dashboard, cardById, list, onSeeAll = { showActive = true }, onTxClick = onViewTransactionDetail)
+        if (state.recentTransactions.isNotEmpty()) weekSection(
+            state.week, state.recentTransactions, state.today, weekDay, list, onSelect = { weekDay = it },
+            onSeeAll = { onNavigateToAllTransactions(false) }, onTxClick = onViewTransactionDetail,
+        )
     }
 }
 

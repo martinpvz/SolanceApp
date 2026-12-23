@@ -204,4 +204,41 @@ class PlanningRepositoryTest {
         assertEquals(before.map { it.monthNumber to it.amount }, after.map { it.monthNumber to it.amount })
         assertNotEquals(before.map { it.periodEndDate }, after.map { it.periodEndDate })
     }
+
+    // --- Pagar completa una compra desde su fila
+
+    @Test fun `paying a purchase in full settles only what is missing and only once`() = runBlocking {
+        val id = finance.insertTransaction(Transaction(cardId = cardId, description = "Tacos", amount = 100.0, date = now))
+        finance.savePaymentAtomic(Payment(cardId = cardId, transactionId = id, amount = 30.0, date = now))
+        val settled = finance.settleTransaction(id)!!
+        assertEquals(70.0, settled.amount, 0.0)
+        assertNull(finance.settleTransaction(id))
+        assertEquals(0.0, finance.calculateCardFinancialSnapshot(cardId).currentBalance, 0.0)
+        finance.undoSettle(settled)
+        assertEquals(70.0, finance.calculateCardFinancialSnapshot(cardId).currentBalance, 0.0)
+        assertEquals(30.0, finance.getAllPayments().first().single().amount, 0.0)
+    }
+
+    @Test fun `general payments already covering a purchase are not paid again`() = runBlocking {
+        val old = finance.insertTransaction(Transaction(cardId = cardId, description = "Cine", amount = 200.0, date = now - 86_400_000L))
+        val new = finance.insertTransaction(Transaction(cardId = cardId, description = "Tacos", amount = 100.0, date = now))
+        finance.savePaymentAtomic(Payment(cardId = cardId, amount = 250.0, date = now))
+        assertNull(finance.settleTransaction(old))
+        assertEquals(50.0, finance.settleTransaction(new)!!.amount, 0.0)
+        assertEquals(0.0, finance.calculateCardFinancialSnapshot(cardId).currentBalance, 0.0)
+    }
+
+    @Test fun `settling every month can be undone and keeps the reserved mark`() = runBlocking {
+        val id = finance.insertTransaction(Transaction(cardId = cardId, description = "Pantalla", amount = 3_000.0, date = now,
+            isInstallment = true, installmentMonths = 6, markedAsPaid = true, markedAsPaidDate = 5L))
+        val settled = finance.settleTransaction(id)!!
+        val paid = finance.getTransactionById(id).first()!!
+        assertEquals(6, paid.installmentsPaid)
+        assertFalse(paid.markedAsPaid)
+        finance.undoSettle(settled)
+        val back = finance.getTransactionById(id).first()!!
+        assertEquals(0, back.installmentsPaid)
+        assertTrue(back.markedAsPaid)
+        assertEquals(5L, back.markedAsPaidDate)
+    }
 }
