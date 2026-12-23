@@ -1,5 +1,26 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.solanceapp.ui.theme.AmountStyle
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import com.example.solanceapp.ui.theme.rememberChartProgress
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.solanceapp.ui.theme.StatusBarOver
+import com.example.solanceapp.ui.theme.springTap
+import com.example.solanceapp.ui.theme.screenInsets
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.AnimationSpec
 import kotlinx.coroutines.Job
@@ -70,9 +91,131 @@ import kotlinx.coroutines.launch
 /** Placas apiladas: solo se redondean arriba, y la siguiente cubre el pie de la anterior. */
 val SlabShape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp)
 
+/** Curva de los mosaicos grandes. */
+val TileShape = RoundedCornerShape(36.dp)
+
+/** Pantalla completa de un solo color: su barra, sus textos y sus botones toman ese tono. */
+@Composable
+internal fun ColorScreen(
+    title: String, onBack: (() -> Unit)?, tone: CardTone, modifier: Modifier = Modifier, subtitle: String? = null,
+    actions: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
+) {
+    StatusBarOver(tone.fill)
+    CompositionLocalProvider(LocalTone provides tone) {
+        Column(modifier.fillMaxSize().background(tone.fill).screenInsets()) {
+            SolTopBar(title, onBack, subtitle = subtitle, actions = actions)
+            content()
+        }
+    }
+}
+
+/** Placa a todo lo ancho. Se dibuja sobre [under], el color de la placa que cubre. */
+@Composable
+internal fun Slab(
+    tone: CardTone, under: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, onClickLabel: String? = null,
+    padding: PaddingValues = PaddingValues(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 28.dp), content: @Composable ColumnScope.() -> Unit,
+) = CompositionLocalProvider(LocalTone provides tone) {
+    Column(
+        modifier.fillMaxWidth().background(under).clip(SlabShape).background(tone.fill)
+            .then(if (onClick != null) Modifier.springTap(onClickLabel = onClickLabel, onClick = onClick) else Modifier).padding(padding),
+        content = content,
+    )
+}
+
+/** Mosaico de color. Con [lit] se queda encendido también en oscuro: es para lo que pide atención. */
+@Composable
+internal fun Tile(
+    color: Color, modifier: Modifier = Modifier, lit: Boolean = false, onClick: (() -> Unit)? = null, onClickLabel: String? = null,
+    padding: Dp = 20.dp, content: @Composable ColumnScope.() -> Unit,
+) = ToneTile(if (lit) litTone(color) else screenTone(color), modifier, onClick, onClickLabel, padding, content)
+
+@Composable
+internal fun ToneTile(
+    tone: CardTone, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, onClickLabel: String? = null,
+    padding: Dp = 20.dp, content: @Composable ColumnScope.() -> Unit,
+) = CompositionLocalProvider(LocalTone provides tone) {
+    Column(
+        modifier.then(if (onClick != null) Modifier.springTap(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
+            .clip(TileShape).background(tone.fill).padding(padding),
+        verticalArrangement = Arrangement.SpaceBetween, content = content,
+    )
+}
+
+/** Mosaico con icono, un dato grande y qué es. */
+@Composable
+internal fun StatTile(
+    icon: ImageVector?, value: String, label: String, color: Color, modifier: Modifier = Modifier, lit: Boolean = false,
+    size: Int = 44, minHeight: Int = 148, onClick: (() -> Unit)? = null,
+) = Tile(color, modifier.heightIn(min = minHeight.dp), lit, onClick) {
+    if (icon != null) Icon(icon, null, Modifier.size(30.dp), tint = toneInk)
+    Column(Modifier.padding(top = 14.dp)) {
+        BigAmount(value, size = size.sp, color = toneInk, spoken = value)
+        Text(label, Modifier.padding(top = 2.dp), color = toneInk, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+/** Mosaico que se llena desde abajo: lo lleno es lo usado. */
+@Composable
+internal fun FillTile(
+    color: Color, share: Float, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, onClickLabel: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val tone = screenTone(color)
+    val level = rememberChartProgress(color)
+    CompositionLocalProvider(LocalTone provides tone) {
+        Column(
+            modifier.then(if (onClick != null) Modifier.springTap(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
+                .clip(TileShape).background(tone.pale(.55f)).drawBehind {
+                    val height = size.height * share.coerceIn(0f, 1f) * level.value
+                    drawRect(tone.fill, Offset(0f, size.height - height), Size(size.width, height))
+                }.padding(20.dp),
+            verticalArrangement = Arrangement.SpaceBetween, content = content,
+        )
+    }
+}
+
+/** Renglón que es su propia barra: cuánto es, de qué, y qué tanto representa. */
+@Composable
+internal fun FillPill(
+    label: String, value: String, share: Float, color: Color, modifier: Modifier = Modifier, icon: ImageVector? = null, detail: String? = null,
+    onClick: (() -> Unit)? = null, onClickLabel: String? = null,
+) {
+    val tone = screenTone(color)
+    val level = rememberChartProgress(label)
+    // En oscuro el relleno sube de luz: el tono apagado casi no se distingue de la hoja.
+    val bar = if (SolanceDesign.isDark) lerp(tone.fill, color, .28f) else color
+    val ink = if (SolanceDesign.isDark) SolanceDesign.text else SolInk
+    Row(
+        modifier.fillMaxWidth().then(if (onClick != null) Modifier.springTap(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
+            .clip(RoundedCornerShape(24.dp)).background(lerp(SolanceDesign.surface, bar, .22f))
+            .drawBehind { drawRoundRect(bar, size = Size(size.width * share.coerceIn(0f, 1f) * level.value, size.height), cornerRadius = CornerRadius(24.dp.toPx())) }
+            .heightIn(min = 68.dp).padding(horizontal = 18.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(27.dp), tint = ink)
+        Column(Modifier.weight(1f)) {
+            Text(label, color = ink, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail != null) Text(detail, color = ink, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(value, color = ink, style = AmountStyle, maxLines = 1)
+    }
+}
+
+/** Título de un mosaico. Una sola palabra se encoge antes que partirse. */
+@Composable
+internal fun TileTitle(text: String) {
+    val word = ' ' !in text.trim()
+    Text(text, if (word) Modifier.shrinkToFit() else Modifier, color = toneInk, style = MaterialTheme.typography.headlineSmall, maxLines = if (word) 1 else 3, softWrap = !word)
+}
+
+/** Dos mosaicos de la misma altura. */
+@Composable
+fun TileRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
+    Row(modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+
 /** Título enorme en varias líneas; se encoge completo si una no cabe. */
 @Composable
-fun BigTitle(vararg lines: String, modifier: Modifier = Modifier, color: Color = SolanceDesign.text, size: Int = 112) {
+fun BigTitle(vararg lines: String, modifier: Modifier = Modifier, color: Color = toneInk, size: Int = 112) {
     val base = MaterialTheme.typography.displayLarge
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier.clearAndSetSemantics { contentDescription = lines.joinToString(" "); heading() }) {
@@ -82,7 +225,7 @@ fun BigTitle(vararg lines: String, modifier: Modifier = Modifier, color: Color =
             val widest = lines.maxOf { measurer.measure(it, base.copy(fontSize = size.sp), softWrap = false, maxLines = 1).size.width }.coerceAtLeast(1)
             minOf(1f, room / widest.toFloat() * .99f)
         }
-        Column { lines.forEach { Text(it, color = color, style = base.copy(fontSize = size.sp * fit, lineHeight = size.sp * fit * .88f), maxLines = 1, softWrap = false) } }
+        Text(lines.joinToString("\n"), color = color, style = base.copy(fontSize = size.sp * fit, lineHeight = size.sp * fit * .92f), softWrap = false)
     }
 }
 
@@ -122,7 +265,7 @@ fun SlideToConfirm(label: String, spoken: String, onConfirm: () -> Unit, modifie
     var motion by remember { mutableStateOf<Job?>(null) }
     suspend fun slideTo(target: Float, spec: AnimationSpec<Float>) = animate(shift, target, animationSpec = spec) { value, _ -> shift = value }
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(84.dp).background(if (enabled) track else SolanceDesign.surfaceAlt, CircleShape).clearAndSetSemantics {
+        modifier.fillMaxWidth().height(84.dp).background(if (enabled) track else LocalTone.current?.panel ?: SolanceDesign.surfaceAlt, CircleShape).clearAndSetSemantics {
             contentDescription = spoken
             role = Role.Button
             if (enabled) onClick { confirm(); true } else disabled()
@@ -153,7 +296,7 @@ fun SlideToConfirm(label: String, spoken: String, onConfirm: () -> Unit, modifie
         ) {
             Text(
                 label, Modifier.fillMaxWidth().padding(start = 104.dp, end = 24.dp).shrinkToFit().graphicsLayer { alpha = 1f - (shift / end * 1.5f).coerceIn(0f, 1f) },
-                color = if (enabled) ink else SolanceDesign.textFaint, style = MaterialTheme.typography.titleLarge, maxLines = 1,
+                color = if (enabled) ink else LocalTone.current?.ink ?: SolanceDesign.textFaint, style = MaterialTheme.typography.titleLarge, maxLines = 1,
             )
             SunFace(
                 SunMood.GO,

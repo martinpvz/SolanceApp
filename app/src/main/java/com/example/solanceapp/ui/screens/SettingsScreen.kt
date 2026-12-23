@@ -1,14 +1,50 @@
 package com.example.solanceapp.ui.screens
 
-import com.example.solanceapp.ui.theme.actionFill
-import com.example.solanceapp.ui.theme.onAction
+import com.example.solanceapp.ui.components.TileTitle
+import com.example.solanceapp.ui.components.CardTone
+import com.example.solanceapp.ui.components.SectionTitle
+import com.example.solanceapp.ui.components.SolField
+import com.example.solanceapp.ui.components.SolToggle
+import com.example.solanceapp.ui.components.SunFace
+import com.example.solanceapp.ui.components.SunMood
+import com.example.solanceapp.ui.components.Tile
+import com.example.solanceapp.ui.components.TileRow
+import com.example.solanceapp.ui.components.TileShape
+import com.example.solanceapp.ui.components.ToneTile
+import com.example.solanceapp.ui.components.litTone
+import com.example.solanceapp.ui.components.screenTone
+import com.example.solanceapp.ui.components.toneInk
+import com.example.solanceapp.ui.theme.SolLilac
+import com.example.solanceapp.ui.theme.SolMint
+import com.example.solanceapp.ui.theme.SolMotion
+import com.example.solanceapp.ui.theme.SolOrange
+import com.example.solanceapp.ui.theme.SolPink
+import com.example.solanceapp.ui.theme.SolSky
+import com.example.solanceapp.ui.theme.SolSun
+import com.example.solanceapp.ui.theme.solBrand
+import com.example.solanceapp.ui.theme.SolLime
+import com.example.solanceapp.ui.components.tick
+import com.example.solanceapp.ui.components.TextLink
+import com.example.solanceapp.ui.theme.springTap
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import android.os.Build
 import android.content.ActivityNotFoundException
 import androidx.biometric.BiometricPrompt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.data.export.AutoBackup
 import com.example.solanceapp.data.preferences.AutoBackupSettings
-import com.example.solanceapp.ui.components.categoryAccent
 import com.example.solanceapp.ui.components.SolIcons
 import android.content.Intent
 import android.net.Uri
@@ -25,12 +61,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -61,10 +94,7 @@ import com.example.solanceapp.data.preferences.ThemeMode
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.ui.components.BigButton
 import com.example.solanceapp.ui.components.ConfirmDialog
-import com.example.solanceapp.ui.components.SolSettingRow
-import com.example.solanceapp.ui.components.SolSettingsGroup
 import com.example.solanceapp.ui.components.SolSheet
-import com.example.solanceapp.ui.components.SolSurface
 import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.screenInsets
@@ -137,115 +167,109 @@ fun SettingsScreen(
         Column(Modifier.fillMaxSize().screenInsets()) {
             SolTopBar("Ajustes", onBack = if (showBack) onNavigateBack else null)
             // Los interruptores se dibujan ya en su posición, no apagados y luego encendidos.
-            if (themeMode != null && hideAmounts != null && biometricEnabled != null && detection.ready) Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            if (themeMode != null && hideAmounts != null && biometricEnabled != null && detection.ready) Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val half = Modifier.fillMaxHeight()
                 val profile = state.userProfile
-                ProfileCard(
+                ProfileTile(
                     listOfNotNull(profile?.nombre, profile?.apellidos).filter { it.isNotBlank() }.joinToString(" "),
                     profile?.email.orEmpty(), onNavigateToProfile,
                 )
-                SolSettingsGroup("Tu dinero") {
-                    SolSettingRow(SolIcons.Subscription, categoryAccent("Suscripciones"), "Suscripciones",
-                        detail = "Cargos que se repiten", onClick = onNavigateToSubscriptions)
-                    SolSettingRow(SolIcons.Budget, categoryAccent("Comida y Bebidas"), "Presupuestos",
-                        detail = "Topes por categoría", onClick = onNavigateToBudgets)
-                    SolSettingRow(SolIcons.Calendar, categoryAccent("Viajes"), "Próximos meses",
-                        detail = "Lo que ya debes y un simulador a meses", onClick = onNavigateToFuture, last = true)
+                TileRow {
+                    NavTile(SolIcons.Subscription, "Suscripciones", "Cargos que se repiten", SolLilac, half.weight(1f), onNavigateToSubscriptions)
+                    NavTile(SolIcons.Budget, "Presupuestos", "Topes por categoría", SolMint, half.weight(1f), onNavigateToBudgets)
                 }
-                SolSettingsGroup("Personalización") {
-                    SolSettingRow(SolIcons.Palette, categoryAccent("Ropa y Accesorios"), "Tema y color",
-                        value = when (themeMode) {
-                            ThemeMode.LIGHT -> "Claro"
-                            ThemeMode.DARK -> "Oscuro"
-                            else -> "Automático"
-                        }, onClick = onNavigateToTheme)
-                    SolSettingRow(SolIcons.Bell, categoryAccent("Supermercado"), "Recordatorios",
-                        detail = "Avisos de corte y de pago", onClick = onNavigateToNotifications, last = true)
+                NavTile(SolIcons.Calendar, "Próximos meses", "Lo que ya debes y un simulador a meses", SolSky, Modifier.fillMaxWidth(), onNavigateToFuture)
+                TileRow {
+                    NavTile(SolIcons.Palette, "Tema y color", when (themeMode) {
+                        ThemeMode.LIGHT -> "Claro"
+                        ThemeMode.DARK -> "Oscuro"
+                        else -> "Automático"
+                    }, SolPink, half.weight(1f), onNavigateToTheme)
+                    NavTile(SolIcons.Bell, "Recordatorios", "Avisos de corte y de pago", SolSun, half.weight(1f), onNavigateToNotifications)
                 }
-                SolSettingsGroup("Seguridad y privacidad") {
-                    SolSettingRow(SolIcons.Fingerprint, categoryAccent("Salud"), "Bloqueo de la app",
-                        detail = "Pide huella, rostro o PIN al abrir", toggle = biometricEnabled,
-                        onToggleChange = { enable ->
-                            val availability = biometrics.canAuthenticate()
-                            val activity = context as? FragmentActivity
-                            when {
-                                !enable -> scope.launch { preferencesRepository.setBiometricEnabled(false) }
-                                availability !is BiometricAvailability.Available ->
-                                    scope.launch { snackbar.showSnackbar(availability.getUserMessage()) }
-                                activity != null -> biometrics.authenticate(
-                                    activity, "Activar el bloqueo", "Confirma que eres tú",
-                                    onSuccess = { scope.launch { preferencesRepository.setBiometricEnabled(true) } },
-                                    onError = { code, message ->
-                                        // Cancelar es una decisión, no un error que haya que explicar.
-                                        if (code !in canceled) scope.launch { snackbar.showSnackbar(message) }
-                                    },
-                                    onFailed = {},
-                                )
-                            }
-                        })
-                    SolSettingRow(SolIcons.EyeOff, categoryAccent("Viajes"), "Ocultar montos", detail = "Muestra puntos en vez de cifras",
-                        toggle = hideAmounts, onToggleChange = { scope.launch { preferencesRepository.setHideAmounts(it) } }, last = true)
-                }
-                SolSettingsGroup("Detección de compras") {
-                    SolSettingRow(SolIcons.BellRinging, categoryAccent("Transporte"), "Leer avisos de compras",
-                        detail = if (detection.lost) "Falta el permiso de Android. Tócalo para darlo."
-                            else "Banco, Google Wallet y SMS. Tú confirmas cada compra.",
-                        detailColor = if (detection.lost) SolanceDesign.warning else SolanceDesign.textDim, toggle = detection.enabled,
-                        onToggleChange = { enable ->
-                            when {
-                                !enable -> detection.set(false)
-                                detection.hasAccess -> detection.set(true)
-                                else -> dialog = SettingsDialog.DETECTION_ACCESS
-                            }
-                        })
-                    if (detection.lost && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) SolSettingRow(SolIcons.Info, categoryAccent("Salud"),
-                        "¿Android no te deja activarlo?",
-                        detail = "Si dice «Ajuste restringido», toca aquí, abre el menú ⋮ y elige «Permitir ajustes restringidos». Luego da el permiso.",
-                        onClick = { if (!context.tryStart(detection.access.appInfo())) scope.launch { snackbar.showSnackbar("No se pudieron abrir los ajustes del teléfono") } })
-                    SolSettingRow(SolIcons.Inbox, categoryAccent("Entretenimiento"), "Por revisar",
-                        detail = "Compras detectadas sin confirmar", onClick = onNavigateToInbox)
-                    SolSettingRow(SolIcons.Store, categoryAccent("Hogar"), "Comercios aprendidos",
-                        detail = "Los nombres y categorías que corregiste", onClick = onNavigateToMerchants)
-                    SolSettingRow(SolIcons.Bell, categoryAccent("Supermercado"), "Ver un aviso de ejemplo",
-                        detail = "No guarda nada", onClick = viewModel::sendSampleNotice)
-                    SolSettingRow(SolIcons.TestMessage, categoryAccent("Tecnología"), "Probar con un texto",
-                        detail = "Pega un aviso y mira qué se entiende",
-                        onClick = { dialog = SettingsDialog.DETECTION_TEST }, last = true)
-                }
-                SolSettingsGroup("Respaldo") {
-                    SolSettingRow(SolIcons.Export, categoryAccent("Tecnología"), if (state.isExporting) "Exportando…" else "Exportar datos",
-                        detail = if (lastBackup > 0) "Último respaldo: ${FormatUtils.formatDayMonthYear(lastBackup)}" else "Archivo cifrado con tu contraseña", onClick = { if (!state.isExporting) dialog = SettingsDialog.EXPORT })
-                    SolSettingRow(SolIcons.Folder, categoryAccent("Hogar"), "Respaldo automático",
-                        detail = when {
-                            state.isSettingUpAuto -> "Guardando la primera copia…"
-                            auto.folder == null -> "Una copia cifrada cada semana, en la carpeta que elijas"
-                            auto.failed -> "No se pudo guardar. Apágalo y elige la carpeta otra vez."
-                            else -> "Cada semana en ${AutoBackup.folderName(auto.folder.orEmpty())}. Se conservan ${AutoBackup.KEEP}."
-                        },
-                        toggle = auto.folder != null || state.isSettingUpAuto, enabled = !state.isSettingUpAuto, onToggleChange = { enable ->
-                            if (!enable) viewModel.disableAuto()
-                            else try {
-                                pickFolder.launch(null)
-                            } catch (_: ActivityNotFoundException) {
-                                scope.launch { snackbar.showSnackbar("Tu teléfono no tiene una app para elegir carpetas") }
-                            }
-                        })
-                    SolSettingRow(SolIcons.Import, categoryAccent("Deporte"), if (state.isImporting) "Importando…" else "Importar datos",
-                        detail = "Reemplaza lo que hay en la app", onClick = {
-                            if (!state.isImporting) try {
-                                pickBackup.launch("*/*")
-                            } catch (_: ActivityNotFoundException) {
-                                scope.launch { snackbar.showSnackbar("Tu teléfono no tiene una app para elegir archivos") }
-                            }
-                        }, last = true)
-                }
-                SolSettingsGroup("Acerca de") {
-                    SolSettingRow(SolIcons.Shield, categoryAccent("Salud"), "Política de privacidad", onClick = {
-                        if (!context.tryStart(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL)))) {
-                            scope.launch { snackbar.showSnackbar("No hay un navegador disponible") }
+
+                GroupTitle("Seguridad y privacidad")
+                TileRow {
+                    SwitchTile(SolIcons.Fingerprint, "Bloqueo de la app", "Pide huella, rostro o PIN al abrir", biometricEnabled == true, SolLime, half.weight(1f)) { enable ->
+                        val availability = biometrics.canAuthenticate()
+                        val activity = context as? FragmentActivity
+                        when {
+                            !enable -> scope.launch { preferencesRepository.setBiometricEnabled(false) }
+                            availability !is BiometricAvailability.Available ->
+                                scope.launch { snackbar.showSnackbar(availability.getUserMessage()) }
+                            activity != null -> biometrics.authenticate(
+                                activity, "Activar el bloqueo", "Confirma que eres tú",
+                                onSuccess = { scope.launch { preferencesRepository.setBiometricEnabled(true) } },
+                                onError = { code, message ->
+                                    // Cancelar es una decisión, no un error que haya que explicar.
+                                    if (code !in canceled) scope.launch { snackbar.showSnackbar(message) }
+                                },
+                                onFailed = {},
+                            )
                         }
-                    })
-                    SolSettingRow(SolIcons.Info, categoryAccent("Transporte"), "Versión", value = BuildConfig.VERSION_NAME, last = true)
+                    }
+                    SwitchTile(SolIcons.EyeOff, "Ocultar montos", "Muestra puntos en vez de cifras", hideAmounts == true, SolLime, half.weight(1f)) {
+                        scope.launch { preferencesRepository.setHideAmounts(it) }
+                    }
                 }
+
+                GroupTitle("Detección de compras")
+                SwitchTile(SolIcons.BellRinging, "Leer avisos de compras",
+                    if (detection.lost) "Falta el permiso de Android. Tócalo para darlo." else "Banco, Google Wallet y SMS. Tú confirmas cada compra.",
+                    detection.enabled, SolLime, Modifier.fillMaxWidth(), alert = detection.lost) { enable ->
+                    when {
+                        !enable -> detection.set(false)
+                        detection.hasAccess -> detection.set(true)
+                        else -> dialog = SettingsDialog.DETECTION_ACCESS
+                    }
+                }
+                if (detection.lost && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) NavTile(SolIcons.Info, "¿Android no te deja activarlo?",
+                    "Si dice «Ajuste restringido», toca aquí, abre el menú ⋮ y elige «Permitir ajustes restringidos». Luego da el permiso.", null, Modifier.fillMaxWidth()) {
+                    if (!context.tryStart(detection.access.appInfo())) scope.launch { snackbar.showSnackbar("No se pudieron abrir los ajustes del teléfono") }
+                }
+                TileRow {
+                    NavTile(SolIcons.Inbox, "Por revisar", "Compras detectadas sin confirmar", SolSun, half.weight(1f), onNavigateToInbox)
+                    NavTile(SolIcons.Store, "Comercios aprendidos", "Los nombres que corregiste", SolMint, half.weight(1f), onNavigateToMerchants)
+                }
+                TileRow {
+                    NavTile(SolIcons.Bell, "Ver un aviso de ejemplo", "No guarda nada", null, half.weight(1f), viewModel::sendSampleNotice)
+                    NavTile(SolIcons.TestMessage, "Probar con un texto", "Pega un aviso y mira qué se entiende", null, half.weight(1f)) { dialog = SettingsDialog.DETECTION_TEST }
+                }
+
+                GroupTitle("Respaldo")
+                SwitchTile(SolIcons.Folder, "Respaldo automático",
+                    when {
+                        state.isSettingUpAuto -> "Guardando la primera copia…"
+                        auto.folder == null -> "Una copia cifrada cada semana, en la carpeta que elijas"
+                        auto.failed -> "No se pudo guardar. Apágalo y elige la carpeta otra vez."
+                        else -> "Cada semana en ${AutoBackup.folderName(auto.folder.orEmpty())}. Se conservan ${AutoBackup.KEEP}."
+                    },
+                    auto.folder != null || state.isSettingUpAuto, SolLime, Modifier.fillMaxWidth(), enabled = !state.isSettingUpAuto, alert = auto.failed && auto.folder != null) { enable ->
+                    if (!enable) viewModel.disableAuto()
+                    else try {
+                        pickFolder.launch(null)
+                    } catch (_: ActivityNotFoundException) {
+                        scope.launch { snackbar.showSnackbar("Tu teléfono no tiene una app para elegir carpetas") }
+                    }
+                }
+                TileRow {
+                    NavTile(SolIcons.Export, if (state.isExporting) "Exportando…" else "Exportar datos",
+                        if (lastBackup > 0) "Último respaldo: ${FormatUtils.formatDayMonthYear(lastBackup)}" else "Archivo cifrado con tu contraseña", SolSky, half.weight(1f)) {
+                        if (!state.isExporting) dialog = SettingsDialog.EXPORT
+                    }
+                    NavTile(SolIcons.Import, if (state.isImporting) "Importando…" else "Importar datos", "Reemplaza lo que hay en la app", SolOrange, half.weight(1f)) {
+                        if (!state.isImporting) try {
+                            pickBackup.launch("*/*")
+                        } catch (_: ActivityNotFoundException) {
+                            scope.launch { snackbar.showSnackbar("Tu teléfono no tiene una app para elegir archivos") }
+                        }
+                    }
+                }
+
+                TextLink("Política de privacidad", {
+                    if (!context.tryStart(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL)))) scope.launch { snackbar.showSnackbar("No hay un navegador disponible") }
+                }, Modifier.padding(top = 14.dp).align(Alignment.CenterHorizontally))
+                Text("Solance ${BuildConfig.VERSION_NAME}", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp), color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
                 Box(Modifier.navigationBarsPadding().padding(bottom = SolanceDesign.tabBarSpace))
             }
         }
@@ -310,19 +334,52 @@ private fun rememberDetection(preferences: UserPreferencesRepository): Detection
 }
 
 @Composable
-private fun ProfileCard(name: String, email: String, onClick: () -> Unit) {
-    SolSurface(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp).fillMaxWidth(), onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(56.dp).clip(CircleShape).background(actionFill), contentAlignment = Alignment.Center) {
-                Text((name.firstOrNull() ?: 'S').uppercase(), color = onAction, style = MaterialTheme.typography.headlineMedium)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(name.ifBlank { "Agrega tu nombre" }, color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(email.ifBlank { "Tus datos personales" }, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Icon(SolIcons.Edit, "Editar perfil", Modifier.size(20.dp), tint = SolanceDesign.textDim)
+private fun GroupTitle(text: String) = SectionTitle(text, Modifier.padding(horizontal = 10.dp).padding(top = 20.dp))
+
+/** El nombre en grande sobre el color de la marca, con el sol asomado. */
+@Composable
+private fun ProfileTile(name: String, email: String, onClick: () -> Unit) {
+    val field = if (SolanceDesign.isDark) SolanceDesign.surface else solBrand.field
+    Box(Modifier.fillMaxWidth().springTap(onClickLabel = "Editar perfil", onClick = onClick).clip(TileShape).background(field).height(184.dp)) {
+        SunFace(SunMood.UP, Modifier.align(Alignment.BottomEnd).requiredSize(176.dp).graphicsLayer { translationX = 34.dp.toPx(); translationY = 38.dp.toPx(); rotationZ = -10f })
+        Column(Modifier.fillMaxHeight().padding(22.dp).fillMaxWidth(.6f), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(name.ifBlank { "Agrega tu nombre" }, color = solBrand.pop, style = MaterialTheme.typography.displaySmall.copy(fontSize = 50.sp, lineHeight = 46.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(email.ifBlank { "Tus datos personales" }, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Mosaico neutro: para lo que se usa de vez en cuando. */
+@Composable
+private fun plainTone() = CardTone(SolanceDesign.surface, SolanceDesign.text)
+
+/** Mosaico que lleva a otra pantalla. Sin [color] queda neutro. */
+@Composable
+private fun NavTile(icon: ImageVector, title: String, detail: String, color: Color?, modifier: Modifier, onClick: () -> Unit) =
+    ToneTile(if (color != null) screenTone(color) else plainTone(), modifier, onClick) {
+        Icon(icon, null, Modifier.size(36.dp), tint = toneInk)
+        Column(Modifier.padding(top = 22.dp)) {
+            TileTitle(title)
+            Text(detail, Modifier.padding(top = 2.dp), color = toneInk, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+
+/** Interruptor grande: el mosaico completo se enciende. Con [alert] pide atención aunque esté apagado. */
+@Composable
+private fun SwitchTile(icon: ImageVector, title: String, detail: String, on: Boolean, color: Color, modifier: Modifier, enabled: Boolean = true, alert: Boolean = false, onChange: (Boolean) -> Unit) {
+    val target = if (alert) litTone(SolOrange) else if (on) litTone(color) else plainTone()
+    val fill by animateColorAsState(target.fill, tween(SolMotion.MEDIUM), label = "switchFill")
+    val ink by animateColorAsState(target.ink, tween(SolMotion.MEDIUM), label = "switchInk")
+    val haptics = LocalHapticFeedback.current
+    ToneTile(CardTone(fill, ink), modifier.clip(TileShape).toggleable(on, enabled, Role.Switch) { haptics.tick(); onChange(it) }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(36.dp), tint = toneInk)
+            Box(Modifier.weight(1f))
+            SolToggle(on)
+        }
+        Column(Modifier.padding(top = 22.dp)) {
+            TileTitle(title)
+            Text(detail, Modifier.padding(top = 2.dp), color = toneInk, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -334,8 +391,8 @@ private fun PasswordSheet(title: String, message: String, isNew: Boolean, onConf
     var repeat by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     SolSheet(title, onDismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(message, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(message, Modifier.padding(bottom = 8.dp), color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall)
             PasswordField("Contraseña", password, error.takeIf { !isNew || password.length < 8 }) { password = it; error = null }
             if (isNew) PasswordField("Repite la contraseña", repeat, error.takeIf { password.length >= 8 }) { repeat = it; error = null }
             BigButton(action, {
@@ -351,12 +408,8 @@ private fun PasswordSheet(title: String, message: String, isNew: Boolean, onConf
 }
 
 @Composable
-private fun PasswordField(label: String, value: String, error: String?, onChange: (String) -> Unit) = OutlinedTextField(
-    value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
-    isError = error != null, supportingText = error?.let { { Text(it) } },
-    visualTransformation = PasswordVisualTransformation(),
-    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-)
+private fun PasswordField(label: String, value: String, error: String?, onChange: (String) -> Unit) =
+    SolField(value, onChange, label, icon = SolIcons.Lock, error = error, keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
 
 @Composable
 private fun DetectionTestSheet(onDismiss: () -> Unit) {
@@ -365,19 +418,21 @@ private fun DetectionTestSheet(onDismiss: () -> Unit) {
     var checked by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<ParsedBankPurchase?>(null) }
     SolSheet("Probar con un texto", onDismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Pega el texto de un aviso de tu banco para ver qué entiende Solance. No se guarda nada.",
-                color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
-            OutlinedTextField(title, { title = it; checked = false }, Modifier.fillMaxWidth(), label = { Text("Título del aviso") }, singleLine = true)
-            OutlinedTextField(body, { body = it; checked = false }, Modifier.fillMaxWidth(), label = { Text("Texto del aviso") }, minLines = 3, maxLines = 6)
+                Modifier.padding(bottom = 8.dp), color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall)
+            SolField(title, { title = it; checked = false }, "Título del aviso", icon = SolIcons.Bell)
+            SolField(body, { body = it; checked = false }, "Texto del aviso", icon = SolIcons.TestMessage, minLines = 3, imeAction = ImeAction.Default)
             if (checked) {
                 val purchase = result
-                Text(
-                    if (purchase == null) "No parece una compra. Revisa que el texto esté completo y que no sea un abono, rechazo o promoción."
-                    else "${FormatUtils.formatCurrency(purchase.amount)} ${purchase.currencyCode} en ${purchase.merchant}\n" +
-                        (purchase.cardLastDigits?.let { "Tarjeta terminada en $it" } ?: "Sin terminación: tendrás que elegir la tarjeta"),
-                    color = if (purchase == null) SolanceDesign.warning else SolanceDesign.text, style = MaterialTheme.typography.titleSmall,
-                )
+                Tile(if (purchase == null) SolOrange else SolMint, Modifier.fillMaxWidth(), lit = true) {
+                    if (purchase == null) Text("No parece una compra. Revisa que el texto esté completo y que no sea un abono, rechazo o promoción.", color = toneInk, style = MaterialTheme.typography.titleMedium)
+                    else {
+                        Text(purchase.merchant, color = toneInk, style = MaterialTheme.typography.headlineSmall)
+                        Text("${FormatUtils.formatCurrency(purchase.amount)} ${purchase.currencyCode}", color = toneInk, style = MaterialTheme.typography.displaySmall)
+                        Text(purchase.cardLastDigits?.let { "Tarjeta terminada en $it" } ?: "Sin terminación: tendrás que elegir la tarjeta", color = toneInk, style = MaterialTheme.typography.titleSmall)
+                    }
+                }
             }
             BigButton("Probar", { result = BankPurchaseParser.parse(title, body) ?: BankPurchaseParser.parseWallet(title, body); checked = true },
                 Modifier.fillMaxWidth(), enabled = body.isNotBlank())

@@ -1,52 +1,27 @@
 package com.example.solanceapp.ui.components
 
+import com.example.solanceapp.ui.theme.onAction
+import com.example.solanceapp.ui.theme.actionFill
+import com.example.solanceapp.ui.theme.accentInk
+import com.example.solanceapp.ui.theme.SolDarkPalette
+import com.example.solanceapp.ui.theme.SolLime
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import com.example.solanceapp.data.model.CardColorPalette
 import com.example.solanceapp.data.model.CreditCard
-import com.example.solanceapp.ui.theme.SolOnAccent
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.fieldColor
 import kotlin.math.sqrt
 
-/**
- * Única fuente del color de una tarjeta. Antes cada pantalla lo calculaba a su manera y la
- * misma tarjeta podía verse azul en el carrusel y magenta en la barra de saldo.
- */
-internal fun resolveCardGradient(gradientId: String?): List<Color> {
-    val gradient = CardColorPalette.getGradientById(gradientId) ?: return defaultGradient
-    return listOf(Color(gradient.primaryColor), Color(gradient.secondaryColor))
-}
-
-/** Tarjetas sin color elegido: el verde lima de la marca, como se han visto siempre. */
-private val defaultGradient = listOf(Color(0xFFD8FF3E), Color(0xFFB4EE2E))
-
-internal fun cardBrush(gradientId: String?): Brush = Brush.linearGradient(resolveCardGradient(gradientId))
-
-/** Texto encima de la tarjeta: blanco o negro, el que mejor se lea en todo el degradado. */
-internal fun cardContentColor(gradientId: String?): Color {
-    val colors = resolveCardGradient(gradientId)
-    val samples = colors + lerp(colors.first(), colors.last(), 0.5f)
-    fun worst(ink: Color) = samples.minOf { SolanceDesign.contrast(ink, it) }
-    return if (worst(Color.White) >= 3.2f || worst(Color.White) > worst(SolOnAccent)) Color.White else SolOnAccent
-}
-
-/** Texto secundario de la tarjeta: más tenue solo donde el color de fondo lo permite sin dejar de leerse. */
-internal fun cardSoftColor(gradientId: String?): Color {
-    val ink = cardContentColor(gradientId)
-    val soft = ink.copy(alpha = .78f)
-    val colors = resolveCardGradient(gradientId)
-    val readable = (colors + lerp(colors.first(), colors.last(), .5f)).all { SolanceDesign.contrast(soft.compositeOver(it), it) >= 4.5f }
-    return if (readable) soft else ink
-}
+/** Única fuente del color de una tarjeta. Sin color elegido es el verde lima de la marca, como siempre. */
+internal fun cardColor(gradientId: String?): Color = CardColorPalette.getGradientById(gradientId)?.let { Color(it.color) } ?: SolLime
 
 /** Una pantalla o placa del color de una tarjeta: [fill] de fondo e [ink], el mismo color casi negro o casi blanco, encima. */
 data class CardTone(val fill: Color, val ink: Color) {
@@ -57,6 +32,9 @@ data class CardTone(val fill: Color, val ink: Color) {
         // Con texto claro, aclarar el fondo puede quitarle legibilidad: entonces se oscurece.
         return if (dark || SolanceDesign.contrast(ink, light) >= 4.8f) light else lerp(fill, Color.Black, .24f)
     }
+
+    /** Texto secundario: más tenue solo si se sigue leyendo. */
+    val soft: Color get() = ink.copy(alpha = .8f).let { if (SolanceDesign.contrast(it.compositeOver(fill), fill) >= 4.6f) it else ink }
 
     /** Tono claro para mosaicos e iconos con el mismo texto encima. */
     fun pale(amount: Float): Color = lerp(fill, if (ink.red + ink.green + ink.blue < 1.5f) Color.White else Color.Black, amount)
@@ -97,7 +75,7 @@ private const val DISTINCT = .085f
 internal fun cardFills(cards: List<CreditCard>, background: Color): Map<Long, Color> {
     val taken = mutableListOf(background)
     return cards.sortedBy { it.id }.associate { card ->
-        val base = resolveCardGradient(card.customGradientId).first()
+        val base = cardColor(card.customGradientId)
         val options = shifts.map { lerp(base, if (it >= 0) Color.White else Color.Black, kotlin.math.abs(it)) }
         val fill = options.firstOrNull { option -> taken.all { distance(it, option) >= DISTINCT } }
             ?: options.maxBy { option -> taken.minOf { distance(it, option) } }
@@ -108,6 +86,29 @@ internal fun cardFills(cards: List<CreditCard>, background: Color): Map<Long, Co
 
 /** Pantalla pintada del color de una tarjeta: los campos y opciones que van encima toman su tono. */
 internal val LocalTone = compositionLocalOf<CardTone?> { null }
+
+/** Tinta, texto secundario, panel y botón del lugar donde se dibuja: los de la placa o, fuera de una, los del tema. */
+internal val toneInk: Color @Composable @ReadOnlyComposable get() = LocalTone.current?.ink ?: SolanceDesign.text
+internal val toneSoft: Color @Composable @ReadOnlyComposable get() = LocalTone.current?.soft ?: SolanceDesign.textDim
+internal val tonePanel: Color @Composable @ReadOnlyComposable get() = LocalTone.current?.panel ?: SolanceDesign.surface
+internal val toneAccent: Color @Composable @ReadOnlyComposable get() = LocalTone.current?.ink ?: accentInk
+internal val toneAction: Color @Composable @ReadOnlyComposable get() = LocalTone.current?.ink ?: actionFill
+internal val toneOnAction: Color @Composable @ReadOnlyComposable get() = LocalTone.current?.fill ?: onAction
+
+/** Color del cuadro de un icono: el pedido o, sobre una placa de color, un tono de esa misma placa. */
+@Composable
+internal fun tileFill(color: Color): Color = LocalTone.current?.panel ?: color
+
+/** Color de una pantalla o placa que no es de una tarjeta. En oscuro baja la luz y el color pasa al texto. */
+@Composable
+internal fun screenTone(color: Color): CardTone {
+    val dark = SolanceDesign.isDark
+    return remember(color, dark) { if (dark) CardTone.dimmed(color, SolDarkPalette.bg) else CardTone.of(color) }
+}
+
+/** El mismo color siempre encendido, para mosaicos y placas que hay que ver. */
+@Composable
+internal fun litTone(color: Color): CardTone = remember(color) { CardTone.of(color) }
 
 /** Colores ya repartidos entre todas las tarjetas, para que cada una sea del mismo tono en toda la app. */
 internal val LocalCardFills = staticCompositionLocalOf<Map<Long, Color>> { emptyMap() }
@@ -121,11 +122,7 @@ internal fun rememberCardFills(cards: List<CreditCard>): Map<Long, Color> {
 
 @Composable @ReadOnlyComposable
 internal fun cardFill(card: CreditCard?): Color =
-    card?.let { LocalCardFills.current[it.id] } ?: resolveCardGradient(card?.customGradientId).first()
-
-/** Color de la tarjeta para puntos y barras sobre la superficie actual. */
-@Composable @ReadOnlyComposable
-internal fun cardDot(card: CreditCard?): Color = SolanceDesign.ink(cardFill(card), minContrast = 3f)
+    card?.let { LocalCardFills.current[it.id] } ?: cardColor(card?.customGradientId)
 
 /** Colores de la pantalla de esta tarjeta, iguales en claro y en oscuro: es el momento de verla encendida. */
 @Composable

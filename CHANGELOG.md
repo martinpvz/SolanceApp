@@ -1,5 +1,26 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.5.0 (23 de diciembre, 2026)
+
+### Diseño nuevo en toda la app
+La 2.4.0 mezclaba el diseño nuevo con la estructura anterior. En esta versión se rehicieron todas las pantallas; ya no quedan las cajas grises con listas y líneas divisorias.
+- Cada pantalla secundaria es un solo color: Presupuestos es verde, Suscripciones lila, Próximos meses azul cielo y Por revisar amarillo. Las de una tarjeta, una compra o un formulario toman el color de la tarjeta.
+- Los presupuestos son mosaicos que se llenan con lo que llevas. Se ponen amarillos al 80% y naranjas al pasarte.
+- Las suscripciones son un mosaico con la que sigue en grande y las próximas dos semanas a la vista.
+- Próximos meses usa una columna ancha por mes. El simulador dibuja encima, en línea punteada, lo que agregaría la compra.
+- Una compra a meses se ve como una cuadrícula de mensualidades: llenas las pagadas y con borde la que sigue.
+- Ajustes es un tablero de mosaicos; los interruptores encienden el suyo completo.
+- Análisis lleva el nombre del mes como título, y el botón de la derecha abre la lista de meses.
+- Movimientos usa una sola fila de filtros. Lo que está en el mosaico de la semana ya no se repite en la lista de abajo, y también se paga o se elimina deslizando.
+- Las filas van sueltas, con el icono en el color de su tarjeta y la fecha como «Hoy», «Ayer» o «19 dic».
+- Iconos rellenos nuevos. Las tarjetas parecen de metal líquido y llevan tu nombre.
+
+### Colores de tarjeta
+- Dieciséis colores más vivos para elegir. Los que ya tenían tus tarjetas pasan a su equivalente vivo.
+
+### Cambios de lugar
+- Eliminar una tarjeta, filtrar sus compras y compararla con tu estado de cuenta están en el menú «···» de la tarjeta.
+
 ## Versión 2.4.0 (23 de diciembre, 2026)
 
 ### Diseño nuevo

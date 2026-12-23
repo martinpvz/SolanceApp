@@ -1,7 +1,24 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import com.example.solanceapp.ui.components.BigAmount
+import com.example.solanceapp.ui.components.ColorScreen
+import com.example.solanceapp.ui.components.FillTile
+import com.example.solanceapp.ui.components.MoneyDisplay
+import com.example.solanceapp.ui.components.TileRow
+import com.example.solanceapp.ui.components.categoryIcon
+import com.example.solanceapp.ui.components.categoryVivid
+import com.example.solanceapp.ui.components.roundMoney
+import com.example.solanceapp.ui.components.screenTone
+import com.example.solanceapp.ui.components.toneInk
+import com.example.solanceapp.ui.theme.SolMint
+import com.example.solanceapp.ui.theme.SolOrange
+import com.example.solanceapp.ui.theme.SolSun
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.items
 import com.example.solanceapp.ui.theme.onAction
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,44 +40,30 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.data.model.TransactionCategories
 import com.example.solanceapp.ui.components.AmountEntry
 import com.example.solanceapp.ui.components.BigButton
-import com.example.solanceapp.ui.components.CategoryBadge
 import com.example.solanceapp.ui.components.CategorySheet
-import com.example.solanceapp.ui.components.Donut
 import com.example.solanceapp.ui.components.IconBtn
 import com.example.solanceapp.ui.components.LoadingIndicator
 import com.example.solanceapp.ui.components.MessageDialog
 import com.example.solanceapp.ui.components.MessageState
 import com.example.solanceapp.ui.components.NumericKeypad
-import com.example.solanceapp.ui.components.ProgressBar
-import com.example.solanceapp.ui.components.RowGroup
-import com.example.solanceapp.ui.components.SectionTitle
 import com.example.solanceapp.ui.components.SolIcons
 import com.example.solanceapp.ui.components.SolSheet
-import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.components.TextLink
-import com.example.solanceapp.ui.components.categoryAccent
 import com.example.solanceapp.ui.components.formatPercent
 import com.example.solanceapp.ui.components.handleKeypad
 import com.example.solanceapp.ui.components.money
-import com.example.solanceapp.ui.theme.SolanceDesign
-import com.example.solanceapp.ui.theme.accentInk
 import com.example.solanceapp.ui.theme.appear
 import com.example.solanceapp.ui.theme.navigationBarInset
-import com.example.solanceapp.ui.theme.screenInsets
-import com.example.solanceapp.ui.theme.springTap
 import com.example.solanceapp.utils.BudgetStatus
-import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.MoneyMath
 import com.example.solanceapp.viewmodel.PlanningUiState
 import com.example.solanceapp.viewmodel.PlanningViewModel
-import java.time.ZoneId
 
 @Composable
 fun BudgetsScreen(viewModel: PlanningViewModel, onNavigateBack: () -> Unit) {
@@ -78,26 +81,33 @@ internal fun BudgetsContent(
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val free = TransactionCategories.categories.filter { category -> state.budgets.none { it.category == category } }
 
-    Column(Modifier.fillMaxSize().background(SolanceDesign.bg).screenInsets()) {
-        val month = FormatUtils.formatMonthYear(state.today.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
-        SolTopBar("Presupuestos", onNavigateBack, subtitle = month.replaceFirstChar(Char::titlecase)) {
-            if (free.isNotEmpty()) IconBtn(SolIcons.Add, "Agregar presupuesto", { picking = true }, filled = false)
-        }
+    val limit = MoneyMath.sumMajor(state.budgets.map { it.limit })
+    val spent = MoneyMath.sumMajor(state.budgets.map { it.spent })
+    val left = MoneyMath.normalize(limit - spent)
+    ColorScreen("Presupuestos", onNavigateBack, screenTone(if (left < 0) SolOrange else SolMint), actions = {
+        if (free.isNotEmpty()) IconBtn(SolIcons.Add, "Agregar presupuesto", { picking = true }, filled = false)
+    }) {
         when {
             state.isLoading -> LoadingIndicator()
             state.budgets.isEmpty() -> MessageState(
                 "Ponle un tope a tus gastos", "Elige una categoría y cuánto quieres gastar al mes. Te avisamos al llegar al 80% y cuando te pases.",
-                icon = SolIcons.Budget, actionLabel = "Agregar presupuesto", onAction = { picking = true },
+                actionLabel = "Agregar presupuesto", onAction = { picking = true },
             )
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 48.dp + navigationBarInset())) {
-                item(key = "ring") { BudgetRing(state.budgets, state.today.lengthOfMonth() - state.today.dayOfMonth + 1, Modifier.appear(0)) }
-                item(key = "list") {
-                    Column(Modifier.appear(1).padding(top = 20.dp)) {
-                        SectionTitle("Por categoría")
-                        RowGroup(state.budgets) { BudgetRow(it) { editing = it.category } }
-                        Text("Una compra a meses cuenta completa en el mes en que la hiciste.", Modifier.padding(horizontal = 4.dp, vertical = 14.dp),
-                            color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 48.dp + navigationBarInset()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "left") {
+                    val days = state.today.lengthOfMonth() - state.today.dayOfMonth + 1
+                    Column(Modifier.appear(0).padding(horizontal = 10.dp).padding(top = 6.dp, bottom = 22.dp)) {
+                        Text(if (left < 0) "Te pasaste por" else "Este mes te quedan", color = toneInk, style = MaterialTheme.typography.titleMedium)
+                        MoneyDisplay(kotlin.math.abs(left), Modifier.padding(top = 10.dp, bottom = 10.dp), size = 184.sp, cents = false)
+                        Text(if (left > 0) "Alcanza para ${roundMoney(MoneyMath.normalize(left / days))} al día" else "Tu tope de este mes era ${roundMoney(limit)}", color = toneInk, style = MaterialTheme.typography.titleMedium)
                     }
+                }
+                // La que va sola al final ocupa todo el ancho.
+                items(state.budgets.chunked(2), key = { row -> row.first().category }) { row ->
+                    TileRow(Modifier.animateItem()) { row.forEach { BudgetTile(it, Modifier.weight(1f).fillMaxHeight()) { editing = it.category } } }
+                }
+                item(key = "note") {
+                    Text("Una compra a meses cuenta completa en el mes en que la hiciste.", Modifier.padding(horizontal = 10.dp, vertical = 12.dp), color = toneInk, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -113,58 +123,27 @@ internal fun BudgetsContent(
     }
 }
 
-@Composable
-private fun levelColor(status: BudgetStatus) = when (status.level) {
-    100 -> SolanceDesign.danger
-    80 -> SolanceDesign.warning
-    else -> categoryAccent(status.category)
+/** El color de la categoría mientras hay espacio; amarillo al acercarse al tope y naranja al pasarlo. */
+internal fun budgetColor(status: BudgetStatus): Color = when (status.level) {
+    100 -> SolOrange
+    80 -> SolSun
+    else -> categoryVivid(status.category)
 }
 
 @Composable
-private fun BudgetRing(budgets: List<BudgetStatus>, daysLeft: Int, modifier: Modifier) {
-    val limit = MoneyMath.sumMajor(budgets.map { it.limit })
-    val spent = MoneyMath.sumMajor(budgets.map { it.spent })
-    val left = MoneyMath.normalize(limit - spent)
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Donut(
-            if (limit > 0) (spent / limit).toFloat() else 0f, Modifier.padding(top = 8.dp).size(216.dp), strokeWidth = 20.dp,
-            color = if (left < 0) SolanceDesign.danger else accentInk,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (left < 0) "Te pasaste por" else "Te quedan", color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
-                Text(money(kotlin.math.abs(left)), color = SolanceDesign.text, style = MaterialTheme.typography.headlineLarge, maxLines = 1)
-                Text("de ${money(limit)}", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
-            }
+private fun BudgetTile(status: BudgetStatus, modifier: Modifier, onClick: () -> Unit) {
+    FillTile(budgetColor(status), status.progress, modifier.heightIn(min = 212.dp), onClick, "Editar presupuesto") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(categoryIcon(status.category), null, Modifier.size(34.dp), tint = toneInk)
+            Box(Modifier.weight(1f))
+            if (status.level > 0) Icon(SolIcons.Warning, null, Modifier.size(26.dp), tint = toneInk)
         }
-        Text(
-            if (left > 0) "Puedes gastar ${money(MoneyMath.normalize(left / daysLeft))} al día hasta fin de mes." else "Ya usaste todo tu presupuesto del mes.",
-            color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-internal fun BudgetRow(status: BudgetStatus, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().springTap(onClickLabel = "Editar presupuesto", onClick = onClick).heightIn(min = 84.dp).padding(vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        CategoryBadge(status.category)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(status.category, Modifier.weight(1f), color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                if (status.level > 0) Icon(SolIcons.Warning, null, Modifier.padding(end = 4.dp).size(14.dp), tint = levelColor(status))
-                Text(formatPercent(status.progress * 100.0), color = if (status.level > 0) levelColor(status) else SolanceDesign.textDim,
-                    style = MaterialTheme.typography.titleSmall)
-            }
-            ProgressBar(status.progress, color = levelColor(status), height = 7.dp)
-            Row {
-                Text("${money(status.spent)} de ${money(status.limit)}", Modifier.weight(1f), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                Text(
-                    if (status.remaining < 0) "+${money(-status.remaining)}" else "quedan ${money(status.remaining)}",
-                    color = if (status.remaining < 0) SolanceDesign.danger else SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall, maxLines = 1,
-                )
-            }
+        Column(Modifier.padding(top = 18.dp)) {
+            val percent = formatPercent(status.progress * 100.0)
+            BigAmount(percent, size = 76.sp, color = toneInk, spoken = percent)
+            Text(status.category, Modifier.padding(top = 4.dp), color = toneInk, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${money(status.spent)} de ${money(status.limit)}", color = toneInk, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+            Text(if (status.remaining < 0) "+${money(-status.remaining)}" else "quedan ${money(status.remaining)}", color = toneInk, style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
     }
 }
@@ -177,7 +156,6 @@ private fun BudgetSheet(
     val value = amount.toDoubleOrNull() ?: 0.0
     SolSheet(category, onDismiss) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            CategoryBadge(category, size = 60.dp)
             AmountEntry(amount, "Tope al mes · llevas ${money(spent)}")
             NumericKeypad({ handleKeypad(it, amount) { next -> if (MoneyMath.isValidInput(next)) amount = next } })
             BigButton(if (current == null) "Agregar presupuesto" else "Guardar cambios", { onSave(value) }, Modifier.fillMaxWidth(),

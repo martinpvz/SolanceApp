@@ -1,5 +1,6 @@
 package com.example.solanceapp.viewmodel
 
+import kotlinx.coroutines.flow.map
 import com.example.solanceapp.utils.NotificationAccess
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
@@ -137,6 +138,8 @@ class PlanningViewModel @Inject constructor(
     val uiState: StateFlow<PlanningUiState> = _uiState.asStateFlow()
     private val today = MutableStateFlow(LocalDate.now())
     private val canRead = MutableStateFlow(access?.granted() ?: true)
+    /** Para escribirlo en las tarjetas. */
+    val holderName = finance.getUserProfile().map { "${it?.nombre.orEmpty()} ${it?.apellidos.orEmpty()}".trim() }
     private val accepted = mutableSetOf<Pair<Long, String>>()
 
     init {

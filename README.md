@@ -1,10 +1,10 @@
 # 💳 Solance - App de Finanzas Mexicana
 
-Versión actual: **2.4.0 (49)** · Android 9 o posterior.
+Versión actual: **2.5.0 (50)** · Android 9 o posterior.
 
 Esta versión conserva el diseño avanzado de Solance, la conciliación de pagos generales y específicos, los cálculos MSI y la base local cifrada con SQLCipher. La 2.1 agrega suscripciones, presupuestos, meses anteriores e historial de pagos, y une los avisos repetidos de una misma compra. La 2.3 agrega la proyección de los próximos meses con simulador a meses, la recomendación de tarjeta, devoluciones y bonificaciones, anualidades, etiquetas, compras en otra divisa, conciliación del estado de cuenta, respaldo automático, resúmenes en PDF y CSV, un widget y botones de ajustes rápidos. La navegación es Inicio, Movimientos, Análisis y Ajustes, con un «+» central para agregar; los cambios están en [CHANGELOG.md](./CHANGELOG.md). Los meses usan la zona horaria del dispositivo y los importes se calculan en centavos.
 
-El inicio es de color completo y cada tarjeta es una placa de su color; la que toca pagar primero va desplegada. Muestra hasta tres compras pendientes en una sola lista de filas de altura uniforme. Cada compra identifica su tarjeta por nombre, color y últimos dígitos. «Ver todos» abre una pantalla independiente con filtros por tarjeta y acceso al detalle.
+Desde la 2.5 toda la app usa pantallas de un solo color, mosaicos y cifras grandes. En Inicio cada tarjeta es una placa de su color; la que toca pagar primero va desplegada. Muestra hasta tres compras pendientes en filas sueltas. Cada compra identifica su tarjeta por nombre, color y últimos dígitos. «Ver todos» abre una pantalla independiente con filtros por tarjeta y acceso al detalle.
 
 El panorama financiero incluye deuda y crédito disponible, consumo acumulado diario, compras frente a pagos con ventanas de 3/6/12 meses, distribución por categorías, estadísticas de compra y fechas de pago por tarjeta. Compara el mes en curso con el mismo tramo del anterior. Respeta la barra de estado y el recorte de cámara.
 
@@ -21,7 +21,7 @@ Los respaldos nuevos se cifran con contraseña; se mantiene la importación de J
 
 Para generar una versión de distribución necesitas tu propia configuración local de firma, siguiendo keystore.properties.example. Las claves, contraseñas, respaldos personales y binarios de distribución no se incluyen en este repositorio.
 
-Validación de 2.4.0: 317 pruebas en la JVM aprobadas, incluidas las que dibujan cada pantalla y recorren la app completa. El widget y el PDF se dibujan en esas pruebas, pero el widget en un lanzador real, los ajustes rápidos y la carpeta del respaldo automático no se han probado en un teléfono. Las pruebas Android de `androidTest` compilan, pero no se han ejecutado en un dispositivo para esta versión; la última validación en dispositivo fue la de 1.6.0.
+Validación de 2.5.0: 318 pruebas en la JVM aprobadas, incluidas las que dibujan cada pantalla y recorren la app completa. El widget y el PDF se dibujan en esas pruebas, pero el widget en un lanzador real, los ajustes rápidos y la carpeta del respaldo automático no se han probado en un teléfono. Las pruebas Android de `androidTest` compilan, pero no se han ejecutado en un dispositivo para esta versión; la última validación en dispositivo fue la de 1.6.0.
 
 
 Una aplicación moderna y minimalista para gestionar tus tarjetas de crédito mexicanas, diseñada con Material Design 3 y Jetpack Compose.

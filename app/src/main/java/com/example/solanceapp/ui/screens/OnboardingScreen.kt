@@ -1,12 +1,20 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.CardTone
+import com.example.solanceapp.ui.components.SunFace
+import com.example.solanceapp.ui.components.SunMood
+import com.example.solanceapp.ui.components.Tile
+import com.example.solanceapp.ui.components.ToneTile
+import com.example.solanceapp.ui.components.toneInk
+import com.example.solanceapp.ui.theme.SolLime
+import com.example.solanceapp.ui.theme.SolPink
+import com.example.solanceapp.ui.theme.SolSun
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import com.example.solanceapp.ui.components.BigAmount
-import com.example.solanceapp.ui.components.SunShape
 import com.example.solanceapp.ui.theme.SolInk
 import com.example.solanceapp.ui.theme.SolLilac
 import com.example.solanceapp.ui.theme.SolMotion
@@ -15,8 +23,6 @@ import com.example.solanceapp.ui.theme.fieldColor
 import com.example.solanceapp.ui.theme.solBrand
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.lerp
-import com.example.solanceapp.ui.theme.actionFill
-import com.example.solanceapp.ui.theme.onAction
 import androidx.compose.foundation.layout.heightIn
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.activity.compose.BackHandler
@@ -58,9 +64,7 @@ import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.ui.components.BigButton
 import com.example.solanceapp.ui.components.CreditCardView
 import com.example.solanceapp.ui.components.MetricLine
-import com.example.solanceapp.ui.components.SolSurface
 import com.example.solanceapp.ui.components.TextLink
-import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.rememberDeviceTilt
 import com.example.solanceapp.viewmodel.CardWithStats
 import kotlinx.coroutines.launch
@@ -86,7 +90,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     val field = fieldColor
     val pop = solBrand.pop
     val posters = remember(field, pop) {
-        listOf(Poster(field, pop, Color.White), Poster(SolLilac, SolInk, SolInk), Poster(Color(0xFFFF9BD8), SolInk, SolInk), Poster(pop, SolInk, SolInk))
+        listOf(Poster(field, pop, Color.White), Poster(SolLilac, SolInk, SolInk), Poster(SolPink, SolInk, SolInk), Poster(pop, SolInk, SolInk))
     }
     val current = posters[pager.currentPage]
     val ink by animateColorAsState(current.title, tween(SolMotion.MEDIUM), label = "posterInk")
@@ -108,7 +112,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         HorizontalPager(pager, Modifier.weight(1f)) { page ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = 300.dp).clearAndSetSemantics { }.graphicsLayer {
+                    Modifier.fillMaxWidth().padding(vertical = 22.dp).heightIn(min = 270.dp).clearAndSetSemantics { }.graphicsLayer {
                         val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
                         // El dibujo se desplaza más lento que el texto y da profundidad al deslizar.
                         translationX = offset * size.width * 0.35f
@@ -125,7 +129,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         else -> Badge()
                     }
                 }
-                Text(pages[page].first, color = posters[page].title, style = MaterialTheme.typography.displayMedium.copy(fontSize = 60.sp, lineHeight = 58.sp))
+                Text(pages[page].first, color = posters[page].title, style = MaterialTheme.typography.displayMedium.copy(fontSize = 68.sp, lineHeight = 63.sp))
                 Text(pages[page].second, Modifier.padding(top = 14.dp), color = posters[page].ink, style = MaterialTheme.typography.titleMedium)
             }
         }
@@ -162,10 +166,10 @@ private fun CardStack(active: Boolean) {
 }
 
 @Composable
-private fun StatementSample() = SolSurface(Modifier.fillMaxWidth()) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Para no generar intereses", color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
-        BigAmount("$3,420.50", size = 96.sp, color = SolanceDesign.text)
+private fun StatementSample() = ToneTile(CardTone(SolInk, Color.White), Modifier.fillMaxWidth().graphicsLayer { rotationZ = -3f }) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Para no generar intereses", color = toneInk, style = MaterialTheme.typography.titleSmall)
+        BigAmount("$3,420.50", size = 112.sp, color = SolLime)
         MetricLine("Paga antes del", "5 de octubre")
         MetricLine("Mensualidad de tu pantalla", "$1,250.00")
         MetricLine("Compras del mes", "$2,170.50")
@@ -173,22 +177,16 @@ private fun StatementSample() = SolSurface(Modifier.fillMaxWidth()) {
 }
 
 @Composable
-private fun DetectionSample() = SolSurface(Modifier.fillMaxWidth()) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(48.dp).clip(CircleShape).background(actionFill), contentAlignment = Alignment.Center) {
-                Icon(SolIcons.BellRinging, null, tint = onAction)
-            }
-            Column {
-                Text("¿Registramos esta compra?", color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium)
-                Text("Cafetería Centro · tarjeta 1234", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
-            }
+private fun DetectionSample() = Tile(SolSun, Modifier.fillMaxWidth().graphicsLayer { rotationZ = 3f }, lit = true) {
+    Row {
+        Column(Modifier.weight(1f)) {
+            Text("Cafetería Centro", color = toneInk, style = MaterialTheme.typography.headlineLarge)
+            Text("tarjeta 1234", color = toneInk, style = MaterialTheme.typography.titleSmall)
         }
-        BigAmount("$89", size = 88.sp, color = SolanceDesign.text)
+        Icon(SolIcons.BellRinging, null, Modifier.size(64.dp).graphicsLayer { rotationZ = 14f }, tint = toneInk)
     }
+    BigAmount("$89", Modifier.padding(top = 16.dp), size = 120.sp, color = toneInk)
 }
 
 @Composable
-private fun Badge() = Box(Modifier.size(230.dp).background(SolInk, SunShape), contentAlignment = Alignment.Center) {
-    Icon(SolIcons.Lock, null, Modifier.size(84.dp), tint = solBrand.pop)
-}
+private fun Badge() = SunFace(SunMood.COOL, Modifier.size(280.dp).graphicsLayer { rotationZ = -8f })

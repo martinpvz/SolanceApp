@@ -44,7 +44,7 @@ class HomeScreenTest {
 
     @Test
     fun emptyHomeShowsSafeFirstRunActions() {
-        composeTestRule.onNodeWithText("Solance").assertExists()
+        composeTestRule.onNodeWithContentDescription("Todo empieza aquí").assertExists()
         composeTestRule.onNodeWithText("Agregar tarjeta").assertExists()
         composeTestRule.onNodeWithText("Importar datos desde respaldo").assertExists()
     }

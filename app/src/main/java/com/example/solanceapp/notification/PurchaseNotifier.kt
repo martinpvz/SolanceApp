@@ -20,7 +20,7 @@ import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.repository.SavedPurchase
 import com.example.solanceapp.navigation.AppLink
 import com.example.solanceapp.ui.components.SolIcons
-import com.example.solanceapp.ui.components.categoryFill
+import com.example.solanceapp.ui.components.categoryVivid
 import com.example.solanceapp.ui.components.categoryIcon
 import com.example.solanceapp.utils.BudgetStatus
 import com.example.solanceapp.utils.FormatUtils
@@ -222,7 +222,7 @@ class PurchaseNotifier @Inject constructor(
                     "Llevas ${FormatUtils.formatCurrency(status.spent)} de ${FormatUtils.formatCurrency(status.limit)} este mes."
                 }
             )
-            .setLargeIcon(NotificationArt.badge(categoryFill(status.category), categoryIcon(status.category)))
+            .setLargeIcon(NotificationArt.badge(categoryVivid(status.category), categoryIcon(status.category)))
             .setProgress(100, percent.coerceAtMost(100), false)
             .setColor(if (status.level >= 100) 0xFFC4233F.toInt() else 0xFF935900.toInt())
             .setContentIntent(AppLink.pendingIntent(context, AppLink.BUDGETS))

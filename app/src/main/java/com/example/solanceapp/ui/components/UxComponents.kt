@@ -1,11 +1,8 @@
 package com.example.solanceapp.ui.components
 
 import com.example.solanceapp.ui.theme.SolInk
-import com.example.solanceapp.ui.theme.actionFill
-import com.example.solanceapp.ui.theme.onAction
 import com.example.solanceapp.ui.theme.solBrand
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalDensity
@@ -18,9 +15,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -41,7 +36,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -77,7 +71,6 @@ import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.TransactionCategories
 import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.ui.theme.SolanceDesign
-import com.example.solanceapp.ui.theme.accentInk
 import com.example.solanceapp.ui.theme.shrinkToFit
 import com.example.solanceapp.ui.theme.springTap
 import kotlinx.coroutines.delay
@@ -93,60 +86,43 @@ import kotlinx.coroutines.delay
 
 /** Acción de una fila. Se ve de 36 dp, pero se toca en 48. */
 @Composable
-fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, tonal: Boolean = false) {
+fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, tonal: Boolean = false, fill: Boolean = false) {
     val haptics = LocalHapticFeedback.current
     Box(modifier.heightIn(min = 48.dp).springTap { haptics.tick(); onClick() }, contentAlignment = Alignment.Center) {
         Row(
-            Modifier.heightIn(min = 40.dp).clip(CircleShape).background(if (tonal) SolanceDesign.surfaceAlt else actionFill)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier).heightIn(min = 46.dp).clip(CircleShape).background(if (tonal) LocalTone.current?.panel ?: SolanceDesign.surface else toneAction)
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
         ) {
-            val fg = if (tonal) SolanceDesign.text else onAction
-            if (icon != null) Icon(icon, null, Modifier.size(15.dp), tint = fg)
+            val fg = if (tonal) toneInk else toneOnAction
+            if (icon != null) Icon(icon, null, Modifier.size(17.dp), tint = fg)
             Text(text, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
     }
 }
 
-/** Dos o tres vistas de lo mismo. El fondo se desliza hasta la elegida. */
+/** Dos o tres opciones de lo mismo. El fondo se desliza hasta la elegida. */
 @Composable
-fun <T> SegmentedControl(options: List<T>, selected: T, onSelect: (T) -> Unit, label: (T) -> String, modifier: Modifier = Modifier, tone: CardTone? = null) {
+fun <T> SegmentedControl(options: List<T>, selected: T, onSelect: (T) -> Unit, label: (T) -> String, modifier: Modifier = Modifier) {
     val haptics = LocalHapticFeedback.current
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(tone?.panel ?: SolanceDesign.surfaceAlt).padding(4.dp),
+        modifier.fillMaxWidth().height(54.dp).clip(CircleShape).background(tonePanel).padding(5.dp),
     ) {
         val width = maxWidth / options.size
         val x by animateDpAsState(width * options.indexOf(selected).coerceAtLeast(0), spring(.8f, 480f), label = "segment")
-        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(width).fillMaxHeight().clip(CircleShape).background(tone?.ink ?: actionFill))
+        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(width).fillMaxHeight().clip(CircleShape).background(toneAction))
         Row(Modifier.fillMaxSize()) {
             options.forEach { option ->
                 val active = option == selected
-                val color by animateColorAsState(if (active) tone?.fill ?: onAction else tone?.ink ?: SolanceDesign.textDim, tween(SolMotion.MEDIUM), label = "segmentText")
+                val color by animateColorAsState(if (active) toneOnAction else toneInk, tween(SolMotion.MEDIUM), label = "segmentText")
                 Box(
                     Modifier.weight(1f).fillMaxHeight().clip(CircleShape).selectable(active, role = Role.Tab) {
                         if (!active) { haptics.tick(); onSelect(option) }
                     },
                     contentAlignment = Alignment.Center,
-                ) { CompactText { Text(label(option), Modifier.shrinkToFit(), color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1) } }
+                ) { CompactText { Text(label(option), Modifier.shrinkToFit(), color = color, style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp), maxLines = 1) } }
             }
         }
-    }
-}
-
-/** Anterior y siguiente alrededor de un mes. */
-@Composable
-fun MonthSwitcher(label: String, onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, modifier: Modifier = Modifier) {
-    val haptics = LocalHapticFeedback.current
-    // El mes entra por el lado hacia el que se avanza.
-    var side by remember { mutableIntStateOf(1) }
-    Row(modifier.clip(CircleShape).background(SolanceDesign.surfaceAlt), verticalAlignment = Alignment.CenterVertically) {
-        IconBtn(SolIcons.Previous, "Mes anterior", { onPrevious?.let { haptics.tick(); side = -1; it() } }, filled = false, enabled = onPrevious != null)
-        AnimatedContent(
-            label, Modifier.widthIn(min = 92.dp),
-            transitionSpec = { (slideInHorizontally { side * it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -side * it / 3 } + fadeOut()) },
-            contentAlignment = Alignment.Center, label = "month",
-        ) { Text(it, color = SolanceDesign.text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 1) }
-        IconBtn(SolIcons.Next, "Mes siguiente", { onNext?.let { haptics.tick(); side = 1; it() } }, filled = false, enabled = onNext != null)
     }
 }
 
@@ -160,10 +136,13 @@ fun CardChips(cards: List<CreditCard>, selectedId: Long?, onSelect: (CreditCard)
     LazyRow(modifier, state, PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(cards, key = { it.id }) { card ->
             SolChip("${card.bankType.getDisplayName()} · ${card.lastFourDigits}", selectedId == card.id, { onSelect(card) },
-                dot = cardDot(card))
+                dot = cardFill(card))
         }
     }
 }
+
+/** Campos, opciones y renglones de formulario comparten esta forma. */
+internal val FieldShape = RoundedCornerShape(26.dp)
 
 /** Fila de formulario que abre algo: mismo tamaño y forma que un campo de texto. */
 @Composable
@@ -176,19 +155,18 @@ fun FormRow(
     leading: @Composable () -> Unit,
     onClick: () -> Unit,
 ) {
-    val tone = LocalTone.current
     Row(
         modifier.fillMaxWidth().springTap(enabled = enabled, onClickLabel = onClickLabel, onClick = onClick)
-            .heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp)).background(tone?.panel ?: SolanceDesign.surface).padding(horizontal = 16.dp, vertical = 10.dp),
+            .heightIn(min = 64.dp).clip(FieldShape).background(tonePanel).padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         leading()
         Column(Modifier.weight(1f)) {
-            Text(label, color = tone?.ink ?: SolanceDesign.textDim, style = MaterialTheme.typography.labelSmall)
-            Text(value, color = tone?.ink ?: if (enabled) SolanceDesign.text else SolanceDesign.textDim, style = MaterialTheme.typography.bodyLarge, maxLines = 1,
+            Text(label, color = toneSoft, style = MaterialTheme.typography.labelMedium)
+            Text(value, color = if (enabled) toneInk else toneSoft, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
-        if (enabled) Icon(SolIcons.Next, null, Modifier.size(16.dp), tint = tone?.ink ?: SolanceDesign.textFaint)
+        if (enabled) Icon(SolIcons.Next, null, Modifier.size(16.dp), tint = toneInk)
     }
 }
 
@@ -197,14 +175,14 @@ fun FormRow(
 fun FormSwitch(label: String, on: Boolean, onChange: (Boolean) -> Unit, icon: ImageVector, modifier: Modifier = Modifier, detail: String? = null,
     enabled: Boolean = true, highlightDetail: Boolean = false) {
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(SolanceDesign.surface)
-            .toggleable(on, enabled, Role.Switch, onChange).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier.fillMaxWidth().clip(FieldShape).background(tonePanel)
+            .toggleable(on, enabled, Role.Switch, onChange).heightIn(min = 68.dp).padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = SolanceDesign.textDim)
+        Icon(icon, null, Modifier.size(24.dp), tint = toneInk)
         Column(Modifier.weight(1f)) {
-            Text(label, color = SolanceDesign.text, style = MaterialTheme.typography.bodyLarge)
-            if (detail != null) Text(detail, color = if (highlightDetail) accentInk else SolanceDesign.textDim,
+            Text(label, color = toneInk, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp))
+            if (detail != null) Text(detail, color = if (highlightDetail) toneInk else toneSoft,
                 style = if (highlightDetail) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall)
         }
         SolToggle(on)
@@ -216,7 +194,7 @@ fun FormSwitch(label: String, on: Boolean, onChange: (Boolean) -> Unit, icon: Im
 fun CategoryField(category: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     var open by rememberSaveable { mutableStateOf(false) }
     AnimatedContent(category, modifier, transitionSpec = { fadeIn(tween(SolMotion.MEDIUM)) togetherWith fadeOut(tween(SolMotion.SHORT)) }, label = "category") {
-        FormRow("Categoría", it, onClickLabel = "Cambiar categoría", leading = { CategoryBadge(it, size = 36.dp) }) { open = true }
+        FormRow("Categoría", it, onClickLabel = "Cambiar categoría", leading = { CategoryBadge(it, size = 42.dp) }) { open = true }
     }
     if (open) CategorySheet("Categoría", category, { onChange(it); open = false }, { open = false })
 }
@@ -251,28 +229,15 @@ fun CategorySheet(
 @Composable
 private fun CategoryTile(category: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(20.dp))
-            .background(if (active) categoryAccent(category).copy(alpha = .16f) else Color.Transparent)
+        modifier.clip(RoundedCornerShape(26.dp))
+            .background(if (active) SolanceDesign.surfaceAlt else Color.Transparent)
             .selectable(active, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 104.dp).padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        CategoryBadge(category, size = 50.dp, solid = active)
+        CategoryBadge(category, size = 60.dp)
         Text(category, color = if (active) SolanceDesign.text else SolanceDesign.textDim,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.sp), textAlign = TextAlign.Center, maxLines = 2)
-    }
-}
-
-/** Grupo de filas con el mismo fondo; separa cada una con una línea fina. */
-@Composable
-fun <T> RowGroup(items: List<T>, modifier: Modifier = Modifier, dividerStart: Int = 58, row: @Composable ColumnScope.(T) -> Unit) {
-    SolSurface(modifier.fillMaxWidth(), padded = false) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            items.forEachIndexed { index, item ->
-                if (index > 0) SolDivider(Modifier.padding(start = dividerStart.dp))
-                row(item)
-            }
-        }
     }
 }
 
@@ -303,7 +268,7 @@ private const val UNDO_MILLIS = 6_000L
 /** Base de los formularios con teclado propio: el botón principal siempre queda a la vista. */
 @Composable
 fun FormFooter(content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().clip(SlabShape).background(SolanceDesign.surface)
+    Modifier.fillMaxWidth().clip(SlabShape).background(if (SolanceDesign.isDark) SolanceDesign.surface else SolanceDesign.bg)
         .imePadding().navigationBarsPadding().padding(horizontal = 18.dp).padding(top = 18.dp, bottom = 12.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp), content = content,
 )

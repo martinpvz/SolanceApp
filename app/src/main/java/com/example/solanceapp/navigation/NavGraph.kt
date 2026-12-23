@@ -1,5 +1,6 @@
 package com.example.solanceapp.navigation
 
+import com.example.solanceapp.ui.components.LocalHolderName
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.example.solanceapp.ui.theme.fieldColor
@@ -52,7 +53,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -198,6 +198,7 @@ fun SolanceNavGraph(
 
     // Un tono por tarjeta para toda la app, aunque dos se hayan guardado del mismo color.
     val allCards by remember(planning) { planning.uiState.map { it.cards }.distinctUntilChanged() }.collectAsStateWithLifecycle(emptyList())
+    val holder by remember(planning) { planning.holderName }.collectAsStateWithLifecycle("")
     val field = fieldColor
     val fills = remember(allCards, field) { cardFills(allCards, field) }
 
@@ -215,7 +216,7 @@ fun SolanceNavGraph(
             })
         },
     ) {
-        CompositionLocalProvider(LocalCardFills provides fills) {
+        CompositionLocalProvider(LocalCardFills provides fills, LocalHolderName provides holder) {
                 NavHost(
                     navController = nav,
                     startDestination = Screen.Home.route,

@@ -115,6 +115,16 @@ class AppFlowTest {
         compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()
     }
 
+    private val verticalList = hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+
+    /** Inicio crea sus renglones al bajar: se llega hasta el que se busca y se aleja de la barra flotante. */
+    private fun scrollTo(text: String) {
+        compose.waitUntil(10_000) { compose.onAllNodes(verticalList).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(verticalList).performScrollToNode(hasText(text))
+        compose.onNode(verticalList).performTouchInput { swipe(center, center.copy(y = center.y - 200f), 400) }
+        waitFor(text)
+    }
+
     /** La barra solo lleva iconos: cada pestaña se nombra para los lectores de pantalla. */
     private fun tab(name: String) = compose.onNodeWithContentDescription(name).performClick()
 
@@ -161,7 +171,7 @@ class AppFlowTest {
         assertEquals(500.0, runBlocking { repository.getAllTransactions().first() }.single().amount, 0.0)
 
         tab("Movimientos")
-        waitFor("Total de 1 compra")
+        waitFor("Una sola compra en 7 días")
         tab("Análisis")
         waitFor("Ritmo de gasto")
         tab("Ajustes")
@@ -172,7 +182,8 @@ class AppFlowTest {
         compose.onNodeWithContentDescription("Volver").performClick()
         waitFor("Bloqueo de la app")
         tab("Inicio")
-        waitFor("Gastos activos")
+        scrollTo("Gastos activos")
+        compose.onNode(verticalList).performScrollToNode(hasText("Tarjeta prueba"))
 
         // La tarjeta viaja de Inicio a su detalle y de vuelta.
         compose.onAllNodesWithText("Tarjeta prueba").onFirst().performClick()
@@ -207,10 +218,7 @@ class AppFlowTest {
         runBlocking {
             listOf("Vuelos", "Playeras").forEach { repository.insertTransaction(Transaction(cardId = cardId, description = it, amount = 80.0, category = "Viajes")) }
         }
-        val list = hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
-        waitFor("Gastos activos")
-        compose.onNode(list).performScrollToNode(hasText("Gastos activos"))
-        waitFor("Ver todos")
+        scrollTo("Ver todos")
         compose.onNodeWithText("Ver todos").performClick()
         waitFor("Todos tus gastos activos")
         waitGone("Ver todos")
@@ -283,7 +291,9 @@ class AppFlowTest {
         addCard()
         compose.onAllNodesWithText("Tarjeta prueba").onFirst().performClick()
         waitFor("Debes en esta tarjeta")
-        compose.onNodeWithContentDescription("Eliminar tarjeta").performClick()
+        compose.onNodeWithContentDescription("Más opciones").performClick()
+        waitFor("Eliminar tarjeta")
+        compose.onNodeWithText("Eliminar tarjeta").performClick()
         compose.onNodeWithText("Eliminar").performClick()
         waitFor("Agrega tu primera tarjeta para empezar.")
         assertEquals(0, runBlocking { repository.getAllCards().first() }.size)

@@ -1,5 +1,10 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.ColorFilter
+import com.example.solanceapp.R
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.drawWithCache
@@ -37,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -55,11 +59,16 @@ import com.example.solanceapp.ui.theme.springTap
 import com.example.solanceapp.viewmodel.CardWithStats
 import kotlin.math.roundToInt
 
-/** Cara de una tarjeta: su degradado o, si es holográfica, su textura. */
+/** Nombre de quien usa la app, para escribirlo en sus tarjetas. */
+val LocalHolderName = staticCompositionLocalOf { "" }
+
+/** Cara de una tarjeta: metal líquido de su color o, si es holográfica, su propia textura. */
 @Composable
-internal fun Modifier.cardFace(gradientId: String?): Modifier {
-    val texture = CardColorPalette.texture(gradientId) ?: return background(cardBrush(gradientId))
-    return paint(painterResource(texture), contentScale = ContentScale.Crop)
+internal fun Modifier.cardFace(gradientId: String?, fill: Color = cardColor(gradientId)): Modifier {
+    val texture = CardColorPalette.texture(gradientId)
+    // La textura cromada, multiplicada por el color, da reflejos del mismo tono.
+    return background(fill).paint(painterResource(texture ?: R.drawable.holo_chrome), contentScale = ContentScale.Crop,
+        colorFilter = if (texture == null) remember(fill) { ColorFilter.tint(lerp(fill, Color.White, .12f), BlendMode.Modulate) } else null)
 }
 
 /**
@@ -75,14 +84,15 @@ fun CreditCardView(
     tilt: () -> Offset = { Offset.Zero },
     /** Señala que la tarjeta se puede voltear. */
     hint: Boolean = false,
-) = CompactText { CardFront(cardWithStats, modifier, tilt, hint) }
+    /** El nombre va en la tarjeta solo donde no está ya escrito arriba. */
+    showName: Boolean = true,
+) = CompactText { CardFront(cardWithStats, modifier, tilt, hint, showName) }
 
 @Composable
-private fun CardFront(cardWithStats: CardWithStats, modifier: Modifier, tilt: () -> Offset, hint: Boolean) {
+private fun CardFront(cardWithStats: CardWithStats, modifier: Modifier, tilt: () -> Offset, hint: Boolean, showName: Boolean) {
     val card = cardWithStats.card
-    val holo = CardColorPalette.texture(card.customGradientId) != null
-    val top = if (holo) SolInk else cardContentColor(card.customGradientId)
-    val bottom = if (holo) Color.White else top
+    val fill = cardFill(card)
+    val top = if (fill.luminance() > .2f) SolInk else Color.White
 
     Column(
         modifier = modifier
@@ -95,34 +105,32 @@ private fun CardFront(cardWithStats: CardWithStats, modifier: Modifier, tilt: ()
                 cameraDistance = 14f * density
             }
             .clip(CardShape)
-            .cardFace(card.customGradientId)
-            .cardFinish(tilt, holo)
+            .cardFace(card.customGradientId, fill)
+            .cardFinish(tilt)
             .border(2.dp, Color.White.copy(alpha = .5f), CardShape)
             .padding(horizontal = 22.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(46.dp).background(top, SunShape))
+            Box(Modifier.size(54.dp).background(top, SunShape))
             Spacer(Modifier.weight(1f))
             if (hint) Icon(SolIcons.Flip, null, Modifier.padding(end = 14.dp).size(22.dp), tint = top)
             NetworkMark(card.cardType, top)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(card.bankType.getDisplayName(), color = bottom, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                Text(card.cardNickname, color = bottom, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (showName) Text(card.cardNickname, color = Color.White, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (showName) card.bankType.getDisplayName() else LocalHolderName.current.ifBlank { card.bankType.getDisplayName() }, color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text("•• ${card.lastFourDigits}", color = bottom, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+            Text("•• ${card.lastFourDigits}", color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 1)
         }
     }
 }
 
 private val CardShape = RoundedCornerShape(30.dp)
 
-/** Pétalos grandes en relieve y reflejo que se desplaza con la inclinación. En las holográficas, la sombra que deja leer el nombre. */
-private fun Modifier.cardFinish(tilt: () -> Offset, holo: Boolean) = drawWithCache {
-    val petals = if (holo) null else petalPath(Offset(size.width * .9f, size.height * .94f), size.width * .40f)
-    val inner = if (holo) null else petalPath(Offset(size.width * .9f, size.height * .94f), size.width * .22f)
+/** Reflejo que se desplaza con la inclinación y la sombra que deja leer lo escrito abajo. */
+private fun Modifier.cardFinish(tilt: () -> Offset) = drawWithCache {
     val shade = Brush.verticalGradient(.45f to Color.Transparent, 1f to Color(0xE61A0420))
     // El reflejo es siempre el mismo y solo se recorre: no hace falta crearlo en cada cuadro.
     val gloss = Brush.linearGradient(
@@ -132,9 +140,6 @@ private fun Modifier.cardFinish(tilt: () -> Offset, holo: Boolean) = drawWithCac
     var hue = Int.MIN_VALUE
     var hologram: Brush = gloss
     onDrawWithContent {
-        if (petals != null && inner != null) {
-            drawPath(petals, Color.White.copy(alpha = .13f)); drawPath(inner, Color.White.copy(alpha = .13f))
-        }
         val t = tilt()
         val x = size.width * (0.28f + t.x * 0.75f)
         // Destello tornasol: los colores corren con la inclinación, como un holograma, en pasos que no se notan.
@@ -150,7 +155,7 @@ private fun Modifier.cardFinish(tilt: () -> Offset, holo: Boolean) = drawWithCac
             drawRect(gloss, Offset(-x, 0f))
             drawRect(hologram, Offset(-x, 0f), blendMode = BlendMode.Plus)
         }
-        if (holo) drawRect(shade)
+        drawRect(shade)
         drawContent()
     }
 }
@@ -170,7 +175,7 @@ fun FlippableCreditCard(cardWithStats: CardWithStats, modifier: Modifier = Modif
         modifier.springTap(onClickLabel = if (flipped) "Ver el frente" else "Ver fechas y límite") { haptics.tick(); flipped = !flipped }
             .graphicsLayer { rotationY = turn.value; cameraDistance = 16f * density },
     ) {
-        if (front) CreditCardView(cardWithStats, tilt = { tilt.value }, hint = true)
+        if (front) CreditCardView(cardWithStats, tilt = { tilt.value }, hint = true, showName = false)
         else CompactText { CardBack(cardWithStats, Modifier.graphicsLayer { rotationY = 180f }) }
     }
 }
@@ -178,10 +183,11 @@ fun FlippableCreditCard(cardWithStats: CardWithStats, modifier: Modifier = Modif
 @Composable
 private fun CardBack(cardWithStats: CardWithStats, modifier: Modifier) {
     val card = cardWithStats.card
-    val ink = cardContentColor(card.customGradientId)
-    val soft = cardSoftColor(card.customGradientId)
+    val tone = cardTone(card).let { it.copy(fill = it.pale(.4f)) }
+    val ink = tone.ink
+    val soft = ink
     Column(
-        modifier.fillMaxWidth().aspectRatio(1.62f).clip(CardShape).background(cardBrush(card.customGradientId)).border(2.dp, Color.White.copy(alpha = .5f), CardShape).padding(vertical = 20.dp),
+        modifier.fillMaxWidth().aspectRatio(1.62f).clip(CardShape).background(tone.fill).border(2.dp, Color.White.copy(alpha = .5f), CardShape).padding(vertical = 20.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Box(Modifier.fillMaxWidth().height(38.dp).background(Color.Black.copy(alpha = .55f)))
@@ -216,15 +222,5 @@ private fun NetworkMark(type: CardType, ink: Color) {
             "VISA", color = ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic,
         )
         CardType.AMERICAN_EXPRESS -> Text("AMEX", color = ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-    }
-}
-
-/** Miniatura de una tarjeta para listas y selectores. */
-@Composable
-fun CardThumb(gradientId: String?, modifier: Modifier = Modifier) {
-    val ink = cardContentColor(gradientId)
-    Canvas(modifier.size(width = 46.dp, height = 30.dp).clip(RoundedCornerShape(9.dp)).cardFace(gradientId)) {
-        drawRect(ink.copy(alpha = 0.35f), Offset(0f, size.height * 0.26f), Size(size.width, size.height * 0.16f))
-        drawCircle(ink.copy(alpha = 0.7f), size.height * 0.11f, Offset(size.width * 0.8f, size.height * 0.74f))
     }
 }

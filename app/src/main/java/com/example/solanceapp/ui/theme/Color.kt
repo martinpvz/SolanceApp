@@ -9,6 +9,11 @@ val SolOnAccent = SolInk
 /** El sol de Solance: el botón de agregar y los momentos que merecen cara. */
 val SolSun = Color(0xFFFFCB05)
 val SolLilac = Color(0xFFC9C4FF)
+val SolPink = Color(0xFFFF9BD8)
+val SolLime = Color(0xFFD8FF3E)
+val SolOrange = Color(0xFFFF6A3D)
+val SolMint = Color(0xFF7FEBC4)
+val SolSky = Color(0xFF7CC8FF)
 
 /**
  * Pareja de colores elegida en Ajustes. [field] cubre las pantallas grandes en modo claro (en oscuro
@@ -63,10 +68,10 @@ val SolDarkPalette = SolPalette(
 
 val SolLightPalette = SolPalette(
     isDark = false,
-    bg = Color(0xFFF1EFFA),
+    bg = Color(0xFFFFFFFF),
     bgElev = Color(0xFFF8F7FD),
-    surface = Color(0xFFFFFFFF),
-    surfaceAlt = Color(0xFFE4E0F4),
+    surface = Color(0xFFF1EFFA),
+    surfaceAlt = Color(0xFFE6E2F5),
     line = Color(0x14000000),
     lineStrong = Color(0x29000000),
     text = Color(0xFF0D0B1F),

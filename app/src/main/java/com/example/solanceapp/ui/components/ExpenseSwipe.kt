@@ -1,5 +1,9 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.ui.geometry.CornerRadius
+import com.example.solanceapp.ui.theme.SolInk
+import com.example.solanceapp.ui.theme.SolMint
+import com.example.solanceapp.ui.theme.SolOrange
 import com.example.solanceapp.utils.BillingPeriodUtils
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -101,20 +105,20 @@ fun ExpenseSwipeHint(modifier: Modifier = Modifier) {
     val state by actions.uiState.collectAsStateWithLifecycle()
     if (state.showHint) Text(
         "Desliza una compra a la derecha para pagarla completa o a la izquierda para eliminarla.", modifier,
-        color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall,
+        color = toneSoft, style = MaterialTheme.typography.bodyMedium,
     )
 }
 
 /**
- * Fila de una compra que se desliza: a la derecha la paga completa, a la izquierda la elimina.
+ * Fila o mosaico de una compra que se desliza: a la derecha la paga completa, a la izquierda la elimina.
  * La fila siempre regresa a su lugar; si cambia o desaparece es porque cambiaron los datos.
  * [content] recibe un modificador con las mismas acciones para lectores de pantalla.
  */
 @Composable
-fun ExpenseSwipe(transaction: Transaction, remaining: Double, content: @Composable (Modifier) -> Unit) {
+fun ExpenseSwipe(transaction: Transaction, remaining: Double, modifier: Modifier = Modifier.fillMaxWidth(), content: @Composable (Modifier) -> Unit) {
     val actions = LocalExpenseActions.current
     if (actions == null) {
-        content(Modifier)
+        Box(modifier, propagateMinConstraints = true) { content(Modifier) }
         return
     }
     // Un pago no puede ser anterior a su compra: las de fecha futura todavía no se pagan.
@@ -140,7 +144,7 @@ fun ExpenseSwipe(transaction: Transaction, remaining: Double, content: @Composab
         }
     }
     Box(
-        Modifier.fillMaxWidth().pointerInput(trigger) {
+        modifier.pointerInput(trigger) {
             detectHorizontalDragGestures(
                 onDragStart = { settling[0]?.cancel() },
                 onDragEnd = {
@@ -151,10 +155,11 @@ fun ExpenseSwipe(transaction: Transaction, remaining: Double, content: @Composab
                 onDragCancel = { settle() },
             ) { change, delta -> change.consume(); drag(delta) }
         },
+        propagateMinConstraints = true,
     ) {
         val direction by remember { derivedStateOf { offset.floatValue.compareTo(0f) } }
         if (direction != 0) SwipeAction(direction > 0, { offset.floatValue }, trigger, Modifier.matchParentSize())
-        Box(Modifier.offset { IntOffset(offset.floatValue.roundToInt(), 0) }) {
+        Box(Modifier.offset { IntOffset(offset.floatValue.roundToInt(), 0) }, propagateMinConstraints = true) {
             content(Modifier.semantics {
                 customActions = listOfNotNull(
                     if (canPay) CustomAccessibilityAction("Pagar completa") { pay(); true } else null,
@@ -169,21 +174,21 @@ fun ExpenseSwipe(transaction: Transaction, remaining: Double, content: @Composab
 @Composable
 private fun SwipeAction(paying: Boolean, offset: () -> Float, trigger: Float, modifier: Modifier) {
     val armed by remember(trigger) { derivedStateOf { abs(offset()) >= trigger } }
-    val tone = if (paying) SolanceDesign.positive else SolanceDesign.danger
-    val color by animateColorAsState(if (armed) tone else lerp(SolanceDesign.surfaceAlt, tone, .22f), label = "swipeColor")
-    val ink = if (armed) SolanceDesign.onColor(tone) else SolanceDesign.text
+    val tone = if (paying) SolMint else SolOrange
+    val color by animateColorAsState(if (armed) tone else lerp(LocalTone.current?.fill ?: SolanceDesign.bg, tone, .3f), label = "swipeColor")
+    val ink = if (armed) SolInk else toneInk
     Box(
         modifier.drawWithContent {
             val shown = offset()
             clipRect(left = if (shown > 0) 0f else size.width + shown, right = if (shown > 0) shown else size.width) {
-                drawRect(color)
+                drawRoundRect(color, cornerRadius = CornerRadius(24.dp.toPx()))
                 this@drawWithContent.drawContent()
             }
         },
         contentAlignment = if (paying) Alignment.CenterStart else Alignment.CenterEnd,
     ) {
         Column(Modifier.width(TRIGGER).fillMaxHeight(), Arrangement.Center, Alignment.CenterHorizontally) {
-            Icon(if (paying) SolIcons.Check else SolIcons.Delete, null, Modifier.size(22.dp), tint = ink)
+            Icon(if (paying) SolIcons.Check else SolIcons.Delete, null, Modifier.size(26.dp), tint = ink)
             Text(if (paying) "Pagar" else "Eliminar", Modifier.padding(top = 2.dp), color = ink, style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
     }

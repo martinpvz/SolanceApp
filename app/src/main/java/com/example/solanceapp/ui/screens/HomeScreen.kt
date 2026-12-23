@@ -1,11 +1,12 @@
 package com.example.solanceapp.ui.screens
 
-import androidx.compose.ui.platform.LocalConfiguration
+import com.example.solanceapp.ui.components.PillButton
+import com.example.solanceapp.ui.components.roundMoney
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.sp
@@ -16,8 +17,6 @@ import com.example.solanceapp.ui.components.SlabShape
 import com.example.solanceapp.ui.components.StillAmount
 import com.example.solanceapp.ui.components.tick
 import com.example.solanceapp.ui.theme.SolInk
-import com.example.solanceapp.ui.theme.SolLilac
-import com.example.solanceapp.ui.theme.SolSun
 import com.example.solanceapp.ui.theme.fieldTrack
 import com.example.solanceapp.ui.theme.solBrand
 import kotlinx.coroutines.delay
@@ -38,7 +37,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.solanceapp.ui.components.RowGroup
 import com.example.solanceapp.ui.components.UndoBar
 import com.example.solanceapp.viewmodel.HomeAlert
 import com.example.solanceapp.viewmodel.UndoAction
@@ -90,10 +88,8 @@ import com.example.solanceapp.ui.components.IconBtn
 import com.example.solanceapp.ui.components.LoadingIndicator
 import com.example.solanceapp.ui.components.MessageState
 import com.example.solanceapp.ui.components.MoneyDisplay
-import com.example.solanceapp.ui.components.SectionTitle
 import com.example.solanceapp.ui.components.SelectSheet
 import com.example.solanceapp.ui.components.TextLink
-import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.LocalHideAmounts
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.springTap
@@ -105,7 +101,6 @@ import com.example.solanceapp.viewmodel.CardWithStats
 import com.example.solanceapp.viewmodel.CardsUiState
 import com.example.solanceapp.viewmodel.CardsViewModel
 import java.time.LocalDate
-import java.time.ZoneId
 
 @Composable
 fun HomeScreen(
@@ -237,7 +232,7 @@ private fun HomeContent(
         contentPadding = PaddingValues(bottom = navigationBarInset() + SolanceDesign.tabBarSpace),
     ) {
         item(key = "top") {
-            HomeTopBar(state.userName, state.today, LocalHideAmounts.current, onToggleAmounts,
+            HomeTopBar(state.userName, LocalHideAmounts.current, onToggleAmounts,
                 onSearch = { onNavigateToAllTransactions(true) }, onProfile = onNavigateToSettings, Modifier.padding(top = statusBar))
         }
         item(key = "total") {
@@ -251,28 +246,19 @@ private fun HomeContent(
             CardSlab(slab, slabs.getOrNull(index - 1)?.tone?.fill ?: field, state.today, Modifier.rise(index),
                 onOpen = { onCardClick(slab.card.card.id) }, onPay = { onAddPaymentClick(slab.card.card.id) })
         }
-        item(key = "shortcuts") {
-            Box(Modifier.background(slabs.lastOrNull()?.tone?.fill ?: field).clip(SlabShape).background(sheet)) {
-                Shortcuts(
-                    Modifier.padding(top = 22.dp), canSort = cards.size > 1, onSort = { showSort = true }, onAddCard = onAddCardClick, planActions,
-                )
-            }
-        }
-        if (plan.pending.isNotEmpty()) item(key = "review") {
-            ReviewSection(plan.pending, Modifier.animateItem(), planActions.onOpenInbox, planActions.onReview, planActions.onSave)
-        }
-        if (plan.alerts.isNotEmpty()) item(key = "alerts") {
-            AlertSection(plan.alerts, Modifier.animateItem(), "Vale la pena revisar", 20.dp, planActions.onAlert, planActions.onDismissAlert)
-        }
-        if (plan.advice.size > 1) item(key = "advice") {
-            AdviceCard(plan.advice, Modifier.padding(horizontal = 20.dp).padding(top = 20.dp), planActions.onBuyWith)
-        }
-        // El más próximo ya está arriba, en grande.
-        if (upcoming.size > 1) item(key = "upcoming") {
-            Column(Modifier.padding(horizontal = 20.dp).padding(top = 24.dp)) {
-                SectionTitle("Próximos pagos", trailing = { TextLink("Ver meses", planActions.onOpenFuture) })
-                RowGroup(upcoming.drop(1), dividerStart = 60) { entry ->
-                    PaymentDueRow(entry, state.today, { onCardClick(entry.card.id) }, { onAddPaymentClick(entry.card.id) })
+        item(key = "tiles") {
+            // La hoja cubre el pie de la última placa; los mosaicos van casi de orilla a orilla.
+            Column(Modifier.background(slabs.lastOrNull()?.tone?.fill ?: field).clip(SlabShape).background(sheet).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val gutter = Modifier.padding(horizontal = 14.dp)
+                if (plan.pending.isNotEmpty()) ReviewTile(plan.pending, gutter, planActions.onOpenInbox, planActions.onReview, planActions.onSave)
+                if (plan.alerts.isNotEmpty()) AlertTiles(plan.alerts, Modifier, 14.dp, planActions.onAlert, planActions.onDismissAlert)
+                // El pago más próximo ya está arriba, en grande.
+                if (upcoming.size > 1) PaymentTiles(upcoming.drop(1), state.today, gutter, onCardClick, onAddPaymentClick)
+                if (plan.advice.size > 1) AdviceCard(plan.advice, gutter, planActions.onBuyWith)
+                PlanTiles(plan, gutter, planActions)
+                Row(gutter.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton("Agregar tarjeta", onAddCardClick, Modifier.weight(1f), tonal = true, icon = SolIcons.Add, fill = true)
+                    if (cards.size > 1) PillButton("Ordenar tarjetas", { showSort = true }, Modifier.weight(1f), tonal = true, icon = SolIcons.Sort, fill = true)
                 }
             }
         }
@@ -286,16 +272,15 @@ private fun HomeContent(
 }
 
 /** Una tarjeta en Inicio. [due] solo lo lleva la que toca pagar primero: es la única desplegada. */
-private class HomeSlab(val card: CardWithStats, val tone: CardTone, val due: DashboardCard?, val entry: DashboardCard?)
+private class HomeSlab(val card: CardWithStats, val tone: CardTone, val due: DashboardCard?)
 
 private fun homeSlabs(cards: List<CardWithStats>, upcoming: List<DashboardCard>, fills: Map<Long, Color>, field: Color): List<HomeSlab> {
     val next = upcoming.firstOrNull()
-    val byId = upcoming.associateBy { it.card.id }
     return cards.sortedByDescending { it.card.id == next?.card?.id }.map { card ->
         val fill = fills.getValue(card.card.id)
         val first = card.card.id == next?.card?.id
         // En oscuro solo se enciende la que hay que atender.
-        HomeSlab(card, if (SolanceDesign.isDark && !first) CardTone.dimmed(fill, field) else CardTone.of(fill), next.takeIf { first }, byId[card.card.id])
+        HomeSlab(card, if (SolanceDesign.isDark && !first) CardTone.dimmed(fill, field) else CardTone.of(fill), next.takeIf { first })
     }
 }
 
@@ -314,29 +299,24 @@ private fun CardSlab(slab: HomeSlab, behind: Color, today: LocalDate, modifier: 
     Box(modifier.fillMaxWidth().background(behind)) {
         Column(
             Modifier.fillMaxWidth().clip(SlabShape).background(tone.fill).clickable(onClickLabel = "Ver tarjeta", role = Role.Button, onClick = onOpen)
-                .padding(start = 26.dp, end = 22.dp, top = 22.dp, bottom = 24.dp),
+                .padding(start = 26.dp, end = 26.dp, top = 24.dp, bottom = if (slab.due == null) 22.dp else 26.dp),
         ) {
             val due = slab.due
             if (due == null) {
                 val credit = card.creditBalance > 0
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(card.card.cardNickname, Modifier.weight(1f), color = tone.ink, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    StillAmount(if (credit) card.creditBalance else card.outstandingBalance, 36.sp, tone.ink)
+                    Text(card.card.cardNickname, Modifier.weight(1f), color = tone.ink, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 38.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (credit) Text("a favor", color = tone.ink, style = MaterialTheme.typography.titleSmall)
+                    StillAmount(if (credit) card.creditBalance else card.outstandingBalance, 38.sp, tone.ink, cents = false)
                 }
-                val note = when {
-                    credit -> "A tu favor"
-                    slab.entry != null -> "Paga ${money(slab.entry.financials.nextStatement.amountToAvoidInterest)} antes del ${FormatUtils.formatDayMonth(slab.entry.financials.nextStatement.period.paymentDueDate)}"
-                    else -> null
-                }
-                if (note != null) Text(note, Modifier.padding(top = 2.dp), color = tone.ink, style = MaterialTheme.typography.titleSmall)
             } else {
                 val statement = due.financials.nextStatement
                 val days = FormatUtils.daysUntil(statement.period.paymentDueDate, today)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(card.card.cardNickname, Modifier.weight(1f), color = tone.ink, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(card.card.cardNickname, Modifier.weight(1f), color = tone.ink, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 38.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("•• ${card.card.lastFourDigits}", color = tone.ink, style = MaterialTheme.typography.titleMedium)
                 }
-                MoneyDisplay(statement.amountToAvoidInterest, Modifier.padding(top = 6.dp, bottom = 6.dp), size = 128.sp, color = tone.ink, countUp = false)
+                MoneyDisplay(statement.amountToAvoidInterest, Modifier.padding(top = 10.dp, bottom = 12.dp), size = 134.sp, color = tone.ink, countUp = false)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (days <= 3) Icon(SolIcons.Warning, null, Modifier.size(22.dp), tint = tone.ink)
                     Text(
@@ -345,13 +325,13 @@ private fun CardSlab(slab: HomeSlab, behind: Color, today: LocalDate, modifier: 
                             days == 0 -> "Vence hoy"
                             days == 1 -> "Vence mañana"
                             !statement.isClosed -> "Estimado, se paga el ${FormatUtils.formatDayMonth(statement.period.paymentDueDate)}"
-                            else -> "Págalos antes del ${FormatUtils.formatDayMonth(statement.period.paymentDueDate)}"
+                            else -> "Págalos antes\ndel ${FormatUtils.formatDayMonth(statement.period.paymentDueDate)}"
                         },
-                        Modifier.weight(1f), color = tone.ink, style = MaterialTheme.typography.titleMedium,
+                        Modifier.weight(1f), color = tone.ink, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     )
                     val haptics = LocalHapticFeedback.current
                     Row(
-                        Modifier.springTap { haptics.tick(); onPay() }.heightIn(min = 54.dp).clip(CircleShape).background(tone.ink).padding(start = 24.dp, end = 20.dp),
+                        Modifier.springTap { haptics.tick(); onPay() }.heightIn(min = 56.dp).clip(CircleShape).background(tone.ink).padding(start = 26.dp, end = 22.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text("Pagar", color = tone.fill, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp))
@@ -360,30 +340,6 @@ private fun CardSlab(slab: HomeSlab, behind: Color, today: LocalDate, modifier: 
                 }
             }
         }
-    }
-}
-
-/** Accesos a lo que no cabe en la barra, cada uno de su color. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun Shortcuts(modifier: Modifier, canSort: Boolean, onSort: () -> Unit, onAddCard: () -> Unit, actions: HomePlanActions) {
-    val haptics = LocalHapticFeedback.current
-    // En teléfonos angostos también caben de dos en dos.
-    val compact = LocalConfiguration.current.screenWidthDp < 400
-    @Composable
-    fun shortcut(label: String, icon: ImageVector, color: Color, onClick: () -> Unit) = Row(
-        Modifier.springTap { haptics.tick(); onClick() }.heightIn(min = 50.dp).clip(CircleShape).background(color).padding(start = if (compact) 11.dp else 15.dp, end = if (compact) 14.dp else 18.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 9.dp),
-    ) {
-        Icon(icon, null, Modifier.size(if (compact) 18.dp else 21.dp), tint = SolInk)
-        Text(label, color = SolInk, style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 14.sp else 15.sp), maxLines = 1)
-    }
-    FlowRow(modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        shortcut("Suscripciones", SolIcons.Subscription, SolLilac, actions.onOpenSubscriptions)
-        shortcut("Presupuestos", SolIcons.Budget, SolSun, actions.onOpenBudgets)
-        shortcut("Próximos meses", SolIcons.Calendar, Color(0xFFFF9BD8), actions.onOpenFuture)
-        shortcut("Agregar tarjeta", SolIcons.Card, Color(0xFFD8FF3E), onAddCard)
-        if (canSort) shortcut("Ordenar tarjetas", SolIcons.Sort, if (SolanceDesign.isDark) Color(0xFF7FE3FF) else Color.White, onSort)
     }
 }
 
@@ -407,7 +363,6 @@ private fun SortSheet(sort: CardSortOption, onSortChange: (CardSortOption) -> Un
 @Composable
 private fun HomeTopBar(
     name: String,
-    today: LocalDate,
     hidden: Boolean,
     onToggleAmounts: () -> Unit,
     onSearch: () -> Unit,
@@ -415,15 +370,10 @@ private fun HomeTopBar(
     modifier: Modifier,
 ) {
     val firstName = name.substringBefore(' ')
-    val date = remember(today) {
-        FormatUtils.formatWeekdayDate(today.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
-            .replaceFirstChar(Char::titlecase)
-    }
     Row(modifier.fillMaxWidth().padding(start = 26.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).springTap(onClickLabel = "Abrir ajustes", onClick = onProfile)) {
-            Text(if (firstName.isEmpty()) "Hola" else "Hola, $firstName", color = Color.White, style = MaterialTheme.typography.titleLarge,
+        Box(Modifier.weight(1f).heightIn(min = 48.dp).springTap(onClickLabel = "Abrir ajustes", onClick = onProfile), contentAlignment = Alignment.CenterStart) {
+            Text(if (firstName.isEmpty()) "Hola" else "Hola, $firstName", color = Color.White, style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(date, color = Color.White.copy(alpha = .84f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
         val pop = solBrand.pop
         IconBtn(if (hidden) SolIcons.EyeOff else SolIcons.Eye, if (hidden) "Mostrar montos" else "Ocultar montos", onToggleAmounts, filled = false, tint = pop)
@@ -439,15 +389,15 @@ private fun TotalBalance(cards: List<CardWithStats>, modifier: Modifier = Modifi
     val available = MoneyMath.sumMajor(cards.map { it.availableCredit })
     Column(
         modifier.fillMaxWidth().springTap(onClickLabel = "Ver análisis", onClick = onClick)
-            .padding(horizontal = 24.dp).padding(top = 26.dp, bottom = 30.dp),
+            .padding(horizontal = 26.dp).padding(top = 6.dp, bottom = 34.dp),
     ) {
-        Text(if (cards.size == 1) "Debes en tu tarjeta" else "Debes en total", color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp))
-        MoneyDisplay(used, Modifier.padding(top = 4.dp, bottom = 12.dp), size = 200.sp, color = solBrand.pop)
+        Text(if (cards.size == 1) "Debes en tu tarjeta" else "Debes en total", color = Color.White.copy(alpha = .82f), style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold))
+        MoneyDisplay(used, Modifier.padding(top = 10.dp, bottom = 26.dp), size = 200.sp, color = solBrand.pop, cents = false)
         if (limit > 0) {
             ProgressBar((used / limit).toFloat(), color = solBrand.pop, track = fieldTrack, height = 16.dp)
             FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Usas ${formatPercent(used / limit * 100)}", color = Color.White, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
-                Text("${money(available)} libres", color = Color.White, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
+                Text("${roundMoney(available)} libres", color = Color.White, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
             }
         }
     }

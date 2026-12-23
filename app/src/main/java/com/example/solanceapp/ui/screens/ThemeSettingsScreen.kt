@@ -1,5 +1,20 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.example.solanceapp.ui.components.TileRow
+import com.example.solanceapp.ui.components.BigTitle
+import com.example.solanceapp.ui.components.CardTone
+import com.example.solanceapp.ui.components.ColorScreen
+import com.example.solanceapp.ui.components.TileShape
+import com.example.solanceapp.ui.components.toneAction
+import com.example.solanceapp.ui.components.toneInk
+import com.example.solanceapp.ui.components.toneOnAction
+import com.example.solanceapp.ui.components.tonePanel
+import com.example.solanceapp.ui.theme.SolPink
+import com.example.solanceapp.ui.theme.fieldColor
+import com.example.solanceapp.ui.theme.navigationBarInset
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.example.solanceapp.ui.components.SunShape
 import com.example.solanceapp.ui.theme.SolBrand
 import com.example.solanceapp.ui.theme.SolBrands
@@ -14,15 +29,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -39,13 +51,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.example.solanceapp.data.preferences.ThemeMode
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
-import com.example.solanceapp.ui.components.Eyebrow
-import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.theme.SolDarkPalette
 import com.example.solanceapp.ui.theme.SolLightPalette
 import com.example.solanceapp.ui.theme.SolPalette
-import com.example.solanceapp.ui.theme.SolanceDesign
-import com.example.solanceapp.ui.theme.accentInk
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,27 +62,28 @@ fun ThemeSettingsScreen(preferencesRepository: UserPreferencesRepository, onNavi
     val accent by preferencesRepository.accentColorFlow.collectAsStateWithLifecycle(null)
     val scope = rememberCoroutineScope()
 
-    Column(Modifier.fillMaxSize().background(SolanceDesign.bg).safeDrawingPadding()) {
-        SolTopBar("Tema y color", onNavigateBack)
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Eyebrow("Modo")
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // La pantalla misma va cambiando con lo que se elige.
+    ColorScreen("Tema y color", onNavigateBack, CardTone(fieldColor, Color.White)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 32.dp + navigationBarInset())) {
+            BigTitle("Ponle", "tu color", modifier = Modifier.padding(horizontal = 10.dp), color = solBrand.pop, size = 128)
+            Text("Pareja de colores", Modifier.padding(horizontal = 10.dp).padding(top = 22.dp, bottom = 12.dp).semantics { heading() }, color = Color.White, style = MaterialTheme.typography.headlineMedium)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SolBrands.chunked(2).forEach { row ->
+                    TileRow {
+                        row.forEach { brand ->
+                            BrandOption(brand, accent == brand.name, Modifier.weight(1f).fillMaxHeight()) { scope.launch { preferencesRepository.setAccentColor(brand.name) } }
+                        }
+                    }
+                }
+            }
+            Text("Modo", Modifier.padding(horizontal = 10.dp).padding(top = 26.dp, bottom = 12.dp).semantics { heading() }, color = Color.White, style = MaterialTheme.typography.headlineMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     Triple(ThemeMode.SYSTEM, "Automático", listOf(SolDarkPalette, SolLightPalette)),
                     Triple(ThemeMode.DARK, "Oscuro", listOf(SolDarkPalette)),
                     Triple(ThemeMode.LIGHT, "Claro", listOf(SolLightPalette)),
                 ).forEach { (option, label, palettes) ->
                     ModeTile(label, palettes, mode == option, Modifier.weight(1f)) { scope.launch { preferencesRepository.setThemeMode(option) } }
-                }
-            }
-            Eyebrow("Pareja de colores", Modifier.padding(top = 32.dp))
-            Column(Modifier.padding(top = 12.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SolBrands.chunked(2).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { brand ->
-                            BrandOption(brand, accent == brand.name, Modifier.weight(1f)) { scope.launch { preferencesRepository.setAccentColor(brand.name) } }
-                        }
-                    }
                 }
             }
         }
@@ -85,28 +94,24 @@ fun ThemeSettingsScreen(preferencesRepository: UserPreferencesRepository, onNavi
 @Composable
 private fun ModeTile(label: String, palettes: List<SolPalette>, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(22.dp)).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier.clip(RoundedCornerShape(30.dp)).background(if (selected) toneAction else tonePanel).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(18.dp))
-                .border(2.dp, if (selected) accentInk else SolanceDesign.lineStrong, RoundedCornerShape(18.dp)),
-        ) {
+        Row(Modifier.fillMaxWidth().height(148.dp).clip(RoundedCornerShape(23.dp))) {
             val brand = solBrand
             palettes.forEach { palette ->
-                Column(Modifier.weight(1f).height(132.dp).background(if (palette.isDark) palette.bg else brand.field)) {
-                    Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.fillMaxWidth(.5f).height(6.dp).clip(CircleShape).background(Color.White))
-                        Box(Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(8.dp)).background(brand.pop))
-                    }
-                    val shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
-                    Box(Modifier.fillMaxWidth().background(SolSun, shape).padding(top = 30.dp)) {
-                        Box(Modifier.fillMaxWidth().height(30.dp).background(palette.bg, shape))
+                Column(Modifier.weight(1f).height(148.dp).background(if (palette.isDark) palette.bg else brand.field)) {
+                    Box(Modifier.padding(start = 10.dp, end = 10.dp, top = 22.dp).fillMaxWidth().height(28.dp).clip(RoundedCornerShape(9.dp)).background(brand.pop))
+                    Box(Modifier.weight(1f))
+                    // Dos placas y la hoja, como en Inicio.
+                    val shape = RoundedCornerShape(topStart = 15.dp, topEnd = 15.dp)
+                    Box(Modifier.fillMaxWidth().background(SolSun, shape).padding(top = 24.dp)) {
+                        Box(Modifier.fillMaxWidth().background(SolPink, shape).padding(top = 24.dp)) { Box(Modifier.fillMaxWidth().height(22.dp).background(palette.bg, shape)) }
                     }
                 }
             }
         }
-        Text(label, color = if (selected) SolanceDesign.text else SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
+        Text(label, Modifier.padding(bottom = 4.dp), color = if (selected) toneOnAction else toneInk, style = MaterialTheme.typography.titleSmall, maxLines = 1)
     }
 }
 
@@ -114,12 +119,11 @@ private fun ModeTile(label: String, palettes: List<SolPalette>, selected: Boolea
 @Composable
 private fun BrandOption(brand: SolBrand, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.border(3.dp, if (selected) SolanceDesign.text else Color.Transparent, RoundedCornerShape(34.dp)).padding(6.dp)
-            .clip(RoundedCornerShape(28.dp)).background(brand.field).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
+        modifier.clip(TileShape).background(brand.field).border(4.dp, if (selected) Color.White else Color.White.copy(alpha = .16f), TileShape).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(20.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Box(Modifier.size(52.dp).background(brand.pop, SunShape), contentAlignment = Alignment.Center) {
-            if (selected) Icon(SolIcons.Check, null, Modifier.size(20.dp), tint = SolInk)
+        Box(Modifier.padding(bottom = 22.dp).size(72.dp).background(brand.pop, SunShape), contentAlignment = Alignment.Center) {
+            if (selected) Icon(SolIcons.Check, null, Modifier.size(30.dp), tint = SolInk)
         }
         Text(brand.label, color = brand.pop, style = MaterialTheme.typography.headlineSmall)
     }

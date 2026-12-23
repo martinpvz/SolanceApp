@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,8 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.solanceapp.ui.theme.SolanceDesign
-import com.example.solanceapp.ui.theme.accentInk
 import com.example.solanceapp.ui.theme.springTap
 import com.example.solanceapp.utils.CardAdvice
 import com.example.solanceapp.utils.ForeignCurrency
@@ -43,16 +40,16 @@ fun AdviceHint(best: CardAdvice, selected: Boolean, category: String, modifier: 
     if (!best.fits) return
     Row(
         modifier.fillMaxWidth().then(if (selected) Modifier else Modifier.springTap(onClickLabel = "Usar esta tarjeta", onClick = onUse))
-            .clip(RoundedCornerShape(18.dp)).background(SolanceDesign.surface).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            .clip(FieldShape).background(tonePanel).heightIn(min = 68.dp).padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(if (selected) SolIcons.Check else SolIcons.Sparkle, null, Modifier.size(20.dp), tint = accentInk)
+        Icon(if (selected) SolIcons.Check else SolIcons.Sparkle, null, Modifier.size(24.dp), tint = toneInk)
         Column(Modifier.weight(1f)) {
             Text(if (selected) "Buena elección" else "Te conviene ${best.card.cardNickname} · ${best.card.lastFourDigits}",
-                color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall)
-            Text(best.reason(category), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
+                color = toneInk, style = MaterialTheme.typography.titleMedium)
+            Text(best.reason(category), color = toneSoft, style = MaterialTheme.typography.bodySmall)
         }
-        if (!selected) Text("Usar", color = accentInk, style = MaterialTheme.typography.labelLarge)
+        if (!selected) Text("Usar", color = toneInk, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -63,10 +60,10 @@ fun MoreDetails(state: AddTransactionUiState, viewModel: AddTransactionViewModel
     var open by rememberSaveable { mutableStateOf(false) }
     if (!open && !used) {
         FormRow("Etiquetas, reembolso u otra divisa", "Más detalles", modifier, "Mostrar más detalles",
-            leading = { Icon(SolIcons.Add, null, Modifier.size(20.dp), tint = SolanceDesign.textDim) }) { open = true }
+            leading = { Icon(SolIcons.Add, null, Modifier.size(24.dp), tint = toneInk) }) { open = true }
         return
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TagsField(state.tags, state.knownTags, state.tagDraft, viewModel::updateTagDraft, viewModel::addTag, viewModel::removeTag, modifier)
         FormSwitch("Me lo van a pagar", state.reimbursable, viewModel::setReimbursable, SolIcons.User, modifier,
             detail = "Queda en «Por cobrar» hasta que te lo paguen")
@@ -75,7 +72,7 @@ fun MoreDetails(state: AddTransactionUiState, viewModel: AddTransactionViewModel
         AnimatedVisibility(state.foreignCurrency != null) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val codes = (listOfNotNull(state.foreignCurrency) + ForeignCurrency.common).distinct()
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(codes.sortedBy { code -> ForeignCurrency.common.indexOf(code) }, key = { it }) { code ->
                         SolChip(code, state.foreignCurrency == code, { viewModel.updateForeignCurrency(code) })
                     }

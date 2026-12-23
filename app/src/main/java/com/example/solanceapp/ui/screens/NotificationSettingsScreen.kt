@@ -1,5 +1,19 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.layout.size
+import com.example.solanceapp.ui.components.BigAmount
+import com.example.solanceapp.ui.components.BigTitle
+import com.example.solanceapp.ui.components.ColorScreen
+import com.example.solanceapp.ui.components.FormSwitch
+import com.example.solanceapp.ui.components.Tile
+import com.example.solanceapp.ui.components.cardFill
+import com.example.solanceapp.ui.components.screenTone
+import com.example.solanceapp.ui.components.toneInk
+import com.example.solanceapp.ui.theme.SolOrange
+import com.example.solanceapp.ui.theme.SolSun
+import com.example.solanceapp.ui.theme.navigationBarInset
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.SolIcons
 import android.Manifest
@@ -10,20 +24,14 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,22 +43,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.ui.components.BigButton
-import com.example.solanceapp.ui.components.CardThumb
 import com.example.solanceapp.ui.components.IconBtn
 import com.example.solanceapp.ui.components.MessageDialog
 import com.example.solanceapp.ui.components.MessageState
-import com.example.solanceapp.ui.components.SolDivider
 import com.example.solanceapp.ui.components.SolSheet
-import com.example.solanceapp.ui.components.SolSurface
-import com.example.solanceapp.ui.components.SolToggle
-import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.utils.tryStart
 import com.example.solanceapp.viewmodel.CardViewModel
@@ -69,31 +70,13 @@ fun NotificationSettingsScreen(viewModel: CardViewModel, onNavigateBack: () -> U
     var editing by remember { mutableStateOf<CreditCard?>(null) }
     var editingAll by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(SolanceDesign.bg).safeDrawingPadding()) {
-        SolTopBar("Recordatorios", onNavigateBack)
-        LazyColumn(
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+    ColorScreen("Recordatorios", onNavigateBack, screenTone(SolSun)) {
+        LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 32.dp + navigationBarInset()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!allowed) item(key = "permission") { PermissionNotice { allowed = it } }
-            if (loaded?.isEmpty() == true) item(key = "empty") {
-                MessageState("Sin tarjetas", "Agrega una tarjeta para recibir avisos de corte y de pago.", icon = SolIcons.Card)
-            }
-            items(cards, key = { it.id }) { card ->
-                SolSurface(Modifier.fillMaxWidth(), onClick = { editing = card }) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        CardThumb(card.customGradientId)
-                        Column(Modifier.weight(1f)) {
-                            Text(card.cardNickname, color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium)
-                            Text(reminderSummary(card), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Icon(SolIcons.Next, null, tint = SolanceDesign.textFaint)
-                    }
-                }
-            }
-            if (cards.size > 1) item(key = "all") {
-                BigButton("Usar lo mismo en todas", { editingAll = true }, Modifier.fillMaxWidth(), outlined = true)
-            }
+            if (loaded?.isEmpty() == true) item(key = "empty") { MessageState("Sin tarjetas", "Agrega una tarjeta para recibir avisos de corte y de pago.") }
+            if (cards.isNotEmpty()) item(key = "title") { BigTitle("Te avisamos", "a tiempo", modifier = Modifier.padding(horizontal = 10.dp).padding(bottom = 20.dp)) }
+            items(cards, key = { it.id }) { card -> ReminderTile(card) { editing = card } }
+            if (cards.size > 1) item(key = "all") { BigButton("Usar lo mismo en todas", { editingAll = true }, Modifier.fillMaxWidth().padding(top = 8.dp), outlined = true) }
         }
     }
 
@@ -116,13 +99,26 @@ fun NotificationSettingsScreen(viewModel: CardViewModel, onNavigateBack: () -> U
 
 private fun days(count: Int) = if (count == 1) "1 día" else "$count días"
 
-private fun reminderSummary(card: CreditCard): String {
-    if (!card.notificationsEnabled) return "Sin avisos"
-    val parts = listOfNotNull(
-        "corte ${days(card.daysBeforeCutoff)} antes".takeIf { card.notifyBeforeCutoff },
-        "pago ${days(card.daysBeforePayment)} antes".takeIf { card.notifyBeforePayment },
-    )
-    return if (parts.isEmpty()) "Sin avisos" else parts.joinToString(" · ").replaceFirstChar(Char::titlecase)
+/** Cuántos días antes avisa cada tarjeta, en grande. */
+@Composable
+private fun ReminderTile(card: CreditCard, onClick: () -> Unit) {
+    val cutoff = card.daysBeforeCutoff.takeIf { card.notificationsEnabled && card.notifyBeforeCutoff }
+    val payment = card.daysBeforePayment.takeIf { card.notificationsEnabled && card.notifyBeforePayment }
+    Tile(cardFill(card), Modifier.fillMaxWidth(), onClick = onClick, onClickLabel = "Cambiar recordatorios") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(card.cardNickname, Modifier.weight(1f), color = toneInk, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(if (cutoff == null && payment == null) SolIcons.EyeOff else SolIcons.BellRinging, null, Modifier.size(28.dp), tint = toneInk)
+        }
+        if (cutoff == null && payment == null) Text("Sin avisos", Modifier.padding(top = 4.dp), color = toneInk, style = MaterialTheme.typography.titleMedium)
+        else Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf(cutoff to "del corte", payment to "del pago").forEach { (count, what) ->
+                if (count != null) Column(Modifier.weight(1f)) {
+                    BigAmount("$count", size = 88.sp, color = toneInk, spoken = "$count")
+                    Text((if (count == 1) "día antes " else "días antes ") + what, Modifier.padding(top = 3.dp), color = toneInk, style = MaterialTheme.typography.titleSmall)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -138,16 +134,13 @@ private fun PermissionNotice(onResult: (Boolean) -> Unit) {
             (context as? Activity)?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == false
         ) openSettings()
     }
-    SolSurface(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Los avisos están apagados", color = SolanceDesign.warning, style = MaterialTheme.typography.titleLarge)
-            Text("Sin este permiso no podemos recordarte tus fechas de corte y de pago.", color = SolanceDesign.textDim,
-                style = MaterialTheme.typography.bodyMedium)
-            BigButton("Permitir avisos", {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) request.launch(Manifest.permission.POST_NOTIFICATIONS)
-                else openSettings()
-            }, Modifier.fillMaxWidth())
-        }
+    Tile(SolOrange, Modifier.fillMaxWidth().padding(bottom = 10.dp), lit = true) {
+        Text("Los avisos están apagados", color = toneInk, style = MaterialTheme.typography.headlineLarge)
+        Text("Sin este permiso no podemos recordarte tus fechas de corte y de pago.", Modifier.padding(top = 4.dp, bottom = 14.dp), color = toneInk, style = MaterialTheme.typography.titleSmall)
+        BigButton("Permitir avisos", {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) request.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else openSettings()
+        }, Modifier.fillMaxWidth())
     }
 }
 
@@ -155,45 +148,26 @@ private fun PermissionNotice(onResult: (Boolean) -> Unit) {
 private fun ReminderSheet(title: String, initial: CreditCard, action: String, onDismiss: () -> Unit, onSave: (CreditCard) -> Unit) {
     var draft by remember { mutableStateOf(initial) }
     SolSheet(title, onDismiss) {
-        ToggleRow("Recibir avisos", draft.notificationsEnabled) { draft = draft.copy(notificationsEnabled = it) }
-        AnimatedVisibility(draft.notificationsEnabled) {
-            Column {
-                SolDivider()
-                ToggleRow("Antes del corte", draft.notifyBeforeCutoff) { draft = draft.copy(notifyBeforeCutoff = it) }
-                AnimatedVisibility(draft.notifyBeforeCutoff) {
-                    DaysStepper(draft.daysBeforeCutoff) { draft = draft.copy(daysBeforeCutoff = it) }
-                }
-                SolDivider()
-                ToggleRow("Antes del pago", draft.notifyBeforePayment) { draft = draft.copy(notifyBeforePayment = it) }
-                AnimatedVisibility(draft.notifyBeforePayment) {
-                    DaysStepper(draft.daysBeforePayment) { draft = draft.copy(daysBeforePayment = it) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FormSwitch("Recibir avisos", draft.notificationsEnabled, { draft = draft.copy(notificationsEnabled = it) }, SolIcons.BellRinging)
+            AnimatedVisibility(draft.notificationsEnabled) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FormSwitch("Antes del corte", draft.notifyBeforeCutoff, { draft = draft.copy(notifyBeforeCutoff = it) }, SolIcons.Calendar)
+                    AnimatedVisibility(draft.notifyBeforeCutoff) { DaysStepper(draft.daysBeforeCutoff) { draft = draft.copy(daysBeforeCutoff = it) } }
+                    FormSwitch("Antes del pago", draft.notifyBeforePayment, { draft = draft.copy(notifyBeforePayment = it) }, SolIcons.Payment)
+                    AnimatedVisibility(draft.notifyBeforePayment) { DaysStepper(draft.daysBeforePayment) { draft = draft.copy(daysBeforePayment = it) } }
                 }
             }
+            BigButton(action, { onSave(draft) }, Modifier.fillMaxWidth().padding(top = 8.dp))
         }
-        BigButton(action, { onSave(draft) }, Modifier.fillMaxWidth().padding(top = 16.dp))
-    }
-}
-
-@Composable
-private fun ToggleRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 60.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, Modifier.weight(1f), color = SolanceDesign.text, style = MaterialTheme.typography.bodyLarge)
-        SolToggle(on)
     }
 }
 
 @Composable
 private fun DaysStepper(value: Int, onChange: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Con cuánta anticipación", Modifier.weight(1f), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
-        IconBtn(SolIcons.Remove, "Un día menos", { if (value > 1) onChange(value - 1) },
-            tint = if (value > 1) SolanceDesign.text else SolanceDesign.textFaint)
-        Text(days(value), Modifier.widthIn(min = 72.dp), color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center)
-        IconBtn(SolIcons.Add, "Un día más", { if (value < 15) onChange(value + 1) },
-            tint = if (value < 15) SolanceDesign.text else SolanceDesign.textFaint)
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        IconBtn(SolIcons.Remove, "Un día menos", { onChange(value - 1) }, enabled = value > 1)
+        Text(days(value), color = SolanceDesign.text, style = MaterialTheme.typography.displaySmall)
+        IconBtn(SolIcons.Add, "Un día más", { onChange(value + 1) }, enabled = value < 15)
     }
 }

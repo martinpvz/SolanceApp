@@ -1,5 +1,9 @@
 package com.example.solanceapp.ui.components
 
+import com.example.solanceapp.ui.theme.SolLime
+import com.example.solanceapp.ui.theme.SolOrange
+import com.example.solanceapp.ui.theme.SolPink
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.requiredSize
 import com.example.solanceapp.ui.theme.SolInk
 import com.example.solanceapp.ui.theme.SolLilac
@@ -79,7 +83,7 @@ enum class MainTab(val label: String, val icon: ImageVector, val activeIcon: Ima
 enum class AddAction(val label: String, val detail: String, val icon: ImageVector) {
     PURCHASE("Compra", "Algo que pagaste con tarjeta", SolIcons.Purchase),
     PAYMENT("Pago", "Un abono a tu tarjeta", SolIcons.Payment),
-    REFUND("Devolución o cashback", "Dinero que regresó a tu tarjeta", SolIcons.Undo),
+    REFUND("Devolución o cashback", "Dinero que regresó", SolIcons.Undo),
     SUBSCRIPTION("Suscripción", "Un cargo que se repite", SolIcons.Subscription),
     CARD("Tarjeta", "Otra tarjeta de crédito", SolIcons.Card),
 }
@@ -128,33 +132,37 @@ fun MainScaffold(
 /** Cada alta tiene su color, para encontrarla sin leer. */
 private val AddAction.color: Color
     get() = when (this) {
-        AddAction.PURCHASE -> Color(0xFFD8FF3E)
-        AddAction.PAYMENT -> Color(0xFFFF9BD8)
+        AddAction.PURCHASE -> SolLime
+        AddAction.PAYMENT -> SolPink
         AddAction.REFUND -> SolSun
         AddAction.SUBSCRIPTION -> SolLilac
-        AddAction.CARD -> Color(0xFFFF8A6B)
+        AddAction.CARD -> SolOrange
     }
 
+/** Mosaico de altas: la compra es la más grande porque es la de todos los días. */
 @Composable
 private fun AddMenu(onAdd: (AddAction) -> Unit) {
     val haptics = LocalHapticFeedback.current
+    val add = { action: AddAction -> haptics.tick(); onAdd(action) }
+    Column(Modifier.widthIn(max = 400.dp).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AddTile(AddAction.PURCHASE, 156, true, Modifier.fillMaxWidth(), add)
+        AddAction.entries.drop(1).chunked(2).forEach { row ->
+            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { AddTile(it, 132, false, Modifier.weight(1f).fillMaxHeight(), add) } }
+        }
+    }
+}
+
+@Composable
+private fun AddTile(action: AddAction, height: Int, big: Boolean, modifier: Modifier, onAdd: (AddAction) -> Unit) {
+    val tone = litTone(action.color)
     Column(
-        Modifier.widthIn(max = 380.dp).fillMaxWidth().clip(RoundedCornerShape(36.dp))
-            .background(SolanceDesign.surface).verticalScroll(rememberScrollState()).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier.springTap { onAdd(action) }.clip(RoundedCornerShape(36.dp)).background(tone.fill).heightIn(min = height.dp).padding(20.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        AddAction.entries.forEach { action ->
-            Row(
-                Modifier.fillMaxWidth().springTap { haptics.tick(); onAdd(action) }.clip(RoundedCornerShape(27.dp)).background(action.color)
-                    .heightIn(min = 72.dp).padding(horizontal = 18.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Icon(action.icon, null, Modifier.size(28.dp), tint = SolInk)
-                Column(Modifier.weight(1f)) {
-                    Text(action.label, color = SolInk, style = MaterialTheme.typography.headlineSmall)
-                    Text(action.detail, color = SolInk.copy(alpha = .82f), style = MaterialTheme.typography.bodySmall)
-                }
-            }
+        Icon(action.icon, null, Modifier.size(if (big) 44.dp else 32.dp), tint = tone.ink)
+        Column(Modifier.padding(top = 12.dp)) {
+            Text(action.label, color = tone.ink, style = if (big) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall)
+            Text(action.detail, color = tone.ink, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -166,14 +174,14 @@ private fun FloatingTabBar(
 ) {
     val haptics = LocalHapticFeedback.current
     BoxWithConstraints(
-        modifier.widthIn(max = 420.dp).fillMaxWidth().shadow(14.dp, CircleShape).background(if (SolanceDesign.isDark) Color.Black else SolInk, CircleShape)
-            .border(1.dp, Color.White.copy(alpha = if (SolanceDesign.isDark) .14f else 0f), CircleShape).padding(8.dp).height(54.dp),
+        modifier.widthIn(max = 356.dp).fillMaxWidth().shadow(14.dp, CircleShape).background(if (SolanceDesign.isDark) Color.Black else SolInk, CircleShape)
+            .border(1.dp, Color.White.copy(alpha = if (SolanceDesign.isDark) .14f else 0f), CircleShape).padding(8.dp).height(52.dp),
     ) {
         val center = 76.dp
         val tabWidth = (maxWidth - center) / MainTab.entries.size
         // El botón central ocupa un hueco entre la segunda y la tercera pestaña.
         val x by animateDpAsState(tabWidth * active.ordinal + if (active.ordinal >= 2) center else 0.dp, spring(.68f, 380f), label = "tabIndicator")
-        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(tabWidth).fillMaxHeight().clip(CircleShape).background(Color.White))
+        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(tabWidth).fillMaxHeight(), contentAlignment = Alignment.Center) { Box(Modifier.size(52.dp).background(Color.White, CircleShape)) }
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             MainTab.entries.forEach { tab ->
                 if (tab.ordinal == 2) AddButton(menuOpen, { haptics.tick(); onToggleMenu() }, Modifier.width(center))
@@ -184,7 +192,7 @@ private fun FloatingTabBar(
                     Modifier.width(tabWidth).fillMaxHeight().clip(CircleShape)
                         .selectable(selected, role = Role.Tab) { haptics.tick(); onChange(tab) },
                     contentAlignment = Alignment.Center,
-                ) { Icon(if (selected) tab.activeIcon else tab.icon, tab.label, Modifier.size(25.dp).graphicsLayer { scaleX = scale; scaleY = scale }, tint = tint) }
+                ) { Icon(if (selected) tab.activeIcon else tab.icon, tab.label, Modifier.size(27.dp).graphicsLayer { scaleX = scale; scaleY = scale }, tint = tint) }
             }
         }
     }

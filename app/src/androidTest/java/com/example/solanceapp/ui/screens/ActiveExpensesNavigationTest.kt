@@ -45,8 +45,8 @@ class ActiveExpensesNavigationTest {
             }
         }
         compose.onNodeWithText("Hotel").assertDoesNotExist()
-        compose.onNodeWithTag("active-preview-1").assertHeightIsEqualTo(androidx.compose.ui.unit.Dp(84f))
-        compose.onNodeWithTag("active-preview-3").assertHeightIsEqualTo(androidx.compose.ui.unit.Dp(84f))
+        compose.onNodeWithTag("active-preview-1").assertHeightIsEqualTo(androidx.compose.ui.unit.Dp(70f))
+        compose.onNodeWithTag("active-preview-3").assertHeightIsEqualTo(androidx.compose.ui.unit.Dp(70f))
         compose.onNodeWithText("Ver todos").performClick()
         compose.onNodeWithText("Todos tus gastos activos").assertIsDisplayed()
         compose.onNodeWithText("Todas").assertIsSelected()

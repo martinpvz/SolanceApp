@@ -1,5 +1,11 @@
 package com.example.solanceapp.ui.theme
 
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.LayoutModifier
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -40,7 +46,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.platform.LocalContext
@@ -147,21 +152,36 @@ fun Modifier.screenInsets(): Modifier =
 fun navigationBarInset(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
 /** Reduce el contenido lo justo para que quepa, en lugar de cortarlo. Nunca lo agranda. */
-fun Modifier.shrinkToFit(): Modifier = layout { measurable, constraints ->
-    val content = measurable.measure(Constraints())
-    val fit = minOf(
-        1f,
-        if (constraints.hasBoundedWidth && content.width > 0) constraints.maxWidth / content.width.toFloat() else 1f,
-        if (constraints.hasBoundedHeight && content.height > 0) constraints.maxHeight / content.height.toFloat() else 1f,
-    )
-    val width = (content.width * fit).toInt().coerceIn(constraints.minWidth, constraints.maxWidth)
-    val height = (content.height * fit).toInt().coerceIn(constraints.minHeight, constraints.maxHeight)
-    layout(width, height) {
-        // Si el espacio mínimo es más alto que el contenido, queda centrado y no pegado arriba.
-        content.placeWithLayer(0, ((height - content.height * fit) / 2).toInt().coerceAtLeast(0)) {
-            scaleX = fit; scaleY = fit
-            transformOrigin = TransformOrigin(0f, 0f)
+fun Modifier.shrinkToFit(): Modifier = this then ShrinkToFit
+
+private object ShrinkToFit : LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val content = measurable.measure(Constraints())
+        val fit = minOf(
+            1f,
+            if (constraints.hasBoundedWidth && content.width > 0) constraints.maxWidth / content.width.toFloat() else 1f,
+            if (constraints.hasBoundedHeight && content.height > 0) constraints.maxHeight / content.height.toFloat() else 1f,
+        )
+        val width = (content.width * fit).toInt().coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = (content.height * fit).toInt().coerceIn(constraints.minHeight, constraints.maxHeight)
+        return layout(width, height) {
+            // Si el espacio mínimo es más alto que el contenido, queda centrado y no pegado arriba.
+            content.placeWithLayer(0, ((height - content.height * fit) / 2).toInt().coerceAtLeast(0)) {
+                scaleX = fit; scaleY = fit
+                transformOrigin = TransformOrigin(0f, 0f)
+            }
         }
+    }
+
+    // Para igualar la altura de dos mosaicos se pregunta cuánto mide esto sin dibujarlo.
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int) = height(measurable, width)
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int) = height(measurable, width)
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int) = measurable.maxIntrinsicWidth(Constraints.Infinity)
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int) = 0
+
+    private fun height(measurable: IntrinsicMeasurable, width: Int): Int {
+        val content = measurable.maxIntrinsicWidth(Constraints.Infinity).coerceAtLeast(1)
+        return kotlin.math.ceil(measurable.maxIntrinsicHeight(Constraints.Infinity) * minOf(1f, width / content.toFloat())).toInt()
     }
 }
 

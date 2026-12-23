@@ -15,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.utils.FormatUtils
 import java.time.Instant
 import java.time.LocalTime
@@ -42,7 +41,7 @@ fun DateField(
             else -> FormatUtils.formatLongDate(value)
         },
         modifier, onClickLabel = "Cambiar fecha", enabled = enabled,
-        leading = { Icon(SolIcons.Calendar, null, Modifier.size(20.dp), tint = LocalTone.current?.ink ?: SolanceDesign.textDim) },
+        leading = { Icon(SolIcons.Calendar, null, Modifier.size(24.dp), tint = toneInk) },
     ) { showPicker = true }
 
     if (showPicker) {

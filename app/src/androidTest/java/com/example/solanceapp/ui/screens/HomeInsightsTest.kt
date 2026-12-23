@@ -44,7 +44,7 @@ class HomeInsightsTest {
             }
         }
         compose.onNodeWithText("Panorama financiero").assertIsDisplayed()
-        compose.onNodeWithText("sep 26").assertExists()
+        compose.onAllNodesWithContentDescription("sep 26: compras", substring = true).onFirst().assertExists()
         compose.onNodeWithText("Explorar movimientos").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(true, opened) }
     }

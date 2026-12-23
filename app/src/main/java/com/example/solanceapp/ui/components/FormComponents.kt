@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalDensity
@@ -78,16 +81,16 @@ fun groupThousands(raw: String): String {
 /** Monto que se está capturando. Llena el ancho y cada cifra entra desde abajo al teclearla. */
 @Composable
 fun AmountEntry(
-    amount: String, caption: String?, modifier: Modifier = Modifier, captionColor: Color = SolanceDesign.textDim,
-    color: Color = SolanceDesign.text, size: TextUnit = 132.sp,
+    amount: String, caption: String?, modifier: Modifier = Modifier, captionColor: Color = toneInk,
+    color: Color = toneInk, size: TextUnit = 150.sp,
 ) {
     val shown = groupThousands(amount.ifBlank { "0" })
     val style = MaterialTheme.typography.displayLarge.copy(fontSize = size, lineHeight = size * 1.2f)
     val tone = if (amount.isBlank()) color.copy(alpha = .38f) else color
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.fillMaxWidth()) {
         // Solo la altura de las cifras: el aire que trae la letra separaría demasiado lo que va debajo.
         val height = with(LocalDensity.current) { size.toDp() }
-        Box(Modifier.fillMaxWidth().height(height).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(height).padding(horizontal = 24.dp), contentAlignment = Alignment.CenterStart) {
             Row(Modifier.wrapContentHeight(unbounded = true).shrinkToFit().clearAndSetSemantics { contentDescription = "Monto: $$shown pesos" },
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("$", color = tone, style = style)
@@ -102,7 +105,7 @@ fun AmountEntry(
                 SideEffect { ready[0] = amount.isNotBlank() || ready[0] }
             }
         }
-        if (caption != null) Text(caption, Modifier.padding(top = 4.dp), color = captionColor, style = MaterialTheme.typography.bodyMedium)
+        if (caption != null) Text(caption, Modifier.padding(horizontal = 26.dp).padding(top = 6.dp), color = captionColor, style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -132,7 +135,7 @@ fun NumericKeypad(onPress: (String) -> Unit, modifier: Modifier = Modifier) {
                             .springTap {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onPress(key)
-                            }.clip(RoundedCornerShape(24.dp)).background(if (SolanceDesign.isDark) SolanceDesign.surfaceAlt else SolanceDesign.bg),
+                            }.clip(RoundedCornerShape(24.dp)).background(if (SolanceDesign.isDark) SolanceDesign.surfaceAlt else SolanceDesign.surface),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (key == "back") Icon(SolIcons.Backspace, null, Modifier.size(24.dp), tint = SolanceDesign.text)
@@ -152,6 +155,26 @@ internal fun handleKeypad(key: String, current: String, set: (String) -> Unit) {
     }
 }
 
+/**
+ * Formulario con un monto: la pantalla se pinta del color [fill], el de la tarjeta elegida, y el teclado
+ * vive en una hoja que sube desde abajo.
+ */
+@Composable
+internal fun AmountScreen(
+    title: String, onBack: () -> Unit, fill: Color, amount: String, caption: String?, subtitle: String? = null,
+    actions: @Composable () -> Unit = {}, footer: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit,
+) {
+    val shown by animateColorAsState(fill, tween(SolMotion.LONG), label = "formFill")
+    val tone = remember(shown) { CardTone.of(shown) }
+    Column(Modifier.fillMaxSize()) {
+        ColorScreen(title, onBack, tone, Modifier.weight(1f), subtitle, actions) {
+            AmountEntry(amount, caption, Modifier.padding(bottom = 8.dp))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        }
+        Box(Modifier.background(shown)) { FormFooter { footer() } }
+    }
+}
+
 /** Campo de texto. La etiqueta queda dentro y nunca desaparece al escribir. */
 @Composable
 fun SolField(
@@ -168,11 +191,12 @@ fun SolField(
     enabled: Boolean = true,
     imeAction: ImeAction = ImeAction.Next,
     visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+    minLines: Int = 1,
     onDone: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val tone = LocalTone.current
-    val dim = tone?.ink ?: SolanceDesign.textDim
+    val dim = toneSoft
     val border by animateColorAsState(
         when {
             error != null -> tone?.ink ?: SolanceDesign.danger
@@ -186,9 +210,11 @@ fun SolField(
             value = value,
             onValueChange = onValueChange,
             enabled = enabled,
-            singleLine = true,
+            singleLine = minLines == 1,
+            minLines = minLines,
+            maxLines = minLines * 2 - 1,
             cursorBrush = SolidColor(tone?.ink ?: accentInk),
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = tone?.ink ?: SolanceDesign.text),
+            textStyle = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, color = tone?.ink ?: SolanceDesign.text),
             visualTransformation = visualTransformation,
             keyboardActions = KeyboardActions(onDone = { onDone?.invoke(); defaultKeyboardAction(ImeAction.Done) }),
             keyboardOptions = KeyboardOptions(
@@ -204,28 +230,28 @@ fun SolField(
                 },
         ) { field ->
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp))
-                    .background(tone?.panel ?: SolanceDesign.surface).border(1.5.dp, border, RoundedCornerShape(18.dp))
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(FieldShape)
+                    .background(tone?.panel ?: SolanceDesign.surface).border(2.5.dp, border, FieldShape)
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = dim)
+                if (icon != null) Icon(icon, null, Modifier.size(24.dp), tint = tone?.ink ?: SolanceDesign.text)
                 Column(Modifier.weight(1f)) {
-                    Text(label, Modifier.clearAndSetSemantics { }, color = if (error != null) SolanceDesign.danger else dim,
-                        style = MaterialTheme.typography.labelSmall)
+                    Text(label, Modifier.clearAndSetSemantics { }, color = if (error != null) tone?.ink ?: SolanceDesign.danger else dim,
+                        style = MaterialTheme.typography.labelMedium)
                     Row {
-                        if (prefix != null) Text(prefix, color = dim, style = MaterialTheme.typography.bodyLarge)
+                        if (prefix != null) Text(prefix, color = dim, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp))
                         Box(Modifier.weight(1f)) {
                             if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, Modifier.clearAndSetSemantics { },
-                                color = SolanceDesign.textFaint, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                                color = toneSoft.copy(alpha = .62f), style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), maxLines = 1)
                             field()
                         }
                     }
                 }
             }
         }
-        if (error != null) Text(error, Modifier.padding(start = 16.dp), color = SolanceDesign.danger, style = MaterialTheme.typography.bodySmall)
+        if (error != null) Text(error, Modifier.padding(start = 18.dp), color = tone?.ink ?: SolanceDesign.danger, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -245,7 +271,7 @@ fun SavedOverlay(visible: Boolean, onFinished: () -> Unit) {
         onFinished()
     }
     Box(
-        Modifier.fillMaxSize().background(SolanceDesign.bg.copy(alpha = 0.82f)).semantics { contentDescription = "Guardado" }
+        Modifier.fillMaxSize().background((LocalTone.current?.fill ?: SolanceDesign.bg).copy(alpha = 0.86f)).semantics { contentDescription = "Guardado" }
             // Ya se guardó: nada de lo que está debajo debe responder.
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
         contentAlignment = Alignment.Center,

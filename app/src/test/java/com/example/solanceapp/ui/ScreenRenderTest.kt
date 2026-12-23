@@ -1,6 +1,9 @@
 package com.example.solanceapp.ui
 
-import com.example.solanceapp.ui.components.resolveCardGradient
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import com.example.solanceapp.ui.components.cardColor
 import com.example.solanceapp.ui.components.CardTone
 import com.example.solanceapp.ui.components.Celebration
 import com.example.solanceapp.viewmodel.HomeAlert
@@ -186,7 +189,8 @@ class HomeRenderTest : ScreenRenderer() {
 
     @Test @Config(qualifiers = TALL) fun analysisPastMonth() {
         val vm = viewModel(); show { AnalysisScreen(vm, {}, {}) }
-        compose.onNodeWithContentDescription("Mes anterior").performClick(); settle(); capture("analysis_past")
+        compose.onNodeWithContentDescription("Elegir mes").performClick(); settle(); capture("month_sheet")
+        compose.onAllNodes(hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.Selected, false) and hasAnyAncestor(isRoot())).onLast().performClick(); settle(); capture("analysis_past")
         compose.onNodeWithText("Tu posición actual").assertDoesNotExist()
     }
 
@@ -374,7 +378,7 @@ class PlanningRenderTest : ScreenRenderer() {
     @Test fun cardBack() {
         val vm = CardDetailViewModel(repository, mockk(relaxed = true), handle("cardId" to 1L))
         show { CardDetailScreen(vm, {}, {}, {}, { _, _, _ -> }) }
-        compose.onAllNodesWithText("Oro diario").onLast().performClick(); settle(); capture("card_back")
+        compose.onNode(SemanticsMatcher("Ver fechas y límite") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Ver fechas y límite" }).performClick(); settle(); capture("card_back")
         compose.onNodeWithText("Día 12").assertIsDisplayed()
     }
 }
@@ -479,7 +483,7 @@ class FeatureRenderTest : ScreenRenderer() {
 /** Lo que trajo el diseño de la versión 2.4. */
 class BrandRenderTest : ScreenRenderer() {
     private fun celebrate(dark: Boolean) = show(dark) {
-        Celebration("¡En ceros!", "Pagaste ${'$'}2,867.25 y Oro diario quedó sin deuda.", CardTone.of(resolveCardGradient("blue_electric").first()), {}, {})
+        Celebration("¡En ceros!", "Pagaste ${'$'}2,867.25 y Oro diario quedó sin deuda.", CardTone.of(cardColor("blue_electric")), {}, {})
     }
 
     @Test fun celebration() { celebrate(true); capture("celebration"); compose.onNodeWithText("Deshacer").assertIsDisplayed() }

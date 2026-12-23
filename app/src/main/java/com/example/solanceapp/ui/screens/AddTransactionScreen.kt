@@ -1,15 +1,17 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.AmountScreen
+import com.example.solanceapp.ui.components.cardFill
+import com.example.solanceapp.ui.components.toneInk
+import com.example.solanceapp.ui.theme.SolLilac
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.AdviceHint
 import com.example.solanceapp.ui.components.FormSwitch
-import com.example.solanceapp.ui.components.FormFooter
 import com.example.solanceapp.ui.components.CategoryField
 import com.example.solanceapp.ui.components.CardChips
 import com.example.solanceapp.ui.components.MoreDetails
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import com.example.solanceapp.ui.components.AmountEntry
 import com.example.solanceapp.ui.components.BigButton
 import com.example.solanceapp.ui.components.DateField
 import com.example.solanceapp.ui.components.MessageDialog
@@ -38,11 +37,8 @@ import com.example.solanceapp.ui.components.NumericKeypad
 import com.example.solanceapp.ui.components.SavedOverlay
 import com.example.solanceapp.ui.components.SolChip
 import com.example.solanceapp.ui.components.SolField
-import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.components.handleKeypad
 import com.example.solanceapp.ui.components.money
-import com.example.solanceapp.ui.theme.SolanceDesign
-import com.example.solanceapp.ui.theme.screenInsets
 import com.example.solanceapp.utils.MoneyMath
 import com.example.solanceapp.viewmodel.AddTransactionUiState
 import com.example.solanceapp.viewmodel.AddTransactionViewModel
@@ -55,20 +51,20 @@ fun AddTransactionScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val locked = state.hasInstallmentPayments
-    val gutter = Modifier.padding(horizontal = 20.dp)
+    val gutter = Modifier.padding(horizontal = 16.dp)
+    val card = state.availableCards.find { it.id == state.selectedCardId }
 
-    Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) {
-        Column(Modifier.fillMaxSize().screenInsets()) {
-            SolTopBar(
-                when { isEdit -> "Editar compra"; state.isDetected -> "Revisar compra"; else -> "Nueva compra" }, onNavigateBack,
-                subtitle = "Confirma los datos antes de guardar".takeIf { state.isDetected && !isEdit },
-            )
-            AmountEntry(state.amount, amountCaption(state), Modifier.padding(vertical = 8.dp),
-                captionColor = if (state.exceedsCredit()) SolanceDesign.warning else SolanceDesign.textDim)
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+    Box(Modifier.fillMaxSize()) {
+        AmountScreen(
+            when { isEdit -> "Editar compra"; state.isDetected -> "Revisar compra"; else -> "Nueva compra" }, onNavigateBack,
+            fill = if (card != null) cardFill(card) else SolLilac, amount = state.amount, caption = amountCaption(state),
+            subtitle = "Confirma los datos antes de guardar".takeIf { state.isDetected && !isEdit },
+            footer = {
+                if (!locked) NumericKeypad({ handleKeypad(it, state.amount, viewModel::updateAmount) })
+                BigButton(when { isEdit -> "Guardar cambios"; state.isDetected -> "Guardar compra"; else -> "Registrar compra" }, viewModel::saveTransaction,
+                    Modifier.fillMaxWidth(), enabled = !state.isLoading && !state.isSaved)
+            },
+        ) {
                 if (state.availableCards.isNotEmpty()) CardChips(state.availableCards, state.selectedCardId, viewModel::selectCard)
                 state.advice.firstOrNull()?.let { best -> AdviceHint(best, best.card.id == state.selectedCardId, state.category, gutter) { viewModel.selectCard(best.card) } }
                 SolField(state.description, viewModel::updateDescription, "¿Dónde compraste?", gutter,
@@ -85,14 +81,8 @@ fun AddTransactionScreen(
                 MoreDetails(state, viewModel, gutter)
                 if (locked) Text(
                     "Esta compra ya tiene pagos, así que su monto, fecha y meses no se pueden cambiar. Sí puedes editar la descripción, la categoría y las notas.",
-                    gutter, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall,
+                    gutter, color = toneInk, style = MaterialTheme.typography.bodyMedium,
                 )
-            }
-            FormFooter {
-                if (!locked) NumericKeypad({ handleKeypad(it, state.amount, viewModel::updateAmount) })
-                BigButton(when { isEdit -> "Guardar cambios"; state.isDetected -> "Guardar compra"; else -> "Registrar compra" }, viewModel::saveTransaction,
-                    Modifier.fillMaxWidth(), enabled = !state.isLoading && !state.isSaved)
-            }
         }
         SavedOverlay(state.isSaved, onNavigateBack)
     }
@@ -104,8 +94,6 @@ private fun AddTransactionUiState.creditLeft(): Double? {
     if (selectedCardId == null || creditLimit <= 0.0) return null
     return MoneyMath.normalize(availableCredit - (amount.toDoubleOrNull() ?: 0.0))
 }
-
-private fun AddTransactionUiState.exceedsCredit() = (creditLeft() ?: 0.0) < 0.0
 
 @Composable
 private fun amountCaption(state: AddTransactionUiState): String {
@@ -135,7 +123,7 @@ private fun InstallmentRow(state: AddTransactionUiState, viewModel: AddTransacti
         AnimatedVisibility(state.isInstallment && enabled) {
             LazyRow(
                 Modifier.padding(top = 12.dp),
-                contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(listOf(3, 6, 9, 12, 18, 24)) { months ->
                     SolChip("$months meses", state.installmentMonths == months, { viewModel.updateInstallmentMonths(months) })

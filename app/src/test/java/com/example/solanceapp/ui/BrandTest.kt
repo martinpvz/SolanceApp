@@ -1,5 +1,12 @@
 package com.example.solanceapp.ui
 
+import com.example.solanceapp.ui.theme.SolSun
+import com.example.solanceapp.ui.theme.SolLilac
+import com.example.solanceapp.ui.theme.SolSky
+import com.example.solanceapp.ui.theme.SolMint
+import com.example.solanceapp.ui.theme.SolOrange
+import com.example.solanceapp.ui.theme.SolLime
+import com.example.solanceapp.ui.theme.SolPink
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -15,7 +22,7 @@ import com.example.solanceapp.data.model.CardColorPalette
 import com.example.solanceapp.ui.components.CardTone
 import com.example.solanceapp.ui.components.SlideToConfirm
 import com.example.solanceapp.ui.components.cardFills
-import com.example.solanceapp.ui.components.resolveCardGradient
+import com.example.solanceapp.ui.components.cardColor
 import com.example.solanceapp.ui.theme.SolBrands
 import com.example.solanceapp.ui.theme.SolDarkPalette
 import com.example.solanceapp.ui.theme.SolInk
@@ -37,7 +44,7 @@ import org.robolectric.annotation.GraphicsMode
 class BrandTest {
     @get:Rule val compose = createComposeRule()
 
-    private val fills = (listOf(null) + CardColorPalette.gradients.map { it.id }).map { it to resolveCardGradient(it).first() }
+    private val fills = (listOf(null) + (CardColorPalette.gradients + CardColorPalette.legacy).map { it.id }.distinct()).map { it to cardColor(it) }
 
     private fun assertReadable(what: String, a: Color, b: Color, min: Float = 4.5f) {
         val contrast = SolanceDesign.contrast(a, b)
@@ -56,9 +63,17 @@ class BrandTest {
         val tone = CardTone.of(fill)
         assertReadable("$id encendida", tone.ink, tone.fill)
         assertReadable("$id, campos", tone.ink, tone.panel)
-        listOf(.14f, .28f, .38f, .48f, .56f).forEach { assertReadable("$id, mosaico $it", tone.ink, tone.pale(it)) }
+        listOf(.14f, .18f, .28f, .38f, .48f, .55f).forEach { assertReadable("$id, mosaico $it", tone.ink, tone.pale(it)) }
         val low = CardTone.dimmed(fill, SolDarkPalette.bg)
         assertReadable("$id apagada", low.ink, low.fill)
+    }
+
+    @Test fun everyTileIsReadable() = listOf(SolPink, SolLime, SolOrange, SolMint, SolSky, SolLilac, SolSun).forEach { fill ->
+        listOf(CardTone.of(fill), CardTone.dimmed(fill, SolDarkPalette.bg)).forEach { tone ->
+            assertReadable("$fill", tone.ink, tone.fill)
+            assertReadable("$fill, panel", tone.ink, tone.panel)
+            assertReadable("$fill, parte vacía", tone.ink, tone.pale(.55f))
+        }
     }
 
     @Test fun cardsWithTheSameColorAreToldApart() {

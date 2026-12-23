@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.height
 import com.example.solanceapp.ui.components.LocalTone
 import com.example.solanceapp.ui.theme.shrinkToFit
 import com.example.solanceapp.ui.theme.StatusBarOver
@@ -77,8 +80,8 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
     val finished = remember { booleanArrayOf(false) }
     val paying = MoneyMath.toMinor(state.amount.toDoubleOrNull() ?: 0.0)
     if (!state.isSaved) finished[0] = !isEdit && !refund && pending > 0 && paying >= MoneyMath.toMinor(pending)
-    val gutter = Modifier.padding(horizontal = 20.dp)
-    val chips = PaddingValues(horizontal = 20.dp)
+    val gutter = Modifier.padding(horizontal = 16.dp)
+    val chips = PaddingValues(horizontal = 16.dp)
     val card = state.card
     // Sin tarjeta elegida todavía no hay color que mostrar.
     val fill by animateColorAsState(if (card != null) cardFill(card) else SolLilac, tween(SolMotion.LONG), label = "payFill")
@@ -105,20 +108,20 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
             }, Modifier.padding(top = 4.dp, bottom = 8.dp), captionColor = tone.ink, color = tone.ink)
             CompositionLocalProvider(LocalTone provides tone) {
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SegmentedControl(PaymentKind.entries, state.kind, viewModel::selectKind, { it.label }, gutter, tone)
+                SegmentedControl(PaymentKind.entries, state.kind, viewModel::selectKind, { it.label }, gutter)
                 if (state.availableCards.isNotEmpty()) CardChips(state.availableCards, state.selectedCardId, viewModel::selectCard)
                 if (pending > 0) {
                     val total = MoneyMath.toMinor(pending)
                     val due = MoneyMath.toMinor(state.statementDue)
                     // Lo del corte solo tiene sentido al pagar la tarjeta y si no es ya todo lo que se debe.
                     val first = if (!refund && !state.isTransactionPayment && due in 1 until total) "Lo que vence" to due else "La mitad" to total / 2
-                    Row(gutter, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(gutter.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(first, "Todo" to total).forEach { (label, value) ->
                             // Se comparan centavos: "500" y "500.00" son lo mismo.
-                            AmountOption(label, MoneyMath.fromMinor(value), paying > 0 && paying == value, tone, Modifier.weight(1f)) {
+                            AmountOption(label, MoneyMath.fromMinor(value), paying > 0 && paying == value, tone, Modifier.weight(1f).fillMaxHeight()) {
                                 viewModel.updateAmount(MoneyMath.formatEditable(MoneyMath.fromMinor(value)))
                             }
                         }
@@ -175,10 +178,10 @@ private fun AmountOption(label: String, amount: Double, selected: Boolean, tone:
     val bg by animateColorAsState(if (selected) tone.ink else tone.panel, tween(SolMotion.MEDIUM), label = "optionBg")
     val ink = if (selected) tone.fill else tone.ink
     Column(
-        modifier.clip(RoundedCornerShape(26.dp)).background(bg).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 18.dp, vertical = 14.dp),
+        modifier.clip(RoundedCornerShape(32.dp)).background(bg).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(label, color = ink, style = MaterialTheme.typography.titleSmall)
-        Text(money(amount), Modifier.shrinkToFit(), color = ink, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+        Text(money(amount), Modifier.shrinkToFit(), color = ink, style = MaterialTheme.typography.headlineLarge, maxLines = 1)
     }
 }
