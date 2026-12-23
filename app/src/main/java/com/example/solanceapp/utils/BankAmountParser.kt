@@ -7,7 +7,7 @@ object BankAmountParser {
     private const val FLEXIBLE_AMOUNT = "(?:[0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]+)(?:[.,][0-9]{1,2})?"
     private val patterns = listOf(
         Regex("""(?:MXN|USD|EUR|CAD|US\$|\$|€)\s*($FLEXIBLE_AMOUNT)(?![0-9]|[.,][0-9])(?:\s*(?:MXN|USD|EUR|CAD))?""", RegexOption.IGNORE_CASE),
-        Regex("""(?:importe|monto|amount)\s*[:=]\s*($FLEXIBLE_AMOUNT)(?![0-9]|[.,][0-9])(?:\s*(?:MXN|USD|EUR|CAD))?""", RegexOption.IGNORE_CASE),
+        Regex("""(?:importe|monto|amount)\s*[:=]\s*($FLEXIBLE_AMOUNT)(?![0-9]|[.,][0-9])(?:\s*(?:MXN|USD|EUR|CAD|US\$|€|euros?\b|dollars?\b))?""", RegexOption.IGNORE_CASE),
         Regex("""(?<![0-9.,])($FLEXIBLE_AMOUNT)\s*(?:MXN|USD|EUR|CAD|US\$|€|euros?|pesos?|dollars?)""", RegexOption.IGNORE_CASE),
     )
     private val balanceContext = Regex("""(?:saldo|disponible|l[ií]mite|cr[eé]dito\s+disponible|balance|available|recompensas)\s*(?:actual|restante|de)?\s*[:=]?\s*$""", RegexOption.IGNORE_CASE)

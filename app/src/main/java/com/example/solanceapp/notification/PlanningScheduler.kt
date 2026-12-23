@@ -46,7 +46,7 @@ class PlanningScheduler @Inject constructor(
     suspend fun processDue() {
         val result = planning.processDue()
         result.registered.forEach(notifier::showRecurring)
-        result.toReview.forEach { detector.show(it.id) }
+        result.toReview.forEach { detector.show(it.id, silent = false) }
     }
 
     /** Avisa una sola vez por umbral y por mes, en cuanto una compra lo cruza. */

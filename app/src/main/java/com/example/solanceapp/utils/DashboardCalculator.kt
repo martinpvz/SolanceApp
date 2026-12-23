@@ -6,6 +6,7 @@ import com.example.solanceapp.data.model.Transaction
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /** A purchase is counted once, at purchase date, including the full MSI principal. */
 data class ConsumptionBucket(val label: String, val amount: Double)
@@ -90,7 +91,8 @@ object DashboardCalculator {
             monthTotal = totals[current] ?: 0.0,
             previousMonthTotal = totals[current.minusMonths(1)] ?: 0.0,
             generalPayments = MoneyMath.sumMajor(effectivePayments.filter { it.transactionId == null }.map { it.amount }),
-            activity = (11 downTo 0).map { thisMonth.minusMonths(it.toLong()) }.map {
+            // Doce meses hasta el elegido y los que hay de ahí a hoy: al consultar uno viejo la gráfica sigue completa.
+            activity = (11 + ChronoUnit.MONTHS.between(current, thisMonth).toInt() downTo 0).map { thisMonth.minusMonths(it.toLong()) }.map {
                 MonthlyActivity(it.format(formatter), totals[it] ?: 0.0, paymentsByMonth[it] ?: 0.0)
             },
             dailyCumulative = cumulative(daily, lastDay.dayOfMonth),

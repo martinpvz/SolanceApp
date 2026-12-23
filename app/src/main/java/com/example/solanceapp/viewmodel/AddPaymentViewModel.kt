@@ -74,6 +74,7 @@ class AddPaymentViewModel @Inject constructor(
 
     private var cardId: Long = savedStateHandle.get<Long>("cardId") ?: 0L
     private var balancesJob: Job? = null
+    private var cardJob: Job? = null
     private val routeTransactionId: Long? = savedStateHandle.get<Long>("transactionId")
     private val routePaymentId: Long? = savedStateHandle.get<Long>("paymentId")
 
@@ -97,7 +98,9 @@ class AddPaymentViewModel @Inject constructor(
 
     private fun loadAvailableCards() {
         viewModelScope.launch {
-            val cards = repository.getAllCards().firstOrNull().orEmpty()
+            val cards = repository.getAllCards()
+                .catch { error -> _uiState.update { it.copy(error = error.message ?: "No se pudieron cargar tus tarjetas") } }
+                .firstOrNull().orEmpty()
             _uiState.update { it.copy(availableCards = cards) }
             cards.singleOrNull()?.let(::selectCard)
         }
@@ -115,7 +118,9 @@ class AddPaymentViewModel @Inject constructor(
     }
 
     private fun loadCard() {
-        viewModelScope.launch {
+        // Con dos toques seguidos en tarjetas distintas manda el último.
+        cardJob?.cancel()
+        cardJob = viewModelScope.launch {
             val card = repository.getCardById(cardId).firstOrNull()
             if (card != null) {
                 _uiState.update { it.copy(creditLimit = card.creditLimit) }

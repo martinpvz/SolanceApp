@@ -14,11 +14,14 @@ Los respaldos nuevos se cifran con contraseña; se mantiene la importación de J
 
 ~~~sh
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
+
+# APK para probar en un teléfono, a velocidad real
+./gradlew :app:assemblePrueba
 ~~~
 
 Para generar una versión de distribución necesitas tu propia configuración local de firma, siguiendo keystore.properties.example. Las claves, contraseñas, respaldos personales y binarios de distribución no se incluyen en este repositorio.
 
-Validación de 2.2.0: 216 pruebas en la JVM aprobadas, incluidas las que dibujan cada pantalla y recorren la app completa. Las pruebas Android de `androidTest` compilan, pero no se han ejecutado en un dispositivo para esta versión; la última validación en dispositivo fue la de 1.6.0.
+Validación de 2.2.0: 225 pruebas en la JVM aprobadas, incluidas las que dibujan cada pantalla y recorren la app completa. Las pruebas Android de `androidTest` compilan, pero no se han ejecutado en un dispositivo para esta versión; la última validación en dispositivo fue la de 1.6.0.
 
 
 Una aplicación moderna y minimalista para gestionar tus tarjetas de crédito mexicanas, diseñada con Material Design 3 y Jetpack Compose.

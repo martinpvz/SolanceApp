@@ -107,7 +107,8 @@ class PaymentHistoryViewModel @Inject constructor(
                             availablePeriods = periods,
                             selectedPeriod = defaultPeriod,
                             isLoading = false,
-                            error = null
+                            // Un borrado que falló se sigue explicando aunque lleguen datos nuevos.
+                            error = it.error.takeIf { _ -> it.card != null }
                         )
                     }
                 } else {

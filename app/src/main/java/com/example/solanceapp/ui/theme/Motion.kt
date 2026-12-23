@@ -181,7 +181,8 @@ fun Modifier.shrinkToFit(): Modifier = layout { measurable, constraints ->
     val width = (content.width * fit).toInt().coerceIn(constraints.minWidth, constraints.maxWidth)
     val height = (content.height * fit).toInt().coerceIn(constraints.minHeight, constraints.maxHeight)
     layout(width, height) {
-        content.placeWithLayer(0, 0) {
+        // Si el espacio mínimo es más alto que el contenido, queda centrado y no pegado arriba.
+        content.placeWithLayer(0, ((height - content.height * fit) / 2).toInt().coerceAtLeast(0)) {
             scaleX = fit; scaleY = fit
             transformOrigin = TransformOrigin(0f, 0f)
         }

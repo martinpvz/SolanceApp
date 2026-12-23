@@ -60,7 +60,7 @@ class PlanningRepository @Inject constructor(
     suspend fun record(report: PurchaseReport): DetectionOutcome = detectionLock.withLock {
         database.withTransaction {
             dao.pruneDetected(report.postedAt - RETENTION_MILLIS)
-            val cards = finance.getAllCards().first()
+            val cards = database.creditCardDao().getAllCardsOnce()
             val known = dao.detectedSince(report.postedAt - RECENT_MILLIS)
             when (val match = PurchaseMatcher.match(report, known)) {
                 is PurchaseMatcher.Match.Repeated -> DetectionOutcome.Ignored
@@ -104,7 +104,7 @@ class PlanningRepository @Inject constructor(
         val day = Instant.ofEpochMilli(purchase.postedAt).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
         return dao.recurringOnce().firstNotNullOfOrNull { expense ->
             expense.lastTransactionId?.takeIf { purchase.cardId == null || purchase.cardId == expense.cardId }
-                ?.let { finance.getTransactionById(it).first() }
+                ?.let { database.transactionDao().getTransactionByIdOnce(it) }
                 ?.takeIf { PurchaseMatcher.isRecurringCharge(expense.cardId, purchase.merchant, purchase.amount, day, it) }
         }
     }
@@ -113,7 +113,7 @@ class PlanningRepository @Inject constructor(
         Instant.ofEpochMilli(purchase.postedAt).atZone(ZoneId.systemDefault()).toLocalDate().atStartOfDay(ZoneId.systemDefault()).let { day ->
             PurchaseMatcher.alreadyRegistered(
                 purchase, database.transactionDao().getTransactionsBetweenOnce(day.toInstant().toEpochMilli(), day.plusDays(1).toInstant().toEpochMilli()),
-                savedDetections.first(),
+                dao.savedDetectionsOnce(),
             )
         }
 
@@ -121,7 +121,7 @@ class PlanningRepository @Inject constructor(
     suspend fun savePending(id: Long): SavedPurchase? = database.withTransaction {
         val purchase = dao.detectedPurchase(id)?.takeIf { it.status == DetectionStatus.PENDING && it.isReadyToSave }
             ?: return@withTransaction null
-        val card = finance.getCardById(purchase.cardId!!).first() ?: return@withTransaction null
+        val card = database.creditCardDao().getCardByIdOnce(purchase.cardId!!) ?: return@withTransaction null
         val months = purchase.installmentMonths
         val transaction = Transaction(
             cardId = card.id, description = purchase.merchant, amount = purchase.amount, category = purchase.category,
@@ -147,10 +147,10 @@ class PlanningRepository @Inject constructor(
     suspend fun undo(id: Long) = database.withTransaction {
         val purchase = dao.detectedPurchase(id) ?: return@withTransaction
         purchase.transactionId?.let { transactionId ->
-            val payments = finance.getPaymentsByTransaction(transactionId).first()
+            val payments = database.paymentDao().getPaymentsByTransactionOnce(transactionId)
             // Una compra con pagos ya es parte del historial: se conserva.
             if (payments.isNotEmpty()) return@withTransaction
-            finance.getTransactionById(transactionId).first()?.let { finance.deleteTransaction(it) }
+            database.transactionDao().getTransactionByIdOnce(transactionId)?.let { finance.deleteTransaction(it) }
         }
         dao.updateDetected(purchase.copy(status = DetectionStatus.PENDING, transactionId = null))
     }
@@ -184,8 +184,8 @@ class PlanningRepository @Inject constructor(
             val registered = mutableListOf<SavedPurchase>()
             val toReview = mutableListOf<DetectedPurchase>()
             dao.recurringDue(today.toEpochDay()).forEach { expense ->
-                val card = finance.getCardById(expense.cardId).first() ?: return@forEach
-                val transactions = finance.getTransactionsByCard(expense.cardId).first()
+                val card = database.creditCardDao().getCardByIdOnce(expense.cardId) ?: return@forEach
+                val transactions = database.transactionDao().getTransactionsByCardOnce(expense.cardId)
                 var date = LocalDate.ofEpochDay(expense.nextDate)
                 var lastTransaction = expense.lastTransactionId
                 while (date <= today) {

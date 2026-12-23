@@ -105,4 +105,33 @@ class PlanningCalculatorsTest {
         val found = RecurringPlanner.suggest(history, emptyList(), today = LocalDate.parse("2026-12-20"))
         assertEquals(setOf(49.0, 129.0), found.map { it.amount }.toSet())
     }
+
+    @Test fun `accepting or dismissing one plan keeps the other one of the same service`() {
+        val today = LocalDate.parse("2026-12-20")
+        val history = (0L..2L).flatMap { month ->
+            val day = "2026-${10 + month}-05"
+            listOf(tx(month * 2 + 1, "Apple", 49.0, day, "Suscripciones"), tx(month * 2 + 2, "Apple", 129.0, day, "Suscripciones"))
+        }
+        val small = RecurringPlanner.suggest(history, emptyList(), today = today).first { it.amount == 49.0 }
+        assertEquals(listOf(129.0), RecurringPlanner.suggest(history, listOf(small), today = today).map { it.amount })
+        assertEquals(listOf(129.0), RecurringPlanner.suggest(history, emptyList(), setOf(RecurringPlanner.dismissalKey(small)), today).map { it.amount })
+        assertTrue("Lo descartado antes de separar por importe sigue descartado",
+            RecurringPlanner.suggest(history, emptyList(), setOf(RecurringPlanner.suggestionKey("Apple")), today).isEmpty())
+    }
+
+    @Test fun `a subscription that changed its price is not suggested again`() {
+        val history = listOf(tx(1, "Netflix", 249.0, "2026-09-14"), tx(2, "Netflix", 329.0, "2026-11-14"), tx(3, "Netflix", 329.0, "2026-12-14"))
+        val known = RecurringExpense(cardId = 1, description = "Netflix", amount = 249.0, nextDate = LocalDate.parse("2027-01-14").toEpochDay())
+        val today = LocalDate.parse("2026-12-20")
+        assertEquals(1, RecurringPlanner.suggest(history, emptyList(), today = today).size)
+        assertTrue(RecurringPlanner.suggest(history, listOf(known), today = today).isEmpty())
+    }
+
+    @Test fun `the year chart stays complete while looking at an old month`() {
+        val now = millis("2026-12-20")
+        listOf(0L, 9L, 12L, 30L).forEach { ago ->
+            val activity = DashboardCalculator.calculate(emptyList(), emptyList(), now, zone, month = YearMonth.parse("2026-12").minusMonths(ago)).activity
+            assertEquals("Hace $ago meses", 12, activity.dropLast(ago.toInt()).size)
+        }
+    }
 }

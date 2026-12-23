@@ -125,8 +125,10 @@ class FinanceRepository(
 
     /** Suscripciones y presupuestos de un respaldo, con los ids de tarjeta que recibieron al importarse. */
     suspend fun restorePlanning(recurring: List<RecurringExpense>, budgets: List<CategoryBudget>) {
-        recurring.forEach { database.planningDao().upsertRecurring(it.copy(id = 0, lastTransactionId = null)) }
-        budgets.forEach { database.planningDao().upsertBudget(it) }
+        recurring.forEach { database.planningDao().upsertRecurring(
+            it.copy(id = 0, lastTransactionId = null, description = it.description.trim(), amount = MoneyMath.normalize(it.amount)),
+        ) }
+        budgets.forEach { database.planningDao().upsertBudget(it.copy(monthlyLimit = MoneyMath.normalize(it.monthlyLimit))) }
     }
 
     /**

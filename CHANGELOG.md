@@ -13,6 +13,15 @@
 - Las gráficas ya no se vuelven a animar cada vez que pasan por la pantalla.
 - Nueva variante `prueba` para teléfonos: misma firma y mismos datos que la de depuración, pero sin las trabas que Android pone a las apps depurables.
 
+### Correcciones
+- La gráfica «Compras frente a pagos» sigue completa al consultar meses viejos.
+- Las suscripciones por revisar vuelven a avisar con sonido.
+- Aceptar o descartar un plan ya no esconde los demás del mismo servicio, y una sugerencia borrada se puede volver a aceptar.
+- Los recordatorios de corte y pago no dicen importes con los montos ocultos o el bloqueo encendido.
+- Detección: ignora «Compra $500.00 y aprovecha 20%…», reconoce «Importe: 25.00 €», no confunde apps que solo contienen «card» o «pay» en su nombre, y de Mercado Pago solo cuenta lo pagado con tarjeta.
+- El monto queda centrado al escribirlo. Girar el teléfono en la pantalla de bloqueo no vuelve a pedir la huella si se canceló.
+- Un respaldo incompleto explica qué le falta. Un ajuste que no se puede guardar ya no cierra la app.
+
 ## Versión 2.1.3 (23 de diciembre, 2026)
 
 Corrige lo encontrado en la auditoría de la 2.1.2.

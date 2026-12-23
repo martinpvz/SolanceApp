@@ -219,4 +219,24 @@ class PurchaseDetectionTest {
         val card = NoticeReader.read(notice(store, "DiDi Card", "Compra por \$85.00 en OXXO con tu tarjeta terminada en 4821", app = "DiDi"))
         assertEquals("4821", card.single().cardLastDigits)
     }
+
+    @Test fun `offers after the amount are ads but a finished purchase is not`() {
+        listOf("Compra \$500.00 y aprovecha 20% de descuento", "Compra \$500.00 o más en Liverpool con tu tarjeta")
+            .forEach { assertTrue(it, NoticeReader.read(notice(BBVA, "BBVA", it)).isEmpty()) }
+        val real = "Compra por \$1,234.50 en OXXO con tu tarjeta terminada en 4821, puedes diferirla a 6 meses sin intereses"
+        assertEquals(1_234.5, NoticeReader.read(notice(BBVA, "BBVA", real)).single().amount, 0.0)
+    }
+
+    @Test fun `Mercado Pago counts only what was paid with a card`() {
+        fun read(text: String) = NoticeReader.read(notice("com.mercadopago.wallet", "Mercado Pago", text, app = "Mercado Pago"))
+        assertTrue(read("Pagaste \$120.00 a Tacos El Paisa").isEmpty())
+        assertEquals(120.0, read("Pagaste \$120.00 en OXXO con tu tarjeta de crédito").single().amount, 0.0)
+    }
+
+    @Test fun `an app is not a bank because of a few letters`() {
+        listOf("com.fit.cardio" to "Cardio", "com.acme.cardgames" to "Solitario", "com.acme.paydayz" to "Paydayz")
+            .forEach { (id, name) -> assertFalse(name, NoticeReader.accepts(id, name)) }
+        listOf("mx.consubanco.app" to "Consubanco", "com.paypal.android" to "PayPal", "mx.acme" to "Banco del Sur", "com.kueski" to "Kueski Pay")
+            .forEach { (id, name) -> assertTrue(name, NoticeReader.accepts(id, name)) }
+    }
 }

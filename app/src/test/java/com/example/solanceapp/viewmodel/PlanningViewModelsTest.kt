@@ -20,6 +20,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -175,5 +176,32 @@ class PlanningViewModelsTest {
         coVerify(exactly = 1) { planning.saveRecurring(capture(saved)) }
         assertEquals(2L, saved.captured.cardId)
         assertTrue(vm.uiState.value.isSaved)
+    }
+
+    @Test fun `a suggestion can be accepted again after deleting the subscription`() = runTest(dispatcher) {
+        stub(listOf(daily), listOf(3L, 33L, 63L).mapIndexed { index, days ->
+            Transaction(index + 1L, 1, "Netflix", 249.0, category = "Suscripciones", date = daysAgo(days))
+        })
+        val recurring = MutableStateFlow(emptyList<RecurringExpense>())
+        every { planning.pending } returns flowOf(emptyList())
+        every { planning.budgets } returns flowOf(emptyList())
+        every { planning.savedDetections } returns flowOf(emptyList())
+        every { planning.recurring } returns recurring
+        coEvery { planning.saveRecurring(any()) } answers { recurring.value = recurring.value + firstArg<RecurringExpense>() }
+        val preferences = mockk<UserPreferencesRepository>(relaxed = true) { every { dismissedSuggestionsFlow } returns flowOf(emptySet()) }
+        val viewModel = PlanningViewModel(planning, finance, preferences, dispatcher)
+        advanceUntilIdle()
+
+        val suggestion = viewModel.uiState.value.suggestions.single()
+        viewModel.acceptSuggestion(suggestion)
+        viewModel.acceptSuggestion(suggestion)
+        advanceUntilIdle()
+        assertEquals("Un segundo toque no crea otra igual", 1, recurring.value.size)
+
+        recurring.value = emptyList()
+        advanceUntilIdle()
+        viewModel.acceptSuggestion(viewModel.uiState.value.suggestions.single())
+        advanceUntilIdle()
+        assertEquals(1, recurring.value.size)
     }
 }

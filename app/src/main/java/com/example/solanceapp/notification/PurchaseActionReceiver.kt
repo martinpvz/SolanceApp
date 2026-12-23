@@ -44,7 +44,7 @@ class PurchaseActionReceiver : BroadcastReceiver() {
                 }
                 DISMISS -> { planning.get().dismiss(id); notifier.cancelPurchase(id) }
                 // Vuelve a preguntar: deshacer no es lo mismo que descartar.
-                UNDO -> { planning.get().undo(id); notifier.cancelSaved(id); detector.get().show(id) }
+                UNDO -> { planning.get().undo(id); notifier.cancelSaved(id); detector.get().show(id, silent = true) }
             }
         }
     }

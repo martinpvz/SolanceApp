@@ -17,6 +17,8 @@ data class Notice(
 
 /** Convierte un aviso de banco, cartera o SMS en las compras que describe. */
 object NoticeReader {
+    private val creditCard = Regex("tarjeta|cr[eé]dito", RegexOption.IGNORE_CASE)
+
     fun accepts(packageName: String, appName: String): Boolean =
         BankApps.isSms(packageName) || BankApps.isWallet(packageName, appName) || BankApps.isBankApp(packageName, appName)
 
@@ -34,6 +36,7 @@ object NoticeReader {
         return BankPurchaseParser.parseNotification(notice.title, notice.text, notice.bigText, notice.lines)
             // DiDi, Liverpool y Sears también son tiendas: su app avisa de viajes y pedidos que no son de su tarjeta.
             .filter { it.cardLastDigits != null || !BankApps.isStore(bank) }
+            .filter { it.cardLastDigits != null || !BankApps.hasOwnBalance(bank) || creditCard.containsMatchIn("${notice.title} ${notice.text} ${notice.bigText}") }
             .map { report(notice, it, source = notice.packageName, bank = bank, digest = digest) }
     }
 

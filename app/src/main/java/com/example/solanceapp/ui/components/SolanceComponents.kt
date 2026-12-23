@@ -385,7 +385,8 @@ fun MoneyDisplay(
     val fraction = remember { Animatable(1f) }
     var from by remember { mutableDoubleStateOf(settled) }
     LaunchedEffect(amount) {
-        if (!animate || settled == amount) {
+        // Con el monto oculto no hay nada que ver contar.
+        if (!animate || hidden || settled == amount) {
             settled = amount
             return@LaunchedEffect
         }

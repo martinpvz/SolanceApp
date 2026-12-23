@@ -26,6 +26,9 @@ interface PlanningDao {
     @Query("SELECT * FROM detected_purchases WHERE transactionId IS NOT NULL")
     fun savedDetections(): Flow<List<DetectedPurchase>>
 
+    @Query("SELECT * FROM detected_purchases WHERE transactionId IS NOT NULL")
+    suspend fun savedDetectionsOnce(): List<DetectedPurchase>
+
     @Insert suspend fun insertDetected(purchase: DetectedPurchase): Long
     @Update suspend fun updateDetected(purchase: DetectedPurchase)
 

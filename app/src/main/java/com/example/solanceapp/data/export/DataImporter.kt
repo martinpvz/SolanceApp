@@ -2,6 +2,7 @@ package com.example.solanceapp.data.export
 
 import android.content.Context
 import android.net.Uri
+import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.utils.BudgetCalculator
 import com.google.gson.Gson
@@ -133,7 +134,17 @@ class DataImporter(
         return payload
     }
 
+    /** Gson deja en null lo que falta en el archivo, aunque la clase no lo admita. */
+    private fun missing(vararg values: Any?) = values.any { it == null }
+
     private fun validateExportData(exportData: ExportData) {
+        require(!missing(exportData.cards)) { "El respaldo no contiene tarjetas" }
+        exportData.cards.forEach { data ->
+            val card: CreditCard? = data?.card
+            require(!missing(data, card, card?.cardNickname, card?.lastFourDigits, card?.cardType, card?.bankType, data?.transactions, data?.payments)) { "Tarjeta incompleta" }
+            data.transactions.forEach { require(!missing(it, it?.description, it?.category, it?.notes)) { "Compra incompleta" } }
+            data.payments.forEach { require(!missing(it, it?.notes)) { "Pago incompleto" } }
+        }
         require(exportData.cards.map { it.card.id }.distinct().size == exportData.cards.size) {
             "El respaldo contiene tarjetas duplicadas"
         }
@@ -174,8 +185,6 @@ class DataImporter(
 
     private fun validatePlanning(exportData: ExportData) {
         val cardIds = exportData.cards.map { it.card.id }.toSet()
-        // Gson deja en null lo que falta en el archivo, aunque la clase no lo admita.
-        fun missing(vararg values: Any?) = values.any { it == null }
         val oldest = LocalDate.of(2024, 1, 1).toEpochDay()
         val latest = LocalDate.now().plusYears(5).toEpochDay()
         exportData.recurring.orEmpty().forEach {
@@ -187,6 +196,7 @@ class DataImporter(
             require(MoneyMath.isValidPositiveMajor(it.amount) && it.anchorDay in 1..31) { "Suscripción inválida" }
         }
         exportData.budgets.orEmpty().forEach {
+            require(!missing(it, it?.category)) { "Presupuesto incompleto" }
             require(it.category.isNotBlank() && MoneyMath.isValidPositiveMajor(it.monthlyLimit)) { "Presupuesto inválido" }
         }
     }

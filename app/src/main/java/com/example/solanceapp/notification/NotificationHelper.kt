@@ -53,21 +53,24 @@ class NotificationHelper @Inject constructor(
         internal fun cutoffText(
             cardName: String,
             cutoffDate: Long,
-            cycleCharges: Double,
+            /** Nulo con los montos ocultos. */
+            cycleCharges: Double?,
             days: Int = BillingPeriodUtils.daysUntil(cutoffDate),
         ): Pair<String, String> =
             "$cardName corta ${FormatUtils.relativeDays(days)}" to
                 "Corte: ${FormatUtils.formatWeekdayDate(cutoffDate)}. " +
-                "Llevas ${FormatUtils.formatCurrency(cycleCharges)} en este ciclo."
+                (cycleCharges?.let { "Llevas ${FormatUtils.formatCurrency(it)} en este ciclo." } ?: "Abre la app para ver cuánto llevas.")
 
         internal fun paymentText(
             cardName: String,
             dueDate: Long,
-            amount: Double,
+            amount: Double?,
             days: Int = BillingPeriodUtils.daysUntil(dueDate),
         ): Pair<String, String> =
             "Pago de $cardName: ${FormatUtils.relativeDays(days)}" to
-                if (MoneyMath.toMinor(amount) > 0L) {
+                if (amount == null) {
+                    "Fecha límite: ${FormatUtils.formatWeekdayDate(dueDate)}. Abre la app para ver cuánto pagar."
+                } else if (MoneyMath.toMinor(amount) > 0L) {
                     "Paga ${FormatUtils.formatCurrency(amount)} a más tardar el " +
                         "${FormatUtils.formatWeekdayDate(dueDate)} para no generar intereses."
                 } else {
@@ -190,18 +193,18 @@ class NotificationHelper @Inject constructor(
         calculateNotificationTimeAt(targetDay, daysBefore, System.currentTimeMillis())
 
     /** Aviso con la fecha exacta y, para pagos, el importe que evita intereses. */
-    fun showReminder(card: CreditCard, notificationType: String, financials: CardFinancialSnapshot) {
+    fun showReminder(card: CreditCard, notificationType: String, financials: CardFinancialSnapshot, hideAmounts: Boolean) {
         val cardId = card.id
         val (title, content) = when (notificationType) {
             NOTIFICATION_TYPE_CUTOFF -> cutoffText(
                 card.cardNickname,
                 BillingPeriodUtils.getNextCutoffDate(card.cutoffDay).time,
-                financials.openCycleCharges,
+                financials.openCycleCharges.takeUnless { hideAmounts },
             )
             NOTIFICATION_TYPE_PAYMENT -> paymentText(
                 card.cardNickname,
                 financials.nextStatement.period.paymentDueDate,
-                financials.nextStatement.amountToAvoidInterest,
+                financials.nextStatement.amountToAvoidInterest.takeUnless { hideAmounts },
             )
             else -> return
         }
@@ -221,6 +224,8 @@ class NotificationHelper @Inject constructor(
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(NotificationCompat.Builder(context, CHANNEL_ID).setSmallIcon(R.drawable.ic_stat_solance)
+                .setContentTitle(if (isPayment) "Se acerca una fecha de pago" else "Se acerca una fecha de corte").build())
             .setAutoCancel(true)
             .setContentIntent(AppLink.pendingIntent(context, AppLink.CARD, cardId))
             .apply {

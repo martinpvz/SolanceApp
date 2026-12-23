@@ -96,4 +96,17 @@ class BackupRoundTripTest {
         restore(Gson().toJson(backup.copy(cards = listOf(CardData(card, listOf(spent), emptyList())), recurring = null))).getOrThrow()
         assertEquals(100, db.planningDao().budgetsOnce().single().alertedLevel)
     }
+
+    @Test fun `an incomplete purchase or budget is explained and changes nothing`() = runBlocking {
+        finance.insertCard(card.copy(id = 0, cardNickname = "Actual"))
+        val spent = Transaction(4, 8, "Farmacia", 950.0, category = "Salud", date = System.currentTimeMillis())
+        val full = backup.copy(cards = listOf(CardData(card, listOf(spent), emptyList())), recurring = null)
+        val noCategory = Gson().toJsonTree(full).asJsonObject.apply {
+            getAsJsonArray("cards").single().asJsonObject.getAsJsonArray("transactions").single().asJsonObject.remove("category")
+        }
+        assertEquals("Compra incompleta", restore(noCategory.toString()).exceptionOrNull()?.message)
+        val noBudget = Gson().toJsonTree(full).asJsonObject.apply { getAsJsonArray("budgets").first().asJsonObject.remove("category") }
+        assertEquals("Presupuesto incompleto", restore(noBudget.toString()).exceptionOrNull()?.message)
+        assertEquals("Actual", finance.getAllCards().first().single().cardNickname)
+    }
 }

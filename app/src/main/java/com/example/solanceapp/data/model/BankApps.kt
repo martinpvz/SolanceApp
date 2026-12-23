@@ -99,12 +99,16 @@ object BankApps {
     /** Tarjeta de una tienda, cuya app avisa también de lo que vende. */
     fun isStore(bankName: String) = bankName == "DiDi Card" || bankName == "Liverpool" || bankName == "Sears"
 
+    /** Cartera con saldo propio: avisa de muchos pagos que no se hacen con tarjeta de crédito. */
+    fun hasOwnBalance(bankName: String) = bankName == "Mercado Pago"
+
     fun isKnownBank(name: String) = name in brandPatterns.keys
 
     private fun brand(packageName: String, appName: String): String? = brandPatterns.entries
         .firstOrNull { it.value.containsMatchIn(packageName) || it.value.containsMatchIn(appName) }?.key
 
-    private val words = Regex("banco|bank|banc|card|credit|financial|wallet|pay", RegexOption.IGNORE_CASE)
+    // Palabras y no trozos: "cardio" o "payments" sueltas dentro de otra app no la vuelven un banco.
+    private val words = Regex("(?<![a-z])(?:banc|bank|credit|financ)|(?:banco|bank|pay|paypal|cards?|wallet)(?![a-z])", RegexOption.IGNORE_CASE)
 
     fun isBankApp(packageName: String, appName: String = ""): Boolean {
         if (packageName in knownBankPackages || brand(packageName, appName) != null) return true

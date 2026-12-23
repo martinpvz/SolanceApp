@@ -33,10 +33,11 @@ class PurchaseDetector @Inject constructor(
         }
     }
 
-    suspend fun show(id: Long) {
+    /** [silent] cuando solo se repone un aviso que la persona ya había visto. */
+    suspend fun show(id: Long, silent: Boolean) {
         val purchase = planning.detected(id)?.takeIf { it.status == DetectionStatus.PENDING } ?: return
         val card = purchase.cardId?.let { finance.getCardById(it).first() }
-        show(purchase, card, planning.duplicateOf(purchase), silent = true)
+        show(purchase, card, planning.duplicateOf(purchase), silent)
     }
 
     private suspend fun show(purchase: DetectedPurchase, card: CreditCard?, duplicateOf: Transaction?, silent: Boolean = false) {

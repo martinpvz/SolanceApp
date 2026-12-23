@@ -47,4 +47,9 @@ class BankAmountParserTest {
         assertEquals("EUR", BankAmountParser.parse("Compra de €20.00 en Madrid")!!.currencyCode)
         assertEquals(50.0, BankAmountParser.parse("Límite: MXN $9,000.00. Compra por $50.00 en OXXO")!!.amount, 0.0)
     }
+
+    @Test fun `a labelled amount keeps its currency symbol`() {
+        assertEquals("EUR", BankAmountParser.parse("Compra. Importe: 25.00 €")!!.currencyCode)
+        assertEquals("MXN", BankAmountParser.parse("Compra. Importe: 25.00")!!.currencyCode)
+    }
 }

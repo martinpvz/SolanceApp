@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.biometric.BiometricPrompt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.categoryAccent
 import com.example.solanceapp.ui.components.SolIcons
@@ -160,7 +161,10 @@ fun SettingsScreen(
                                 activity != null -> biometrics.authenticate(
                                     activity, "Activar el bloqueo", "Confirma que eres tú",
                                     onSuccess = { scope.launch { preferencesRepository.setBiometricEnabled(true) } },
-                                    onError = { _, message -> scope.launch { snackbar.showSnackbar(message) } },
+                                    onError = { code, message ->
+                                        // Cancelar es una decisión, no un error que haya que explicar.
+                                        if (code !in canceled) scope.launch { snackbar.showSnackbar(message) }
+                                    },
                                     onFailed = {},
                                 )
                             }
@@ -344,3 +348,5 @@ private fun DetectionTestSheet(onDismiss: () -> Unit) {
         }
     }
 }
+
+private val canceled = setOf(BiometricPrompt.ERROR_USER_CANCELED, BiometricPrompt.ERROR_NEGATIVE_BUTTON, BiometricPrompt.ERROR_CANCELED)

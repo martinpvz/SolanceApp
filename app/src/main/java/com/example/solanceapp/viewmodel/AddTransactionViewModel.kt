@@ -16,6 +16,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -105,7 +106,9 @@ class AddTransactionViewModel @Inject constructor(
     
     private fun loadAvailableCards() {
         viewModelScope.launch {
-            repository.getAllCards().firstOrNull()?.let { cards ->
+            repository.getAllCards()
+                .catch { error -> _uiState.update { it.copy(isLoading = false, error = error.message ?: "No se pudieron cargar tus tarjetas") } }
+                .firstOrNull()?.let { cards ->
                 _uiState.update {
                     it.copy(
                         availableCards = cards,

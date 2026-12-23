@@ -32,6 +32,7 @@ En **Ajustes → Detección de compras → Leer avisos de compras**. Android pid
 - **Google Wallet y Samsung Wallet.**
 - **SMS**, solo si el remitente es un banco, o si el texto nombra a uno y trae la terminación de la tarjeta.
 - **DiDi, Liverpool y Sears** también son tiendas: su aviso cuenta solo si nombra la tarjeta.
+- **Mercado Pago** también tiene saldo propio: su aviso cuenta solo si nombra una tarjeta o el crédito.
 - De cualquier otra app no se abre el contenido.
 
 Se ignoran rechazos, abonos, devoluciones, promociones y compras con débito.

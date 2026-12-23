@@ -1,7 +1,9 @@
 package com.example.solanceapp.data.preferences
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -64,6 +66,15 @@ class UserPreferencesRepository(private val context: Context) {
             emit(preferencesOf(BIOMETRIC_ENABLED_KEY to true, ONBOARDING_SEEN_KEY to true))
         }
 
+    /** Si el teléfono no deja escribir (sin espacio, por ejemplo), el ajuste se queda como estaba. */
+    private suspend fun save(change: (MutablePreferences) -> Unit) {
+        try {
+            context.dataStore.edit { change(it) }
+        } catch (error: IOException) {
+            Log.e("UserPreferences", "No se pudo guardar un ajuste", error)
+        }
+    }
+
     val cardSortOptionFlow: Flow<CardSortOption> = preferences.map { prefs ->
         val value = prefs[CARD_SORT_KEY]
         CardSortOption.fromString(value)
@@ -90,7 +101,7 @@ class UserPreferencesRepository(private val context: Context) {
     val swipeLearnedFlow: Flow<Boolean> = preferences.map { prefs -> prefs[SWIPE_LEARNED_KEY] ?: false }
 
     suspend fun setSwipeLearned() {
-        context.dataStore.edit { prefs -> prefs[SWIPE_LEARNED_KEY] = true }
+        save { prefs -> prefs[SWIPE_LEARNED_KEY] = true }
     }
 
     val accentColorFlow: Flow<String> = preferences.map { prefs ->
@@ -106,39 +117,39 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun hidesAmounts(): Boolean = hideAmountsFlow.first() || biometricEnabledFlow.first()
 
     suspend fun setHideAmounts(hidden: Boolean) {
-        context.dataStore.edit { prefs -> prefs[HIDE_AMOUNTS_KEY] = hidden }
+        save { prefs -> prefs[HIDE_AMOUNTS_KEY] = hidden }
     }
 
     suspend fun setAccentColor(name: String) {
-        context.dataStore.edit { prefs -> prefs[ACCENT_COLOR_KEY] = name }
+        save { prefs -> prefs[ACCENT_COLOR_KEY] = name }
     }
 
     suspend fun setOnboardingSeen(seen: Boolean) {
-        context.dataStore.edit { prefs ->
+        save { prefs ->
             prefs[ONBOARDING_SEEN_KEY] = seen
         }
     }
 
     suspend fun setCardSortOption(option: CardSortOption) {
-        context.dataStore.edit { prefs ->
+        save { prefs ->
             prefs[CARD_SORT_KEY] = option.name
         }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
-        context.dataStore.edit { prefs ->
+        save { prefs ->
             prefs[THEME_MODE_KEY] = mode.name
         }
     }
 
     suspend fun setBiometricEnabled(enabled: Boolean) {
-        context.dataStore.edit { prefs ->
+        save { prefs ->
             prefs[BIOMETRIC_ENABLED_KEY] = enabled
         }
     }
 
     suspend fun setBankNotificationsEnabled(enabled: Boolean) {
-        context.dataStore.edit { prefs ->
+        save { prefs ->
             prefs[BANK_NOTIFICATIONS_KEY] = enabled
         }
     }
@@ -149,7 +160,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun dismissSuggestion(key: String) {
-        context.dataStore.edit { prefs ->
+        save { prefs ->
             prefs[DISMISSED_SUGGESTIONS_KEY] = prefs[DISMISSED_SUGGESTIONS_KEY].orEmpty() + key
         }
     }

@@ -213,6 +213,9 @@ class RegressionTest {
         assertEquals("Pago de Oro: en 3 días", title)
         assertTrue(text, text.contains("$389.90") && text.contains("2 de enero"))
         assertTrue(NotificationHelper.paymentText("Oro", due, 0.0, days = 1).second.contains("no tienes saldo"))
+        // Con los montos ocultos o el bloqueo encendido, el recordatorio no dice cuánto.
+        assertFalse(NotificationHelper.paymentText("Oro", due, null, days = 3).second.contains("$"))
+        assertFalse(NotificationHelper.cutoffText("Oro", due, null, days = 3).second.contains("$"))
         assertTrue(BillingPeriodUtils.daysUntil(System.currentTimeMillis()) == 0)
     }
 }

@@ -84,7 +84,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) {
                     when (page) {
-                        0 -> CardStack()
+                        0 -> CardStack(active = pager.currentPage == 0)
                         1 -> StatementSample()
                         2 -> DetectionSample()
                         else -> Badge()
@@ -111,8 +111,8 @@ fun OnboardingScreen(onFinish: () -> Unit) {
 }
 
 @Composable
-private fun CardStack() {
-    val tilt = rememberDeviceTilt()
+private fun CardStack(active: Boolean) {
+    val tilt = rememberDeviceTilt(enabled = active)
     fun sample(name: String, bank: BankType, digits: String, gradient: String?, used: Double) = CardWithStats(
         CreditCard(cardNickname = name, cardType = CardType.VISA, bankType = bank, lastFourDigits = digits, creditLimit = 40_000.0,
             cutoffDay = 15, paymentDueDay = 5, customGradientId = gradient),

@@ -71,6 +71,7 @@ class PlanningViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(PlanningUiState())
     val uiState: StateFlow<PlanningUiState> = _uiState.asStateFlow()
     private val today = MutableStateFlow(LocalDate.now())
+    private val accepted = mutableSetOf<Pair<Long, String>>()
 
     init {
         val finances = combine(finance.getAllCards(), finance.getAllTransactions(), ::Pair)
@@ -99,7 +100,11 @@ class PlanningViewModel @Inject constructor(
                 .conflate()
                 .flowOn(computation)
                 .catch { error -> _uiState.update { it.copy(isLoading = false, error = error.message ?: "Error desconocido") } }
-                .collect { state -> _uiState.update { state.copy(undo = it.undo, error = it.error) } }
+                .collect { state ->
+                    // Ya salió de la lista: si se borra la suscripción y vuelve a proponerse, se puede aceptar otra vez.
+                    accepted.retainAll(state.suggestions.map(::acceptKey).toSet())
+                    _uiState.update { state.copy(undo = it.undo, error = it.error) }
+                }
         }
     }
 
@@ -130,11 +135,9 @@ class PlanningViewModel @Inject constructor(
 
     fun clearUndo(action: UndoAction) = _uiState.update { if (it.undo == action) it.copy(undo = null) else it }
 
-    private val accepted = mutableSetOf<Pair<Long, String>>()
-
     fun acceptSuggestion(item: RecurringItem) {
         // La sugerencia tarda un instante en irse de la lista: un segundo toque no debe crear otra igual.
-        val key = item.expense.cardId to "${item.expense.description}|${item.expense.amount}"
+        val key = acceptKey(item)
         if (!accepted.add(key)) return
         act {
             try {
@@ -146,8 +149,10 @@ class PlanningViewModel @Inject constructor(
         }
     }
 
+    private fun acceptKey(item: RecurringItem) = item.expense.cardId to "${item.expense.description}|${item.expense.amount}"
+
     fun dismissSuggestion(item: RecurringItem) = act {
-        preferences.dismissSuggestion(RecurringPlanner.suggestionKey(item.expense.description))
+        preferences.dismissSuggestion(RecurringPlanner.dismissalKey(item.expense))
     }
 
     fun saveBudget(category: String, limit: Double) = act { planning.saveBudget(category, limit) }

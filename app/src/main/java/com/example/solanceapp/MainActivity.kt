@@ -146,7 +146,7 @@ fun SolanceApp(
     var unlocked by rememberSaveable { mutableStateOf(!startup.biometrics) }
     // Con el bloqueo apagado siempre se está dentro: encenderlo después no expulsa a nadie.
     LaunchedEffect(startup.biometrics) { if (!startup.biometrics) unlocked = true }
-    var prompted by remember { mutableStateOf(false) }
+    var prompted by rememberSaveable { mutableStateOf(false) }
     var authenticating by remember { mutableStateOf(false) }
     var noScreenLock by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -183,7 +183,10 @@ fun SolanceApp(
     // Se bloquea al dejar de verse, no cuando un diálogo del sistema pausa la app.
     LifecycleStartEffect(startup.biometrics) {
         onStopOrDispose {
-            if (startup.biometrics && !activity.isChangingConfigurations) {
+            if (activity.isChangingConfigurations) {
+                // Tras girar hay que volver a conectarse a una pregunta abierta; una que se canceló no se repite.
+                if (authenticating) prompted = false
+            } else if (startup.biometrics) {
                 unlocked = false
                 // Pedir el PIN también detiene la app en Android 9 y 10: esa pregunta sigue abierta.
                 if (!authenticating) prompted = false
@@ -219,7 +222,8 @@ fun SolanceApp(
             Gate.LOCKED -> BiometricLockScreen(
                 onAuthenticate = {
                     if (noScreenLock) activity.tryStart(Intent(Settings.ACTION_SECURITY_SETTINGS), Intent(Settings.ACTION_SETTINGS))
-                    authenticate()
+                    // Al volver de Ajustes se pregunta solo.
+                    else authenticate()
                 }, error, if (noScreenLock) "Abrir ajustes del teléfono" else "Desbloquear",
             )
             Gate.ONBOARDING -> OnboardingScreen { scope.launch { preferencesRepository.setOnboardingSeen(true) } }

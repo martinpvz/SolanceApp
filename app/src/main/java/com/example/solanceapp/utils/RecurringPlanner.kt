@@ -30,6 +30,12 @@ object RecurringPlanner {
     }
 
     private const val AMOUNT_TOLERANCE = 0.12
+    private const val MAX_SILENCE_DAYS = 40L
+
+    private fun near(expected: Double, amount: Double) = abs(expected - amount) <= expected * AMOUNT_TOLERANCE
+
+    /** Servicios que pueden cobrar varias suscripciones con el mismo nombre. */
+    private fun hasPlans(description: String) = MerchantCatalog.find(description)?.category == "Suscripciones"
 
     /**
      * Compras que se repiten cada mes y todavía no están dadas de alta. Pide un ritmo mensual
@@ -41,18 +47,31 @@ object RecurringPlanner {
         dismissed: Set<String> = emptySet(),
         today: LocalDate = LocalDate.now(),
         zone: ZoneId = ZoneId.systemDefault(),
-    ): List<RecurringExpense> = transactions
+    ): List<RecurringExpense> = candidates(transactions, dismissed, today, zone).toMutableList().apply {
+        existing.forEach { known ->
+            val same = filter { it.cardId == known.cardId && MerchantCatalog.similar(known.description, it.description) }
+            if (same.none { hasPlans(it.description) }) removeAll(same.toSet())
+            // Cada suscripción dada de alta tapa su propio plan. Si ya nadie cobra ese importe, es que cambió de precio.
+            else (same.firstOrNull { near(known.amount, it.amount) } ?: same.minByOrNull { abs(it.amount - known.amount) }?.takeUnless {
+                val since = today.minusDays(MAX_SILENCE_DAYS).atStartOfDay(zone).toInstant().toEpochMilli()
+                transactions.any { it.cardId == known.cardId && it.date >= since && near(known.amount, it.amount) && MerchantCatalog.similar(it.description, known.description) }
+            })?.let(::remove)
+        }
+    }
+
+    private fun candidates(transactions: List<Transaction>, dismissed: Set<String>, today: LocalDate, zone: ZoneId) = transactions
         .filterNot { it.isInstallment }
         .groupBy { it.cardId to suggestionKey(it.description) }
         .flatMap { (group, purchases) -> plans(purchases).map { group to it } }
         .mapNotNull { (group, purchases) ->
             val (cardId, key) = group
             if (key in dismissed || key.isBlank()) return@mapNotNull null
-            if (existing.any { it.cardId == cardId && MerchantCatalog.similar(it.description, key) }) return@mapNotNull null
             val recent = purchases.map { Instant.ofEpochMilli(it.date).atZone(zone).toLocalDate() to it }
                 .filter { it.first <= today }.sortedByDescending { it.first }
             val (lastDay, last) = recent.firstOrNull() ?: return@mapNotNull null
-            if (ChronoUnit.DAYS.between(lastDay, today) > 40) return@mapNotNull null
+            if (ChronoUnit.DAYS.between(lastDay, today) > MAX_SILENCE_DAYS) return@mapNotNull null
+            // Descartar un plan no descarta los demás del mismo servicio.
+            if (dismissed.any { it.startsWith("$key|") && near(it.substringAfterLast('|').toDoubleOrNull() ?: 0.0, last.amount) }) return@mapNotNull null
             // Cadena de cargos separados por un mes, del más nuevo hacia atrás.
             val chain = mutableListOf(recent.first())
             recent.drop(1).forEach { entry ->
@@ -76,15 +95,19 @@ object RecurringPlanner {
 
     /** Dos planes del mismo servicio (iCloud y Apple TV se cobran como "Apple") se distinguen por su importe. */
     private fun plans(purchases: List<Transaction>): List<List<Transaction>> {
-        if (MerchantCatalog.find(purchases.first().description)?.category != "Suscripciones") return listOf(purchases)
+        if (!hasPlans(purchases.first().description)) return listOf(purchases)
         val groups = mutableListOf<MutableList<Transaction>>()
         purchases.sortedByDescending { it.date }.forEach { purchase ->
-            groups.firstOrNull { abs(it.first().amount - purchase.amount) <= it.first().amount * AMOUNT_TOLERANCE }?.add(purchase)
+            groups.firstOrNull { near(it.first().amount, purchase.amount) }?.add(purchase)
                 ?: groups.add(mutableListOf(purchase))
         }
         return groups
     }
 
-    /** Identifica una sugerencia para no volver a mostrarla si se descarta. */
+    /** Lo que se guarda al descartar: el comercio, y también el importe si puede tener varios planes. */
+    fun dismissalKey(expense: RecurringExpense): String =
+        suggestionKey(expense.description) + if (hasPlans(expense.description)) "|${expense.amount}" else ""
+
+    /** Identifica al comercio de una sugerencia. */
     fun suggestionKey(description: String): String = MerchantCatalog.find(description)?.name ?: MerchantCatalog.key(description)
 }

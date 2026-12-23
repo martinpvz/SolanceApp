@@ -17,7 +17,7 @@ object BankPurchaseParser {
     private val nonPurchase = Regex("""\b(?:transferencia|transferiste|deposito|abono\s+(?:recibido|a\s+tu)|recibiste\s+(?:un\s+)?pago|pago\s+(?:recibido|de\s+tu\s+tarjeta|a\s+tu\s+tarjeta)|pagaste\s+tu\s+tarjeta|retiro\s+(?:de|por|en)|retiraste|disposicion\s+de\s+efectivo|cash\s+withdrawal|payment\s+received|tdd|tarjeta\s+de\s+debito|debit\s+card)\b""")
     private val promotional = Regex("""\b(?:podras|puedes|podrias|gana|gana?r?\s+cashback|obt[eé]n|recibe\s+(?:hasta|un)|aprovecha|promocion|descuento|bonificacion|compra\s+(?:y|ahora)|si\s+compras|por\s+cada\s+compra|hasta\s+\$|codigo\s+de\s+(?:seguridad|verificacion)|otp)\b""")
     /** Anuncios que se descubren después del importe: "Compra desde $500.00 y gana cashback". */
-    private val conditional = Regex("""\bcompras?\s+(?:desde|minimas?|mayor(?:es)?|de\s+mas\s+de|superior(?:es)?)\b|\by\s+(?:gana|obten|recibe|llevate|participa|acumula)\b""")
+    private val conditional = Regex("""\bcompras?\s+(?:desde|minimas?|mayor(?:es)?|de\s+mas\s+de|superior(?:es)?)\b|\by\s+(?:gana|obten|recibe|llevate|participa|acumula|aprovecha|ahorra)\b|\$\s*[0-9.,]*[0-9]\s+o\s+mas\b""")
     private val sentenceEnd = Regex("""\.(?=\s|$)|\n""")
     // American Express muestra cinco cifras; en la app se guardan las últimas cuatro.
     private val cardPatterns = listOf(
