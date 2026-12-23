@@ -1,5 +1,22 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import com.example.solanceapp.ui.components.BigAmount
+import com.example.solanceapp.ui.components.SunShape
+import com.example.solanceapp.ui.theme.SolInk
+import com.example.solanceapp.ui.theme.SolLilac
+import com.example.solanceapp.ui.theme.SolMotion
+import com.example.solanceapp.ui.theme.StatusBarOver
+import com.example.solanceapp.ui.theme.fieldColor
+import com.example.solanceapp.ui.theme.solBrand
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.lerp
+import com.example.solanceapp.ui.theme.actionFill
+import com.example.solanceapp.ui.theme.onAction
 import androidx.compose.foundation.layout.heightIn
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.activity.compose.BackHandler
@@ -43,9 +60,7 @@ import com.example.solanceapp.ui.components.CreditCardView
 import com.example.solanceapp.ui.components.MetricLine
 import com.example.solanceapp.ui.components.SolSurface
 import com.example.solanceapp.ui.components.TextLink
-import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolanceDesign
-import com.example.solanceapp.ui.theme.accentInk
 import com.example.solanceapp.ui.theme.rememberDeviceTilt
 import com.example.solanceapp.viewmodel.CardWithStats
 import kotlinx.coroutines.launch
@@ -58,6 +73,9 @@ private val pages = listOf(
     "Tus datos se quedan contigo" to "Todo vive cifrado en este teléfono. Sin cuenta ni nube.",
 )
 
+/** Cada página es un cartel de su propio color. */
+private class Poster(val field: Color, val title: Color, val ink: Color)
+
 @Composable
 fun OnboardingScreen(onFinish: () -> Unit) {
     val pager = rememberPagerState { pages.size }
@@ -65,15 +83,32 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     val last = pager.currentPage == pages.lastIndex
     BackHandler(pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
 
-    Column(Modifier.fillMaxSize().background(SolanceDesign.bg).safeDrawingPadding().padding(vertical = 16.dp)) {
+    val field = fieldColor
+    val pop = solBrand.pop
+    val posters = remember(field, pop) {
+        listOf(Poster(field, pop, Color.White), Poster(SolLilac, SolInk, SolInk), Poster(Color(0xFFFF9BD8), SolInk, SolInk), Poster(pop, SolInk, SolInk))
+    }
+    val current = posters[pager.currentPage]
+    val ink by animateColorAsState(current.title, tween(SolMotion.MEDIUM), label = "posterInk")
+    val fill by animateColorAsState(current.field, tween(SolMotion.MEDIUM), label = "posterFill")
+    StatusBarOver(current.field)
+
+    Column(
+        Modifier.fillMaxSize().drawBehind {
+            // El color cambia con el dedo, no al terminar de deslizar.
+            val position = pager.currentPage + pager.currentPageOffsetFraction
+            val from = position.toInt().coerceIn(0, posters.lastIndex)
+            drawRect(lerp(posters[from].field, posters[(from + 1).coerceAtMost(posters.lastIndex)].field, (position - from).coerceIn(0f, 1f)))
+        }.safeDrawingPadding().padding(vertical = 16.dp),
+    ) {
         Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Solance", Modifier.weight(1f), color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge)
-            if (!last) TextLink("Saltar", onFinish)
+            Text("Solance", Modifier.weight(1f), color = ink, style = MaterialTheme.typography.headlineSmall)
+            if (!last) TextLink("Saltar", onFinish, color = ink)
         }
         HorizontalPager(pager, Modifier.weight(1f)) { page ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = 340.dp).clearAndSetSemantics { }.graphicsLayer {
+                    Modifier.fillMaxWidth().heightIn(min = 300.dp).clearAndSetSemantics { }.graphicsLayer {
                         val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
                         // El dibujo se desplaza más lento que el texto y da profundidad al deslizar.
                         translationX = offset * size.width * 0.35f
@@ -90,8 +125,8 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         else -> Badge()
                     }
                 }
-                Text(pages[page].first, color = SolanceDesign.text, style = MaterialTheme.typography.displaySmall)
-                Text(pages[page].second, Modifier.padding(top = 14.dp), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyLarge)
+                Text(pages[page].first, color = posters[page].title, style = MaterialTheme.typography.displayMedium.copy(fontSize = 60.sp, lineHeight = 58.sp))
+                Text(pages[page].second, Modifier.padding(top = 14.dp), color = posters[page].ink, style = MaterialTheme.typography.titleMedium)
             }
         }
         Row(
@@ -101,12 +136,12 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             pages.indices.forEach { index ->
                 val width by animateDpAsState(if (index == pager.currentPage) 28.dp else 8.dp, spring(0.7f, 400f), label = "dot")
                 Box(Modifier.width(width).height(8.dp).clip(CircleShape)
-                    .background(if (index == pager.currentPage) accentInk else SolanceDesign.lineStrong))
+                    .background(if (index == pager.currentPage) ink else ink.copy(alpha = .28f)))
             }
         }
         BigButton(if (last) "Empezar" else "Siguiente", {
             if (last) onFinish() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
-        }, Modifier.fillMaxWidth().padding(horizontal = 24.dp))
+        }, Modifier.fillMaxWidth().padding(horizontal = 24.dp), color = ink, ink = fill)
     }
 }
 
@@ -130,7 +165,7 @@ private fun CardStack(active: Boolean) {
 private fun StatementSample() = SolSurface(Modifier.fillMaxWidth()) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Para no generar intereses", color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
-        Text("$3,420.50", color = SolanceDesign.text, style = MaterialTheme.typography.displayMedium)
+        BigAmount("$3,420.50", size = 96.sp, color = SolanceDesign.text)
         MetricLine("Paga antes del", "5 de octubre")
         MetricLine("Mensualidad de tu pantalla", "$1,250.00")
         MetricLine("Compras del mes", "$2,170.50")
@@ -141,19 +176,19 @@ private fun StatementSample() = SolSurface(Modifier.fillMaxWidth()) {
 private fun DetectionSample() = SolSurface(Modifier.fillMaxWidth()) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(48.dp).clip(CircleShape).background(LocalAccent.current), contentAlignment = Alignment.Center) {
-                Icon(SolIcons.BellRinging, null, tint = SolanceDesign.onAccent)
+            Box(Modifier.size(48.dp).clip(CircleShape).background(actionFill), contentAlignment = Alignment.Center) {
+                Icon(SolIcons.BellRinging, null, tint = onAction)
             }
             Column {
                 Text("¿Registramos esta compra?", color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium)
                 Text("Cafetería Centro · tarjeta 1234", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
             }
         }
-        Text("$89.00", color = SolanceDesign.text, style = MaterialTheme.typography.displaySmall)
+        BigAmount("$89", size = 88.sp, color = SolanceDesign.text)
     }
 }
 
 @Composable
-private fun Badge() = Box(Modifier.size(184.dp).clip(CircleShape).background(LocalAccent.current), contentAlignment = Alignment.Center) {
-    Icon(SolIcons.Lock, null, Modifier.size(76.dp), tint = SolanceDesign.onAccent)
+private fun Badge() = Box(Modifier.size(230.dp).background(SolInk, SunShape), contentAlignment = Alignment.Center) {
+    Icon(SolIcons.Lock, null, Modifier.size(84.dp), tint = solBrand.pop)
 }

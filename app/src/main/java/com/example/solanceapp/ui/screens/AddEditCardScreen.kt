@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.cardFace
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,7 +61,6 @@ import com.example.solanceapp.ui.components.SolChip
 import com.example.solanceapp.ui.components.SolField
 import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.components.TextLink
-import com.example.solanceapp.ui.components.cardBrush
 import com.example.solanceapp.ui.components.cardContentColor
 import com.example.solanceapp.ui.components.categoryIcon
 import com.example.solanceapp.ui.theme.SolanceDesign
@@ -155,7 +155,7 @@ private fun ColorPicker(selected: String?, onSelect: (String?) -> Unit) {
                     .selectable(active, role = Role.RadioButton) { onSelect(id) }
                     .semantics { contentDescription = "Color $name" }
                     .border(2.dp, if (active) SolanceDesign.text else Color.Transparent, CircleShape)
-                    .padding(6.dp).clip(CircleShape).background(cardBrush(id)),
+                    .padding(5.dp).clip(CircleShape).cardFace(id),
                 contentAlignment = Alignment.Center,
             ) {
                 if (active) Icon(SolIcons.Check, null, Modifier.size(18.dp), tint = cardContentColor(id))

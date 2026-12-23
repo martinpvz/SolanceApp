@@ -12,9 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
@@ -74,11 +72,9 @@ fun CategoryBadge(category: String, modifier: Modifier = Modifier, size: Dp = 44
 fun IconBadge(icon: ImageVector, color: Color, modifier: Modifier = Modifier, size: Dp = 44.dp, solid: Boolean = false) {
     val shape = badgeShape(size)
     val dark = SolanceDesign.isDark
-    val fill = if (solid) Brush.linearGradient(listOf(lerp(color, Color.White, .14f), color))
-    else Brush.linearGradient(listOf(color.copy(alpha = if (dark) .26f else .18f), color.copy(alpha = if (dark) .10f else .08f)))
+    val fill = if (solid) color else color.copy(alpha = if (dark) .22f else .16f)
     Box(
-        modifier.size(size).clip(shape).background(fill)
-            .border(1.dp, color.copy(alpha = if (solid) 0f else if (dark) .16f else .10f), shape),
+        modifier.size(size).clip(shape).background(fill),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, null, Modifier.size(size * 0.52f), tint = if (solid) SolanceDesign.onColor(color) else color)
@@ -100,7 +96,7 @@ fun MerchantBadge(description: String, category: String, modifier: Modifier = Mo
     val shape = badgeShape(size)
     Box(
         modifier.size(size).clip(shape)
-            .background(Brush.linearGradient(listOf(lerp(color, Color.White, .16f), color)))
+            .background(color)
             .border(1.dp, Color.White.copy(alpha = if (SolanceDesign.isDark) .14f else .0f), shape)
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,

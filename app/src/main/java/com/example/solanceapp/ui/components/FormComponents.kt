@@ -1,15 +1,15 @@
 package com.example.solanceapp.ui.components
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.TextUnit
+import com.example.solanceapp.ui.theme.SolInk
+import com.example.solanceapp.ui.theme.SolSun
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -62,7 +61,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
@@ -77,32 +75,34 @@ fun groupThousands(raw: String): String {
     return if ('.' in raw) grouped + "." + raw.substringAfter('.') else grouped
 }
 
-/** Monto que se está capturando. Cada cifra entra desde abajo al teclearla. */
+/** Monto que se está capturando. Llena el ancho y cada cifra entra desde abajo al teclearla. */
 @Composable
-fun AmountEntry(amount: String, caption: String?, modifier: Modifier = Modifier, captionColor: Color = SolanceDesign.textDim) {
+fun AmountEntry(
+    amount: String, caption: String?, modifier: Modifier = Modifier, captionColor: Color = SolanceDesign.textDim,
+    color: Color = SolanceDesign.text, size: TextUnit = 132.sp,
+) {
     val shown = groupThousands(amount.ifBlank { "0" })
-    val size = when {
-        shown.length <= 7 -> 60.sp
-        shown.length <= 10 -> 48.sp
-        else -> 38.sp
-    }
-    val style = MaterialTheme.typography.displayLarge.copy(fontSize = size, lineHeight = size * 1.1f)
-    val color = if (amount.isBlank()) SolanceDesign.textFaint else SolanceDesign.text
+    val style = MaterialTheme.typography.displayLarge.copy(fontSize = size, lineHeight = size * 1.2f)
+    val tone = if (amount.isBlank()) color.copy(alpha = .38f) else color
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 20.dp).shrinkToFit().clearAndSetSemantics { contentDescription = "Monto: $$shown pesos" },
-            verticalAlignment = Alignment.CenterVertically) {
-            Text("$", color = SolanceDesign.textDim, style = style)
-            // Al editar, el monto ya guardado aparece completo; después solo se mueve lo que cambia.
-            val ready = remember { booleanArrayOf(false) }
-            var digits = 0
-            shown.forEach { char ->
-                // La coma se identifica por las cifras que tiene antes: al recorrerse no arrastra a las demás.
-                val id = if (char == ',') "coma$digits" else "${digits++}$char"
-                key(id) { EnteringChar(char, ready[0] && char != ',', color, style) }
+        // Solo la altura de las cifras: el aire que trae la letra separaría demasiado lo que va debajo.
+        val height = with(LocalDensity.current) { size.toDp() }
+        Box(Modifier.fillMaxWidth().height(height).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+            Row(Modifier.wrapContentHeight(unbounded = true).shrinkToFit().clearAndSetSemantics { contentDescription = "Monto: $$shown pesos" },
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("$", color = tone, style = style)
+                // Al editar, el monto ya guardado aparece completo; después solo se mueve lo que cambia.
+                val ready = remember { booleanArrayOf(false) }
+                var digits = 0
+                shown.forEach { char ->
+                    // La coma se identifica por las cifras que tiene antes: al recorrerse no arrastra a las demás.
+                    val id = if (char == ',') "coma$digits" else "${digits++}$char"
+                    key(id) { EnteringChar(char, ready[0] && char != ',', tone, style) }
+                }
+                SideEffect { ready[0] = amount.isNotBlank() || ready[0] }
             }
-            SideEffect { ready[0] = amount.isNotBlank() || ready[0] }
         }
-        if (caption != null) Text(caption, color = captionColor, style = MaterialTheme.typography.bodyMedium)
+        if (caption != null) Text(caption, Modifier.padding(top = 4.dp), color = captionColor, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -122,9 +122,9 @@ private fun EnteringChar(char: Char, animate: Boolean, color: Color, style: Text
 fun NumericKeypad(onPress: (String) -> Unit, modifier: Modifier = Modifier) {
     if (WindowInsets.isImeVisible) return
     val haptics = LocalHapticFeedback.current
-    Column(modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back").chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { key ->
                     Box(
                         Modifier.weight(1f).height(54.dp)
@@ -132,7 +132,7 @@ fun NumericKeypad(onPress: (String) -> Unit, modifier: Modifier = Modifier) {
                             .springTap {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onPress(key)
-                            },
+                            }.clip(RoundedCornerShape(24.dp)).background(if (SolanceDesign.isDark) SolanceDesign.surfaceAlt else SolanceDesign.bg),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (key == "back") Icon(SolIcons.Backspace, null, Modifier.size(24.dp), tint = SolanceDesign.text)
@@ -171,10 +171,12 @@ fun SolField(
     onDone: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val tone = LocalTone.current
+    val dim = tone?.ink ?: SolanceDesign.textDim
     val border by animateColorAsState(
         when {
-            error != null -> SolanceDesign.danger
-            focused -> accentInk
+            error != null -> tone?.ink ?: SolanceDesign.danger
+            focused -> tone?.ink ?: accentInk
             else -> Color.Transparent
         },
         tween(SolMotion.SHORT), label = "fieldBorder",
@@ -185,8 +187,8 @@ fun SolField(
             onValueChange = onValueChange,
             enabled = enabled,
             singleLine = true,
-            cursorBrush = SolidColor(accentInk),
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = SolanceDesign.text),
+            cursorBrush = SolidColor(tone?.ink ?: accentInk),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = tone?.ink ?: SolanceDesign.text),
             visualTransformation = visualTransformation,
             keyboardActions = KeyboardActions(onDone = { onDone?.invoke(); defaultKeyboardAction(ImeAction.Done) }),
             keyboardOptions = KeyboardOptions(
@@ -203,17 +205,17 @@ fun SolField(
         ) { field ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp))
-                    .background(SolanceDesign.surface).border(1.5.dp, border, RoundedCornerShape(18.dp))
+                    .background(tone?.panel ?: SolanceDesign.surface).border(1.5.dp, border, RoundedCornerShape(18.dp))
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = SolanceDesign.textDim)
+                if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = dim)
                 Column(Modifier.weight(1f)) {
-                    Text(label, Modifier.clearAndSetSemantics { }, color = if (error != null) SolanceDesign.danger else SolanceDesign.textDim,
+                    Text(label, Modifier.clearAndSetSemantics { }, color = if (error != null) SolanceDesign.danger else dim,
                         style = MaterialTheme.typography.labelSmall)
                     Row {
-                        if (prefix != null) Text(prefix, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyLarge)
+                        if (prefix != null) Text(prefix, color = dim, style = MaterialTheme.typography.bodyLarge)
                         Box(Modifier.weight(1f)) {
                             if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, Modifier.clearAndSetSemantics { },
                                 color = SolanceDesign.textFaint, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
@@ -227,12 +229,9 @@ fun SolField(
     }
 }
 
-/**
- * Confirmación al guardar: una palomita breve y una vibración antes de regresar. Con
- * [celebrate], además, confeti y el motivo: es para cuando se termina de pagar algo.
- */
+/** Confirmación al guardar: el sol con una palomita y una vibración antes de regresar. */
 @Composable
-fun SavedOverlay(visible: Boolean, onFinished: () -> Unit, celebrate: String? = null) {
+fun SavedOverlay(visible: Boolean, onFinished: () -> Unit) {
     if (!visible) return
     val haptics = LocalHapticFeedback.current
     val scale = remember { Animatable(0.4f) }
@@ -240,10 +239,9 @@ fun SavedOverlay(visible: Boolean, onFinished: () -> Unit, celebrate: String? = 
     val still = animationsDisabled()
     LaunchedEffect(Unit) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        scale.animateTo(1f, spring(0.55f, 420f))
+        scale.animateTo(1f, spring(0.5f, 420f))
         // Sin animaciones, el sistema las termina al instante: la confirmación igual debe alcanzar a leerse.
-        if (still) delay(if (celebrate != null) 1_500 else 500)
-        else hold.animateTo(1f, tween(if (celebrate != null) 1100 else 120))
+        if (still) delay(500) else hold.animateTo(1f, tween(120))
         onFinished()
     }
     Box(
@@ -252,15 +250,9 @@ fun SavedOverlay(visible: Boolean, onFinished: () -> Unit, celebrate: String? = 
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
-            Box(
-                Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-                    .size(112.dp).clip(CircleShape).background(LocalAccent.current),
-                contentAlignment = Alignment.Center,
-            ) { Icon(SolIcons.Check, null, Modifier.size(56.dp), tint = SolanceDesign.onAccent) }
-            if (celebrate != null) Text(celebrate, Modifier.padding(horizontal = 32.dp), color = SolanceDesign.text,
-                style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-        if (celebrate != null) Confetti()
+        Box(
+            Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value; rotationZ = (scale.value - 1f) * 90f }.size(148.dp).background(SolSun, SunShape),
+            contentAlignment = Alignment.Center,
+        ) { Icon(SolIcons.Check, null, Modifier.size(64.dp), tint = SolInk) }
     }
 }

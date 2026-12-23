@@ -1,5 +1,32 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.theme.solBrand
+import com.example.solanceapp.ui.theme.shrinkToFit
+import com.example.solanceapp.ui.theme.rememberChartProgress
+import com.example.solanceapp.ui.theme.navigationBarInset
+import com.example.solanceapp.ui.theme.fieldTrack
+import com.example.solanceapp.ui.theme.fieldColor
+import com.example.solanceapp.ui.theme.StatusBarOver
+import com.example.solanceapp.ui.theme.SolInk
+import com.example.solanceapp.ui.components.tick
+import com.example.solanceapp.ui.components.emptyField
+import com.example.solanceapp.ui.components.SlabShape
+import com.example.solanceapp.ui.components.MoneyDisplay
+import com.example.solanceapp.ui.components.EmptyScreen
+import com.example.solanceapp.ui.components.CompactText
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -37,7 +64,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -50,7 +76,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,12 +91,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.solanceapp.ui.components.BigButton
-import com.example.solanceapp.ui.components.CardThumb
 import com.example.solanceapp.ui.components.CategoryBreakdown
 import com.example.solanceapp.ui.components.Donut
 import com.example.solanceapp.ui.components.IconBtn
 import com.example.solanceapp.ui.components.LoadingIndicator
-import com.example.solanceapp.ui.components.MessageState
 import com.example.solanceapp.ui.components.MetricLine
 import com.example.solanceapp.ui.components.MonthlyChart
 import com.example.solanceapp.ui.components.PaceChart
@@ -80,13 +103,12 @@ import com.example.solanceapp.ui.components.SolChip
 import com.example.solanceapp.ui.components.SolSurface
 import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.components.StatBlock
-import com.example.solanceapp.ui.components.cardAccent
+import com.example.solanceapp.ui.components.cardDot
 import com.example.solanceapp.ui.components.formatPercent
 import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.LocalHideAmounts
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
-import com.example.solanceapp.ui.theme.appear
 import com.example.solanceapp.ui.theme.springTap
 import com.example.solanceapp.utils.DashboardSummary
 import com.example.solanceapp.utils.FormatUtils
@@ -111,11 +133,14 @@ fun AnalysisScreen(
         viewModel.onResume()
         onPauseOrDispose { }
     }
+    val empty = state.cards.isEmpty() && !state.isLoading
+    val field = if (empty) emptyField else fieldColor
+    StatusBarOver(field)
     Column(
-        Modifier.fillMaxSize().background(SolanceDesign.bg)
+        Modifier.fillMaxSize().background(field)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
-        SolTopBar("Análisis", onBack = null) {
+        SolTopBar("Análisis", onBack = null, ink = if (empty && !SolanceDesign.isDark) SolInk else Color.White) {
             if (state.cards.isNotEmpty()) MonthSwitcher(
                 shortMonth(state.month),
                 onPrevious = { viewModel.selectMonth(state.month.minusMonths(1)) }.takeIf { state.month > state.oldestMonth },
@@ -125,17 +150,15 @@ fun AnalysisScreen(
         var months by rememberSaveable { mutableIntStateOf(6) }
         when {
             state.isLoading && state.cards.isEmpty() -> LoadingIndicator()
-            state.cards.isEmpty() -> MessageState(
-                title = "Aún no hay nada que analizar",
-                message = "Cuando agregues una tarjeta y registres compras, aquí verás en qué gastas y cuánto debes.",
-                icon = SolIcons.Analysis,
-            )
+            state.cards.isEmpty() -> EmptyScreen("Aún no hay", "qué contar",
+                "Cuando agregues una tarjeta y registres compras, aquí verás en qué gastas y cuánto debes.", null, {})
             // El desplazamiento y el rango elegido son de la pantalla: cambiar de mes no regresa al principio.
-            else -> DashboardColumn(Modifier.padding(bottom = SolanceDesign.tabBarSpace).navigationBarsPadding()) { AnimatedContent(
+            else -> DashboardColumn { height -> AnimatedContent(
                 state.dashboard, contentKey = { it.monthLabel },
                 transitionSpec = { fadeIn(tween(SolMotion.MEDIUM, 40)) togetherWith fadeOut(tween(SolMotion.SHORT)) }, label = "analysisMonth",
             ) { summary ->
-                AnalysisContent(summary, onMovements, onCardClick, state.today, onPay, budgets, onOpenBudgets, state.month, months, { months = it }, projection, actions)
+                AnalysisContent(summary, onMovements, onCardClick, state.today, onPay, budgets, onOpenBudgets, state.month, months, { months = it }, projection, actions,
+                    onMonth = viewModel::selectMonth.takeIf { state.oldestMonth < YearMonth.now() || !state.dashboard.isCurrentMonth }, bottom = SolanceDesign.tabBarSpace + navigationBarInset(), height = height)
             } }
         }
     }
@@ -155,30 +178,97 @@ internal fun ConsumptionSheet(
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         DialogSystemBars()
-        Column(Modifier.fillMaxSize().background(SolanceDesign.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Column(Modifier.fillMaxSize().background(fieldColor).windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("financial-dashboard-header"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                IconBtn(SolIcons.Back, "Cerrar panorama", onDismiss)
+                IconBtn(SolIcons.Back, "Cerrar panorama", onDismiss, filled = false, tint = Color.White)
                 Column {
-                    Text("Panorama financiero", color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge)
-                    Text(summary.monthLabel.replaceFirstChar(Char::titlecase), color = SolanceDesign.textDim,
+                    Text("Panorama financiero", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                    Text(summary.monthLabel.replaceFirstChar(Char::titlecase), color = Color.White.copy(alpha = .84f),
                         style = MaterialTheme.typography.bodySmall)
                 }
             }
             var months by rememberSaveable { mutableIntStateOf(6) }
-            DashboardColumn(Modifier.padding(bottom = 24.dp)) { AnalysisContent(summary, onMovements, onCardClick, months = months, onMonths = { months = it }) }
+            DashboardColumn { AnalysisContent(summary, onMovements, onCardClick, months = months, onMonths = { months = it }, height = it) }
         }
     }
 }
 
 @Composable
-private fun DashboardColumn(modifier: Modifier, content: @Composable () -> Unit) = Box(
-    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("financial-dashboard")
-        .padding(horizontal = 20.dp).padding(top = 8.dp).then(modifier),
-) { content() }
+private fun DashboardColumn(content: @Composable (Dp) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val height = maxHeight
+    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("financial-dashboard")) { content(height) }
+}
+
+/** El mes en grande y cada mes como una columna. Tocar una columna lleva a ese mes. */
+@Composable
+private fun MonthHero(summary: DashboardSummary, selected: YearMonth, onMonth: ((YearMonth) -> Unit)?) {
+    val previous = summary.previousComparableTotal
+    val before = selected.minusMonths(1).format(DateTimeFormatter.ofPattern("MMMM", FormatUtils.mexicanLocale))
+    val difference = MoneyMath.toMinor(summary.monthTotal) - MoneyMath.toMinor(previous)
+    Column(Modifier.fillMaxWidth()) {
+        MoneyDisplay(summary.monthTotal, Modifier.padding(horizontal = 24.dp).padding(top = 6.dp), size = 156.sp, color = solBrand.pop)
+        Text(
+            when {
+                previous <= 0 -> "Gastaste en ${summary.monthLabel.substringBefore(' ').lowercase()}"
+                difference == 0L -> "Igual que en $before"
+                else -> "${money(MoneyMath.fromMinor(kotlin.math.abs(difference)))} ${if (difference > 0) "más" else "menos"} que en $before" + if (summary.isCurrentMonth) " a esta fecha" else ""
+            },
+            Modifier.padding(horizontal = 26.dp).padding(top = 4.dp), color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
+        )
+        val monthsAgo = ChronoUnit.MONTHS.between(selected, YearMonth.now()).toInt()
+        val skip = if (monthsAgo >= 6) monthsAgo else 0
+        val series = summary.activity.dropLast(skip).takeLast(6)
+        if (series.size > 1) MonthBars(series, series.lastIndex - (monthsAgo - skip)) { index ->
+            onMonth?.invoke(YearMonth.now().minusMonths((skip + series.lastIndex - index).toLong()))
+        } else Box(Modifier.height(66.dp))
+    }
+}
+
+@Composable
+private fun MonthBars(series: List<MonthlyActivity>, selected: Int, onSelect: (Int) -> Unit) {
+    val max = series.maxOf { it.purchases }.coerceAtLeast(1.0)
+    val progress = rememberChartProgress(series.size)
+    val hidden = LocalHideAmounts.current
+    val haptics = LocalHapticFeedback.current
+    CompactText {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(top = 20.dp).height(232.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+            series.forEachIndexed { index, month ->
+                val active = index == selected
+                val fill by animateColorAsState(if (active) solBrand.pop else fieldTrack, tween(SolMotion.MEDIUM), label = "monthFill")
+                val ink = if (active) SolInk else Color.White
+                val spoken = "${month.label}: compras ${money(month.purchases)}, pagos ${money(month.payments)}"
+                Column(
+                    Modifier.weight(1f)
+                        // Aun sin gasto, la columna tiene lugar para su nombre.
+                        .layout { measurable, constraints ->
+                            val least = 100.dp.toPx()
+                            val height = (least + (constraints.maxHeight - least) * (month.purchases / max).toFloat() * progress.value).toInt()
+                            val placed = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+                            layout(placed.width, height) { placed.place(0, 0) }
+                        }
+                        .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(fill)
+                        .selectable(active) { haptics.tick(); onSelect(index) }.clearAndSetSemantics { contentDescription = spoken; this.selected = active; onClick { onSelect(index); true } }
+                        .padding(top = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (!hidden) Text(shortAmount(month.purchases), Modifier.padding(horizontal = 4.dp).shrinkToFit(), color = ink, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 24.sp), maxLines = 1)
+                    Text(month.label.take(3).lowercase(), color = ink, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** "850", "10.6k" o "1.2M": cabe en una columna. */
+private fun shortAmount(value: Double): String = when {
+    value >= 1_000_000 -> String.format(java.util.Locale.US, "%.1fM", value / 1_000_000)
+    value >= 1_000 -> String.format(java.util.Locale.US, "%.1fk", value / 1_000)
+    else -> String.format(java.util.Locale.US, "%.0f", value)
+}
 
 @Composable
 private fun AnalysisContent(
@@ -194,6 +284,10 @@ private fun AnalysisContent(
     onMonths: (Int) -> Unit,
     projection: Projection = Projection(),
     actions: AnalysisActions? = null,
+    onMonth: ((YearMonth) -> Unit)? = null,
+    bottom: Dp = 32.dp,
+    /** Alto visible: con poco contenido la hoja llega de todos modos hasta abajo. */
+    height: Dp = 0.dp,
 ) {
     val current = summary.isCurrentMonth
     val monthName = summary.monthLabel.substringBefore(' ')
@@ -203,10 +297,19 @@ private fun AnalysisContent(
     val limit = MoneyMath.sumMajor(summary.cards.map { it.card.creditLimit })
     val usage = if (limit > 0) debt / limit else 0.0
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        PacePanel(summary, Modifier.appear(0))
+    // Las columnas de los meses salen de atrás de la hoja.
+    Column(verticalArrangement = Arrangement.spacedBy((-40).dp)) {
+    MonthHero(summary, selectedMonth, onMonth)
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = height - 300.dp).clip(SlabShape).background(SolanceDesign.bg).padding(horizontal = 18.dp).padding(top = 24.dp, bottom = bottom),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        SectionTitle("En qué se fue", Modifier.padding(horizontal = 6.dp))
+        CategoryBreakdown(summary.categories)
 
-        Row(Modifier.appear(1).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        PacePanel(summary, Modifier.padding(top = 10.dp))
+
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SolSurface(Modifier.weight(1f).fillMaxHeight()) {
                 StatBlock(if (current) "Compras del mes" else "Compras", money(summary.monthTotal),
                     sub = "${summary.purchaseCount} ${if (summary.purchaseCount == 1) "compra" else "compras"}" +
@@ -216,8 +319,6 @@ private fun AnalysisContent(
                 StatBlock(if (current) "Pagos del mes" else "Pagos", money(summary.paymentsThisMonth), sub = "Abonos registrados")
             }
         }
-
-        Panel(if (current) "En qué estás gastando" else "En qué gastaste", if (current) "Compras de este mes" else "Compras de $monthName", Modifier.appear(2)) { CategoryBreakdown(summary.categories) }
 
         if (current && onOpenBudgets != null) BudgetsPanel(budgets, onOpenBudgets)
 
@@ -230,7 +331,7 @@ private fun AnalysisContent(
             }
         }
 
-        Panel("Compras frente a pagos", "Toca un mes para ver sus importes", Modifier.appear(3)) {
+        Panel("Compras frente a pagos", "Toca un mes para ver sus importes", Modifier) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(3, 6, 12).forEach { count -> SolChip("$count meses", months == count, { onMonths(count) }) }
             }
@@ -281,7 +382,7 @@ private fun AnalysisContent(
                     ) {
                         MetricLine("${entry.card.cardNickname} · ${entry.card.lastFourDigits}",
                             if (entry.card.creditLimit > 0) formatPercent(entry.financials.usagePercentage.toDouble()) else "Sin límite")
-                        ProgressBar(entry.financials.usagePercentage / 100f, color = cardAccent(entry.card.customGradientId))
+                        ProgressBar(entry.financials.usagePercentage / 100f, color = cardDot(entry.card))
                         Text(money(entry.financials.currentBalance) + if (entry.card.creditLimit > 0) " de ${money(entry.card.creditLimit)}" else "",
                             color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
                     }
@@ -314,6 +415,7 @@ private fun AnalysisContent(
                 color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall,
             )
         }
+    }
     }
 }
 
@@ -367,7 +469,7 @@ private fun Panel(
     SolSurface(modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge)
+                Text(title, color = SolanceDesign.text, style = MaterialTheme.typography.headlineSmall)
                 Text(subtitle, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
             }
             content()

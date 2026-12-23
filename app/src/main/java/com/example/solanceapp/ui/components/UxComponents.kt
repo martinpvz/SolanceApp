@@ -1,5 +1,9 @@
 package com.example.solanceapp.ui.components
 
+import com.example.solanceapp.ui.theme.SolInk
+import com.example.solanceapp.ui.theme.actionFill
+import com.example.solanceapp.ui.theme.onAction
+import com.example.solanceapp.ui.theme.solBrand
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -20,7 +24,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -72,7 +75,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.TransactionCategories
-import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
@@ -95,11 +97,11 @@ fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     val haptics = LocalHapticFeedback.current
     Box(modifier.heightIn(min = 48.dp).springTap { haptics.tick(); onClick() }, contentAlignment = Alignment.Center) {
         Row(
-            Modifier.heightIn(min = 36.dp).clip(CircleShape).background(if (tonal) SolanceDesign.surfaceAlt else LocalAccent.current)
-                .padding(horizontal = 14.dp),
+            Modifier.heightIn(min = 40.dp).clip(CircleShape).background(if (tonal) SolanceDesign.surfaceAlt else actionFill)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            val fg = if (tonal) SolanceDesign.text else SolanceDesign.onAccent
+            val fg = if (tonal) SolanceDesign.text else onAction
             if (icon != null) Icon(icon, null, Modifier.size(15.dp), tint = fg)
             Text(text, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
@@ -108,18 +110,18 @@ fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 
 /** Dos o tres vistas de lo mismo. El fondo se desliza hasta la elegida. */
 @Composable
-fun <T> SegmentedControl(options: List<T>, selected: T, onSelect: (T) -> Unit, label: (T) -> String, modifier: Modifier = Modifier) {
+fun <T> SegmentedControl(options: List<T>, selected: T, onSelect: (T) -> Unit, label: (T) -> String, modifier: Modifier = Modifier, tone: CardTone? = null) {
     val haptics = LocalHapticFeedback.current
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(SolanceDesign.surfaceAlt).padding(4.dp),
+        modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(tone?.panel ?: SolanceDesign.surfaceAlt).padding(4.dp),
     ) {
         val width = maxWidth / options.size
         val x by animateDpAsState(width * options.indexOf(selected).coerceAtLeast(0), spring(.8f, 480f), label = "segment")
-        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(width).fillMaxHeight().clip(CircleShape).background(LocalAccent.current))
+        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(width).fillMaxHeight().clip(CircleShape).background(tone?.ink ?: actionFill))
         Row(Modifier.fillMaxSize()) {
             options.forEach { option ->
                 val active = option == selected
-                val color by animateColorAsState(if (active) SolanceDesign.onAccent else SolanceDesign.textDim, tween(SolMotion.MEDIUM), label = "segmentText")
+                val color by animateColorAsState(if (active) tone?.fill ?: onAction else tone?.ink ?: SolanceDesign.textDim, tween(SolMotion.MEDIUM), label = "segmentText")
                 Box(
                     Modifier.weight(1f).fillMaxHeight().clip(CircleShape).selectable(active, role = Role.Tab) {
                         if (!active) { haptics.tick(); onSelect(option) }
@@ -158,7 +160,7 @@ fun CardChips(cards: List<CreditCard>, selectedId: Long?, onSelect: (CreditCard)
     LazyRow(modifier, state, PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(cards, key = { it.id }) { card ->
             SolChip("${card.bankType.getDisplayName()} · ${card.lastFourDigits}", selectedId == card.id, { onSelect(card) },
-                dot = cardAccent(card.customGradientId))
+                dot = cardDot(card))
         }
     }
 }
@@ -174,18 +176,19 @@ fun FormRow(
     leading: @Composable () -> Unit,
     onClick: () -> Unit,
 ) {
+    val tone = LocalTone.current
     Row(
         modifier.fillMaxWidth().springTap(enabled = enabled, onClickLabel = onClickLabel, onClick = onClick)
-            .heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp)).background(SolanceDesign.surface).padding(horizontal = 16.dp, vertical = 10.dp),
+            .heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp)).background(tone?.panel ?: SolanceDesign.surface).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         leading()
         Column(Modifier.weight(1f)) {
-            Text(label, color = SolanceDesign.textDim, style = MaterialTheme.typography.labelSmall)
-            Text(value, color = if (enabled) SolanceDesign.text else SolanceDesign.textDim, style = MaterialTheme.typography.bodyLarge, maxLines = 1,
+            Text(label, color = tone?.ink ?: SolanceDesign.textDim, style = MaterialTheme.typography.labelSmall)
+            Text(value, color = tone?.ink ?: if (enabled) SolanceDesign.text else SolanceDesign.textDim, style = MaterialTheme.typography.bodyLarge, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
-        if (enabled) Icon(SolIcons.Next, null, Modifier.size(16.dp), tint = SolanceDesign.textFaint)
+        if (enabled) Icon(SolIcons.Next, null, Modifier.size(16.dp), tint = tone?.ink ?: SolanceDesign.textFaint)
     }
 }
 
@@ -285,12 +288,12 @@ fun UndoBar(message: String?, onUndo: () -> Unit, onTimeout: () -> Unit, modifie
     AnimatedVisibility(message != null, modifier, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
         Row(
             Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().shadow(14.dp, CircleShape).clip(CircleShape)
-                .background(SolanceDesign.surfaceAlt).border(1.dp, SolanceDesign.line, CircleShape).padding(start = 20.dp, end = 8.dp)
+                .background(if (SolanceDesign.isDark) SolanceDesign.surfaceAlt else SolInk).padding(start = 20.dp, end = 8.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(last[0], Modifier.weight(1f), color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextLink("Deshacer", onUndo, Modifier.padding(end = 12.dp))
+            Text(last[0], Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextLink("Deshacer", onUndo, Modifier.padding(end = 12.dp), color = solBrand.pop)
         }
     }
 }
@@ -300,7 +303,7 @@ private const val UNDO_MILLIS = 6_000L
 /** Base de los formularios con teclado propio: el botón principal siempre queda a la vista. */
 @Composable
 fun FormFooter(content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(SolanceDesign.surface)
-        .imePadding().navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp), content = content,
+    Modifier.fillMaxWidth().clip(SlabShape).background(SolanceDesign.surface)
+        .imePadding().navigationBarsPadding().padding(horizontal = 18.dp).padding(top = 18.dp, bottom = 12.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp), content = content,
 )

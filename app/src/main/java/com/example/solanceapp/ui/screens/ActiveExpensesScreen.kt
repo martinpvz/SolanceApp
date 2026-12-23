@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.theme.AmountStyle
 import com.example.solanceapp.viewmodel.CardsViewModel
 import com.example.solanceapp.ui.theme.screenInsets
 import com.example.solanceapp.ui.theme.navigationBarInset
@@ -56,7 +57,7 @@ import com.example.solanceapp.ui.components.SolChip
 import com.example.solanceapp.ui.components.SolDivider
 import com.example.solanceapp.ui.components.SolanceTxRow
 import com.example.solanceapp.ui.components.TextLink
-import com.example.solanceapp.ui.components.cardAccent
+import com.example.solanceapp.ui.components.cardDot
 import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.appear
@@ -129,14 +130,14 @@ private fun ActiveExpensePreviewRow(expense: ActiveExpense, card: CreditCard?, m
             Text(tx.description, color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(cardAccent(card?.customGradientId)))
+                Box(Modifier.size(7.dp).clip(CircleShape).background(cardDot(card)))
                 Text(card?.cardNickname ?: "Tarjeta",
                     color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(money(expense.remaining), color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            Text(money(expense.remaining), color = SolanceDesign.text, style = AmountStyle, maxLines = 1)
             Text(
                 when {
                     tx.markedAsPaid -> "Apartada"
@@ -161,7 +162,7 @@ private fun GroupHeader(group: ExpenseGroup) {
             Text(if (group.expenses.size == 1) "1 compra pendiente" else "${group.expenses.size} compras pendientes",
                 color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
         }
-        Text(money(group.total), color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium)
+        Text(money(group.total), color = SolanceDesign.text, style = AmountStyle)
     }
 }
 
@@ -171,7 +172,7 @@ private fun ExpenseRow(expense: ActiveExpense, card: CreditCard?, modifier: Modi
     SolanceTxRow(
         description = tx.description, category = tx.category, dateMillis = tx.date,
         amount = tx.amount, remainingAmount = expense.remaining,
-        cardAccent = cardAccent(card?.customGradientId), cardLast4 = card?.lastFourDigits.orEmpty(),
+        cardAccent = cardDot(card), cardLast4 = card?.lastFourDigits.orEmpty(),
         isMsi = tx.isInstallment,
         msiPaid = InstallmentManager.fullyPaidMonths(tx, (tx.amount - expense.remaining).coerceAtLeast(0.0), expense.refunded),
         msiMonths = tx.installmentMonths, showCard = false, isReserved = tx.markedAsPaid,
@@ -207,13 +208,13 @@ internal fun ActiveExpensesContent(
                             label = group.title + (group.card?.lastFourDigits?.let { " · $it" } ?: ""),
                             selected = selectedCard == group.id,
                             onClick = { chosenCard = group.id },
-                            dot = cardAccent(group.card?.customGradientId),
+                            dot = cardDot(group.card),
                         )
                     }
                 }
                 Column(Modifier.padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 16.dp)) {
                     Text("Falta por pagar", color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
-                    MoneyDisplay(MoneyMath.sumMajor(visible.map { it.total }), integerSize = 40.sp, decimalSize = 20.sp)
+                    MoneyDisplay(MoneyMath.sumMajor(visible.map { it.total }), size = 76.sp)
                     Text("Ya descuenta los pagos que registraste.", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
                     ExpenseSwipeHint(Modifier.padding(top = 8.dp))
                 }

@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.theme.onAction
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.DeletePaymentDialog
 import com.example.solanceapp.ui.components.RefundsNote
@@ -27,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.solanceapp.ui.components.ConfirmDialog
 import com.example.solanceapp.ui.components.LoadingIndicator
 import com.example.solanceapp.ui.components.MessageDialog
 import com.example.solanceapp.ui.components.MessageState
@@ -36,7 +36,6 @@ import com.example.solanceapp.ui.components.PaymentListItem
 import com.example.solanceapp.ui.components.SolChip
 import com.example.solanceapp.ui.components.SolDivider
 import com.example.solanceapp.ui.components.SolTopBar
-import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.MoneyMath
@@ -76,7 +75,7 @@ fun PaymentHistoryScreen(
                                 } ?: "Pagado en total",
                                 color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall,
                             )
-                            MoneyDisplay(MoneyMath.sumMajor(payments.filter { it.payment.isPayment }.map { it.payment.amount }), integerSize = 40.sp, decimalSize = 20.sp)
+                            MoneyDisplay(MoneyMath.sumMajor(payments.filter { it.payment.isPayment }.map { it.payment.amount }), size = 76.sp)
                             RefundsNote(MoneyMath.sumMajor(payments.filterNot { it.payment.isPayment }.map { it.payment.amount }))
                         }
                     }

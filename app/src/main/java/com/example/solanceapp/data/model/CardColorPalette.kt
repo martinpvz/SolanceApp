@@ -1,6 +1,7 @@
 package com.example.solanceapp.data.model
 
 import androidx.compose.ui.graphics.Color
+import com.example.solanceapp.R
 
 data class CardGradient(
     val id: String,
@@ -11,6 +12,20 @@ data class CardGradient(
 
 object CardColorPalette {
     val gradients = listOf(
+        // Holográficas: textura propia, ver [texture]
+        CardGradient("holo_rose", "Holográfica rosa", 0xFFFF9BD8, 0xFFFF9BD8),
+        CardGradient("holo_acid", "Holográfica menta", 0xFF7FEBC4, 0xFF7FEBC4),
+        CardGradient("holo_gold", "Holográfica dorada", 0xFFFFC24A, 0xFFFFC24A),
+        CardGradient("holo_chrome", "Cromo", 0xFFCDD0E6, 0xFFCDD0E6),
+
+        // Sólidas
+        CardGradient("solid_pink", "Rosa chicle", 0xFFFF9BD8, 0xFFFF9BD8),
+        CardGradient("solid_orange", "Naranja", 0xFFFF4B2B, 0xFFFF4B2B),
+        CardGradient("solid_lilac", "Lila", 0xFFC9C4FF, 0xFFC9C4FF),
+        CardGradient("solid_sky", "Cielo", 0xFF7CC8FF, 0xFF7CC8FF),
+        CardGradient("solid_mango", "Mango", 0xFFFFB02E, 0xFFFFB02E),
+        CardGradient("solid_ink", "Tinta", 0xFF2A2650, 0xFF2A2650),
+
         // Blues
         CardGradient("blue_ocean", "Océano Azul", 0xFF0077B6, 0xFF023E8A),
         CardGradient("blue_sky", "Cielo Azul", 0xFF4A90E2, 0xFF1565C0),
@@ -88,6 +103,15 @@ object CardColorPalette {
         CardGradient("gradient_platinum", "Platino", 0xFFE5E5E5, 0xFFB8B8B8),
     )
     
+    /** Imagen de las tarjetas holográficas; nulo en las demás. */
+    fun texture(id: String?): Int? = when (id) {
+        "holo_rose" -> R.drawable.holo_rose
+        "holo_acid" -> R.drawable.holo_acid
+        "holo_gold" -> R.drawable.holo_gold
+        "holo_chrome" -> R.drawable.holo_chrome
+        else -> null
+    }
+
     fun getGradientById(id: String?): CardGradient? {
         return gradients.find { it.id == id }
     }

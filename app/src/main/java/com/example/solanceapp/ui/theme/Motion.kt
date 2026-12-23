@@ -6,10 +6,6 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.provider.Settings
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.BoundsTransform
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
@@ -37,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
@@ -65,25 +60,6 @@ object SolMotion {
     const val LONG = 420
     const val CHART = 800
     val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-val LocalSharedScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
-val LocalNavAnimatedScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
-
-/** Une la tarjeta de Inicio con la del detalle. Fuera de la navegación no hace nada. */
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-fun Modifier.sharedCard(cardId: Long): Modifier {
-    val shared = LocalSharedScope.current ?: return this
-    val animated = LocalNavAnimatedScope.current ?: return this
-    return with(shared) {
-        this@sharedCard.sharedElement(
-            rememberSharedContentState("card-$cardId"),
-            animatedVisibilityScope = animated,
-            boundsTransform = BoundsTransform { _, _ -> spring(0.86f, 320f) },
-        )
-    }
 }
 
 /**

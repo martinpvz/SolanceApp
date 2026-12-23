@@ -12,7 +12,7 @@ import com.example.solanceapp.ui.components.BigButton
 import com.example.solanceapp.ui.components.ChipGroup
 import com.example.solanceapp.ui.components.SolChip
 import com.example.solanceapp.ui.components.SolSheet
-import com.example.solanceapp.ui.components.cardAccent
+import com.example.solanceapp.ui.components.cardDot
 import com.example.solanceapp.ui.components.categoryIcon
 import com.example.solanceapp.viewmodel.AllTransactionFilters
 import com.example.solanceapp.viewmodel.DateFilterOption
@@ -43,7 +43,7 @@ fun FilterBottomSheet(
                     label = "${card.cardNickname} · ${card.lastFourDigits}",
                     selected = draft.selectedCardId == card.id,
                     onClick = { draft = draft.copy(selectedCardId = card.id) },
-                    dot = cardAccent(card.customGradientId),
+                    dot = cardDot(card),
                 )
             }
         }

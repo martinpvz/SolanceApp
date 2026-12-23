@@ -73,6 +73,7 @@ data class PlanningUiState(
     val advice: List<CardAdvice> = emptyList(),
     /** Lo ya comprometido para los próximos meses. */
     val projection: Projection = Projection(),
+    val cards: List<CreditCard> = emptyList(),
 ) {
     /** Cargos recurrentes activos de los próximos días. */
     fun upcoming(days: Long): List<RecurringItem> =
@@ -166,7 +167,7 @@ class PlanningViewModel @Inject constructor(
                     advice = if (cards.size > 1) AdvisorData.of(cards, transactions, payments).rank().filter { it.fits } else emptyList(),
                     projection = FutureCommitments.project(cards, transactions, payments, plan.recurring),
                     spentByCategory = spent.filterValues { it > 0 },
-                    today = day, isLoading = false,
+                    today = day, isLoading = false, cards = cards,
                 )
             }
                 .conflate()

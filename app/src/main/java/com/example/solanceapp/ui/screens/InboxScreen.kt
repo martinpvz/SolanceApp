@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.theme.AmountStyle
+import com.example.solanceapp.ui.theme.onAction
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,7 +46,7 @@ import com.example.solanceapp.ui.components.SolIcons
 import com.example.solanceapp.ui.components.SolSurface
 import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.components.UndoBar
-import com.example.solanceapp.ui.components.cardAccent
+import com.example.solanceapp.ui.components.cardDot
 import com.example.solanceapp.ui.components.tick
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.appear
@@ -163,7 +164,7 @@ private fun PendingBody(item: PendingPurchase, onReview: () -> Unit, onSave: () 
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(purchase.merchant, color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item.card?.let { Box(Modifier.size(7.dp).clip(CircleShape).background(cardAccent(it.customGradientId))) }
+                        item.card?.let { Box(Modifier.size(7.dp).clip(CircleShape).background(cardDot(it))) }
                         Text(
                             listOf(
                                 item.card?.cardNickname ?: "Sin tarjeta",
@@ -174,7 +175,7 @@ private fun PendingBody(item: PendingPurchase, onReview: () -> Unit, onSave: () 
                     }
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(detectedAmount(item), color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                    Text(detectedAmount(item), color = SolanceDesign.text, style = AmountStyle, maxLines = 1)
                     if (purchase.installmentMonths > 0) Text("a ${purchase.installmentMonths} MSI", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
                 }
             }

@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.theme.AmountStyle
+import com.example.solanceapp.ui.theme.accentInk
+import com.example.solanceapp.ui.theme.onAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,9 +48,8 @@ import com.example.solanceapp.ui.components.SectionTitle
 import com.example.solanceapp.ui.components.SolIcons
 import com.example.solanceapp.ui.components.SolSurface
 import com.example.solanceapp.ui.components.SolTopBar
-import com.example.solanceapp.ui.components.cardAccent
+import com.example.solanceapp.ui.components.cardDot
 import com.example.solanceapp.ui.components.money
-import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.appear
 import com.example.solanceapp.ui.theme.navigationBarInset
@@ -87,7 +88,7 @@ internal fun SubscriptionsContent(
     val active = state.recurring.filter { it.expense.active }.sortedBy { it.expense.nextDate }
     val paused = state.recurring.filterNot { it.expense.active }
     Column(Modifier.fillMaxSize().background(SolanceDesign.bg).screenInsets()) {
-        SolTopBar("Suscripciones", onNavigateBack) { IconBtn(SolIcons.Add, "Agregar suscripción", onAdd) }
+        SolTopBar("Suscripciones", onNavigateBack) { IconBtn(SolIcons.Add, "Agregar suscripción", onAdd, filled = false) }
         when {
             state.isLoading -> LoadingIndicator()
             state.recurring.isEmpty() && state.suggestions.isEmpty() -> MessageState(
@@ -99,7 +100,7 @@ internal fun SubscriptionsContent(
                     item(key = "total") {
                         Column(Modifier.appear(0).padding(horizontal = 4.dp)) {
                             Text("Pagas al mes", color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
-                            MoneyDisplay(state.monthlyCost, integerSize = 44.sp, decimalSize = 22.sp)
+                            MoneyDisplay(state.monthlyCost, size = 84.sp)
                             Text("${money(MoneyMath.normalize(state.monthlyCost * 12))} al año · ${active.size} ${if (active.size == 1) "activa" else "activas"}",
                                 color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
                         }
@@ -165,7 +166,7 @@ private fun TwoWeeks(expenses: List<RecurringExpense>, today: LocalDate, modifie
                                 charges.take(2).forEachIndexed { i, expense ->
                                     MerchantBadge(expense.description, expense.category, Modifier.offset(x = ((i - (minOf(charges.size, 2) - 1) / 2f) * 12).dp), size = 26.dp)
                                 }
-                                if (charges.isEmpty()) Box(Modifier.size(4.dp).clip(CircleShape).background(if (date == today) LocalAccent.current else SolanceDesign.lineStrong))
+                                if (charges.isEmpty()) Box(Modifier.size(4.dp).clip(CircleShape).background(if (date == today) accentInk else SolanceDesign.lineStrong))
                             }
                         }
                     }
@@ -189,7 +190,7 @@ private fun SubscriptionRow(item: RecurringItem, today: LocalDate, onClick: () -
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(expense.description, color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                item.card?.let { Box(Modifier.size(7.dp).clip(CircleShape).background(cardAccent(it.customGradientId))) }
+                item.card?.let { Box(Modifier.size(7.dp).clip(CircleShape).background(cardDot(it))) }
                 Text(
                     listOfNotNull(
                         item.card?.lastFourDigits,
@@ -200,7 +201,7 @@ private fun SubscriptionRow(item: RecurringItem, today: LocalDate, onClick: () -
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(money(expense.amount), color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            Text(money(expense.amount), color = SolanceDesign.text, style = AmountStyle, maxLines = 1)
             Text(expense.frequency.short(), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
         }
     }

@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui
 
+import com.example.solanceapp.ui.components.resolveCardGradient
+import com.example.solanceapp.ui.components.CardTone
+import com.example.solanceapp.ui.components.Celebration
 import com.example.solanceapp.viewmodel.HomeAlert
 import com.example.solanceapp.ui.theme.LocalHideAmounts
 import androidx.compose.ui.test.assertCountEquals
@@ -24,7 +27,6 @@ import com.example.solanceapp.ui.screens.AnalysisActions
 import com.example.solanceapp.ui.screens.FutureScreen
 import com.example.solanceapp.ui.screens.MerchantsContent
 import com.example.solanceapp.ui.screens.StatementScreen
-import com.example.solanceapp.ui.theme.SolViolet
 import com.example.solanceapp.viewmodel.FutureViewModel
 import com.example.solanceapp.viewmodel.StatementViewModel
 import com.example.solanceapp.viewmodel.UndoAction
@@ -54,9 +56,7 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.SavedStateHandle
 import com.example.solanceapp.ui.screens.*
 import com.example.solanceapp.ui.theme.LocalAccent
-import com.example.solanceapp.ui.theme.SolCyan
-import com.example.solanceapp.ui.theme.SolLime
-import com.example.solanceapp.ui.theme.SolMagenta
+import com.example.solanceapp.ui.theme.accentColorFromName
 import com.example.solanceapp.ui.theme.SolanceAppTheme
 import com.example.solanceapp.viewmodel.*
 import io.mockk.mockk
@@ -89,7 +89,7 @@ abstract class ScreenRenderer {
 
     protected fun handle(vararg args: Pair<String, Any?>) = SavedStateHandle(mapOf(*args))
 
-    protected fun show(dark: Boolean = true, accent: Color = SolLime, content: @Composable () -> Unit) {
+    protected fun show(dark: Boolean = true, accent: Color = accentColorFromName("LIME"), content: @Composable () -> Unit) {
         compose.setContent {
             CompositionLocalProvider(LocalAccent provides accent) {
                 SolanceAppTheme(darkTheme = dark) { content() }
@@ -138,7 +138,7 @@ class HomeRenderTest : ScreenRenderer() {
 
     @Test fun homeWithTabs() {
         val vm = viewModel()
-        show(accent = SolCyan) { MainScaffold(MainTab.HOME, {}) { HomeScreen(vm, {}, {}) } }; capture("home_tabs")
+        show(accent = accentColorFromName("CYAN")) { MainScaffold(MainTab.HOME, {}) { HomeScreen(vm, {}, {}) } }; capture("home_tabs")
     }
 
     @Test @Config(qualifiers = TALL) fun homeWithoutPermission() {
@@ -169,7 +169,7 @@ class HomeRenderTest : ScreenRenderer() {
 
     @Test @Config(qualifiers = "w411dp-h3100dp-xhdpi") fun homeWithPlan() {
         val vm = viewModel()
-        show(accent = SolViolet) { MainScaffold(MainTab.HOME, {}) { HomeScreen(vm, {}, {}, plan = SampleData.plan) } }; capture("home_plan")
+        show(accent = accentColorFromName("VIOLET")) { MainScaffold(MainTab.HOME, {}) { HomeScreen(vm, {}, {}, plan = SampleData.plan) } }; capture("home_plan")
     }
 
     @Test @Config(qualifiers = TALL) fun homeWeekDay() {
@@ -226,7 +226,7 @@ class HomeRenderTest : ScreenRenderer() {
 class LightRenderTest : ScreenRenderer() {
     @Test @Config(qualifiers = "w411dp-h3900dp-xhdpi") fun analysis() {
         val vm = CardsViewModel(repository, preferences, mockk(relaxed = true))
-        show(dark = false, accent = SolCyan) { AnalysisScreen(vm, {}, {}) }; capture("analysis_light")
+        show(dark = false, accent = accentColorFromName("CYAN")) { AnalysisScreen(vm, {}, {}) }; capture("analysis_light")
     }
 
     @Test @Config(qualifiers = TALL) fun cardDetail() {
@@ -236,7 +236,7 @@ class LightRenderTest : ScreenRenderer() {
 
     @Test fun movements() {
         val vm = AllTransactionsViewModel(repository)
-        show(dark = false, accent = SolMagenta) { AllTransactionsScreen(vm, {}) }; capture("movements_light")
+        show(dark = false, accent = accentColorFromName("MAGENTA")) { AllTransactionsScreen(vm, {}) }; capture("movements_light")
     }
 
     @Test fun addTransaction() {
@@ -333,7 +333,7 @@ class PlanningRenderTest : ScreenRenderer() {
     }
 
     @Test @Config(qualifiers = "w411dp-h1300dp-xhdpi") fun subscriptions() {
-        show(accent = SolViolet) { SubscriptionsContent(plan, {}, {}, {}, {}, {}) }; capture("subscriptions")
+        show(accent = accentColorFromName("VIOLET")) { SubscriptionsContent(plan, {}, {}, {}, {}, {}) }; capture("subscriptions")
     }
 
     @Test @Config(qualifiers = "w411dp-h1300dp-xhdpi") fun subscriptionsLight() {
@@ -435,7 +435,7 @@ class FeatureRenderTest : ScreenRenderer() {
     @Test fun cashbackForm() {
         val vm = AddPaymentViewModel(withExtras(), handle("refund" to true)); show { AddPaymentScreen(vm, {}) }
         compose.onNodeWithText("Bonificación").performClick(); settle(); capture("cashback_form")
-        compose.onNodeWithText("Registrar bonificación").assertExists()
+        compose.onNodeWithContentDescription("Registrar bonificación").assertExists()
     }
 
     @Test @Config(qualifiers = "w411dp-h1500dp-xhdpi") fun purchaseExtras() {
@@ -473,5 +473,60 @@ class FeatureRenderTest : ScreenRenderer() {
         compose.onNodeWithText("Abrir permisos").performClick()
         // La decisión no espera a volver: con el permiso dado ya queda encendida.
         io.mockk.coVerify { preferences.setBankNotificationsEnabled(true) }
+    }
+}
+
+/** Lo que trajo el diseño de la versión 2.4. */
+class BrandRenderTest : ScreenRenderer() {
+    private fun celebrate(dark: Boolean) = show(dark) {
+        Celebration("¡En ceros!", "Pagaste ${'$'}2,867.25 y Oro diario quedó sin deuda.", CardTone.of(resolveCardGradient("blue_electric").first()), {}, {})
+    }
+
+    @Test fun celebration() { celebrate(true); capture("celebration"); compose.onNodeWithText("Deshacer").assertIsDisplayed() }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun celebrationSmall() {
+        celebrate(false); capture("celebration_small")
+        compose.onNodeWithText("Qué paz").assertIsDisplayed()
+    }
+
+    @Test fun payLight() {
+        val vm = AddPaymentViewModel(repository, handle("cardId" to 3L)); show(dark = false) { AddPaymentScreen(vm, {}) }
+        compose.onNodeWithText("Todo").performClick(); settle(); capture("pay_light")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun paySmall() {
+        val vm = AddPaymentViewModel(repository, handle("cardId" to 1L)); show(dark = false) { AddPaymentScreen(vm, {}) }
+        capture("pay_small"); compose.onNodeWithContentDescription("Registrar pago").assertIsDisplayed()
+    }
+
+    @Test fun nothingYet() {
+        val vm = AllTransactionsViewModel(SampleData.repository(empty = true).also {
+            every { it.getAllTransactions() } returns flowOf(emptyList()); every { it.getAllPayments() } returns flowOf(emptyList())
+        })
+        show(dark = false) { AllTransactionsScreen(vm, {}, onAddPurchase = {}) }; capture("movements_empty")
+        compose.onNodeWithContentDescription("Nada por aquí").assertIsDisplayed()
+    }
+
+    @Test fun homeEmptyLight() {
+        val vm = CardsViewModel(SampleData.repository(empty = true), preferences, mockk(relaxed = true))
+        show(dark = false) { MainScaffold(MainTab.HOME, {}) { HomeScreen(vm, {}, {}) } }; capture("home_empty_light")
+    }
+
+    @Test fun lockLight() { show(dark = false) { BiometricLockScreen({}) }; capture("lock_light") }
+
+    @Test fun onboardingLight() { show(dark = false) { OnboardingScreen {} }; capture("onboarding_light") }
+
+    @Test fun themeLight() { show(dark = false, accent = accentColorFromName("VIOLET")) { ThemeSettingsScreen(preferences, {}) }; capture("theme_light") }
+
+    /** Cuatro tarjetas del mismo color y montos largos: cada una se distingue y todo cabe. */
+    @Test @Config(qualifiers = "w360dp-h1100dp-xhdpi") fun repeatedColorsAndLongAmounts() {
+        val cards = (1L..4L).map { SampleData.cards[0].copy(id = it, cardNickname = "Azul número $it", creditLimit = 9_000_000.0) }
+        every { repository.getAllCards() } returns flowOf(cards)
+        every { repository.getAllTransactions() } returns flowOf(cards.map {
+            SampleData.transactions[0].copy(id = it.id, cardId = it.id, amount = 1_234_567.89 * it.id, isInstallment = false, installmentMonths = 0)
+        })
+        every { repository.getAllPayments() } returns flowOf(emptyList())
+        val vm = CardsViewModel(repository, preferences, mockk(relaxed = true))
+        show(dark = false) { HomeScreen(vm, {}, {}) }; capture("home_repeated")
     }
 }

@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.theme.onAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,7 +81,7 @@ internal fun BudgetsContent(
     Column(Modifier.fillMaxSize().background(SolanceDesign.bg).screenInsets()) {
         val month = FormatUtils.formatMonthYear(state.today.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
         SolTopBar("Presupuestos", onNavigateBack, subtitle = month.replaceFirstChar(Char::titlecase)) {
-            if (free.isNotEmpty()) IconBtn(SolIcons.Add, "Agregar presupuesto", { picking = true })
+            if (free.isNotEmpty()) IconBtn(SolIcons.Add, "Agregar presupuesto", { picking = true }, filled = false)
         }
         when {
             state.isLoading -> LoadingIndicator()

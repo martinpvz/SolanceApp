@@ -1,5 +1,6 @@
 package com.example.solanceapp.viewmodel
 
+import com.example.solanceapp.data.repository.SettledExpense
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.PaymentKind
 import com.example.solanceapp.utils.FormatUtils
@@ -65,6 +66,11 @@ data class AddPaymentUiState(
     val category: String = "General",
     /** Ya devuelto de esta compra, sin contar lo que se está editando. */
     val transactionRefunded: Double = 0.0,
+    val card: CreditCard? = null,
+    /** Lo que pide el corte para no generar intereses. */
+    val statementDue: Double = 0.0,
+    /** El pago recién guardado todavía se puede quitar. */
+    val canUndo: Boolean = false,
 ) {
     val refundable: Double get() = MoneyMath.normalize(transactionAmount - transactionRefunded).coerceAtLeast(0.0)
     val isRefund: Boolean get() = kind != PaymentKind.PAYMENT
@@ -135,7 +141,7 @@ class AddPaymentViewModel @Inject constructor(
         cardJob = viewModelScope.launch {
             val card = repository.getCardById(cardId).firstOrNull()
             if (card != null) {
-                _uiState.update { it.copy(creditLimit = card.creditLimit) }
+                _uiState.update { it.copy(creditLimit = card.creditLimit, card = card) }
             } else {
                 _uiState.update { it.copy(error = "La tarjeta ya no existe") }
             }
@@ -171,6 +177,7 @@ class AddPaymentViewModel @Inject constructor(
                 cardOutstandingBalance = MoneyMath.fromMinor(balanceBeforeEditedPaymentMinor.coerceAtLeast(0L)),
                 creditBalance = MoneyMath.fromMinor((-balanceBeforeEditedPaymentMinor).coerceAtLeast(0L)),
                 availableCredit = financials.availableCredit,
+                statementDue = financials.nextStatement.amountToAvoidInterest,
             )
         }
     }
@@ -397,7 +404,8 @@ class AddPaymentViewModel @Inject constructor(
         }
         viewModelScope.launch {
             try {
-                repository.savePaymentAtomic(
+                val purchase = state.targetTransactionId?.takeIf { state.isTransactionPayment && !isEdit }?.let { repository.getTransactionById(it).firstOrNull() }
+                val savedId = repository.savePaymentAtomic(
                     Payment(
                         id = state.paymentId ?: 0L,
                         cardId = cardId,
@@ -409,7 +417,8 @@ class AddPaymentViewModel @Inject constructor(
                         category = state.category.takeIf { state.isRefund && !state.isTransactionPayment },
                     )
                 )
-                _uiState.update { it.copy(isLoading = false, isSaved = true) }
+                if (!isEdit) undo = savedId to purchase
+                _uiState.update { it.copy(isLoading = false, isSaved = true, canUndo = !isEdit) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -419,6 +428,27 @@ class AddPaymentViewModel @Inject constructor(
                         error = "Error al guardar: ${error.message ?: "operación no válida"}",
                     )
                 }
+            }
+        }
+    }
+
+    /** El pago guardado y cómo estaba la compra antes de él, por si tenía el dinero apartado. */
+    private var undo: Pair<Long, Transaction?>? = null
+
+    /** Quita el pago recién registrado y regresa al formulario tal como estaba. */
+    fun undoPayment() {
+        val (paymentId, purchase) = undo ?: return
+        undo = null
+        viewModelScope.launch {
+            try {
+                if (purchase != null) repository.undoSettle(SettledExpense(paymentId, purchase, 0.0))
+                else repository.deletePaymentAndReconcile(paymentId)
+                _uiState.update { it.copy(isSaved = false, canUndo = false) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                undo = paymentId to purchase
+                _uiState.update { it.copy(error = "No se pudo deshacer: ${error.message ?: "inténtalo otra vez"}") }
             }
         }
     }

@@ -1,5 +1,15 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import com.example.solanceapp.ui.theme.AmountStyle
+import com.example.solanceapp.ui.theme.DISPLAY_CAP
+import com.example.solanceapp.ui.theme.actionFill
+import com.example.solanceapp.ui.theme.onAction
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalConfiguration
@@ -9,7 +19,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -52,24 +61,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.LocalHideAmounts
 import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.ui.theme.SolanceDesign
@@ -101,17 +103,22 @@ fun Eyebrow(
 fun SectionTitle(
     text: String,
     modifier: Modifier = Modifier,
+    color: Color = SolanceDesign.text,
+    /** Junto a varios botones el título se encoge en vez de partirse en dos renglones. */
+    oneLine: Boolean = false,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
             text = text,
-            modifier = Modifier.weight(1f).semantics { heading() },
-            color = SolanceDesign.text,
-            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.weight(1f).then(if (oneLine) Modifier.wrapContentWidth(Alignment.Start).shrinkToFit() else Modifier).semantics { heading() },
+            color = color,
+            style = MaterialTheme.typography.headlineMedium,
+            maxLines = if (oneLine) 1 else Int.MAX_VALUE,
         )
         trailing?.invoke()
     }
@@ -119,12 +126,12 @@ fun SectionTitle(
 
 /** Enlace de texto a la derecha de un título de sección. */
 @Composable
-fun TextLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun TextLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = accentInk) {
     Box(
         modifier = modifier.heightIn(min = 48.dp).springTap(onClick = onClick).padding(start = 12.dp),
         contentAlignment = Alignment.CenterEnd,
     ) {
-        Text(text, color = accentInk, style = MaterialTheme.typography.labelLarge)
+        Text(text, color = color, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -157,25 +164,26 @@ fun SolTopBar(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    ink: Color = SolanceDesign.text,
     actions: @Composable () -> Unit = {},
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 56.dp),
+        modifier = modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (onBack != null) IconBtn(SolIcons.Back, "Volver", onBack)
-        Column(Modifier.weight(1f).padding(start = if (onBack == null) 4.dp else 0.dp)) {
+        if (onBack != null) IconBtn(SolIcons.Back, "Volver", onBack, filled = false, tint = ink)
+        Column(Modifier.weight(1f).padding(start = if (onBack == null) 14.dp else 2.dp)) {
             Text(
                 title,
                 modifier = Modifier.semantics { heading() },
-                color = SolanceDesign.text,
-                style = if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge,
+                color = ink,
+                style = if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (subtitle != null) Text(
-                subtitle, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall,
+                subtitle, color = ink.copy(alpha = .8f), style = MaterialTheme.typography.bodySmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -193,10 +201,11 @@ fun SolChip(
     icon: ImageVector? = null,
     dot: Color? = null,
 ) {
+    val tone = LocalTone.current
     val bg by animateColorAsState(
-        if (selected) LocalAccent.current else SolanceDesign.surfaceAlt, tween(SolMotion.MEDIUM), label = "chipBg",
+        if (selected) tone?.ink ?: actionFill else tone?.panel ?: SolanceDesign.surfaceAlt, tween(SolMotion.MEDIUM), label = "chipBg",
     )
-    val fg = if (selected) SolanceDesign.onAccent else SolanceDesign.text
+    val fg = if (selected) tone?.fill ?: onAction else tone?.ink ?: SolanceDesign.text
     Row(
         modifier = modifier
             .heightIn(min = 44.dp)
@@ -208,8 +217,8 @@ fun SolChip(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (dot != null) Box(
-            Modifier.size(10.dp).clip(CircleShape).background(dot)
-                .then(if (selected) Modifier.border(1.dp, SolanceDesign.onAccent, CircleShape) else Modifier),
+            Modifier.size(12.dp).clip(CircleShape).background(dot)
+                .border(if (selected) 1.5.dp else 1.dp, if (selected) fg else fg.copy(alpha = .3f), CircleShape),
         )
         if (icon != null) Icon(icon, null, Modifier.size(16.dp), tint = fg)
         Text(label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -222,27 +231,32 @@ fun BigButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    color: Color = LocalAccent.current,
+    color: Color = actionFill,
+    /** Texto e icono; sin él se elige el que se lea sobre [color]. */
+    ink: Color? = null,
     icon: ImageVector? = null,
     outlined: Boolean = false,
     enabled: Boolean = true,
 ) {
+    val action = actionFill
     val bg by animateColorAsState(
-        if (outlined || !enabled) SolanceDesign.surfaceAlt else color, tween(SolMotion.MEDIUM), label = "buttonBg",
+        if (!enabled) SolanceDesign.surfaceAlt else if (outlined) Color.Transparent else color, tween(SolMotion.MEDIUM), label = "buttonBg",
     )
     val haptics = LocalHapticFeedback.current
     val fg = when {
         !enabled -> SolanceDesign.textFaint
+        ink != null -> ink
         outlined -> SolanceDesign.text
-        color == LocalAccent.current -> SolanceDesign.onAccent
+        color == action -> onAction
         else -> SolanceDesign.onColor(color, minContrast = 4.5f)
     }
     Row(
         modifier = modifier
             .springTap(enabled = enabled) { haptics.tick(); onClick() }
-            .heightIn(min = 56.dp)
+            .heightIn(min = 60.dp)
             .clip(CircleShape)
             .background(bg)
+            .then(if (outlined && enabled) Modifier.border(2.5.dp, fg, CircleShape) else Modifier)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -251,7 +265,7 @@ fun BigButton(
             Icon(icon, null, Modifier.size(20.dp), tint = fg)
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, color = fg, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        Text(text, Modifier.shrinkToFit(), color = fg, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), maxLines = 1)
     }
 }
 
@@ -274,14 +288,14 @@ fun IconBtn(
             .clip(CircleShape)
             .background(
                 when {
-                    active -> LocalAccent.current
+                    active -> actionFill
                     filled -> SolanceDesign.surfaceAlt
                     else -> Color.Transparent
                 }
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription, Modifier.size(20.dp), tint = if (active) SolanceDesign.onAccent else if (enabled) tint else tint.copy(alpha = .3f))
+        Icon(icon, contentDescription, Modifier.size(24.dp), tint = if (active) onAction else if (enabled) tint else tint.copy(alpha = .3f))
     }
 }
 
@@ -296,7 +310,7 @@ fun StatBlock(
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Eyebrow(label)
-        Text(value, Modifier.shrinkToFit(), color = valueColor, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        Text(value, Modifier.shrinkToFit(), color = valueColor, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
         if (sub != null) Text(sub, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -321,7 +335,7 @@ fun ProgressBar(
     modifier: Modifier = Modifier,
     color: Color = accentInk,
     track: Color = SolanceDesign.surfaceAlt,
-    height: Dp = 8.dp,
+    height: Dp = 12.dp,
 ) {
     val shown = rememberAnimatedValue(progress.coerceIn(0f, 1f))
     Canvas(modifier.fillMaxWidth().height(height)) {
@@ -372,10 +386,8 @@ fun Donut(
 fun MoneyDisplay(
     amount: Double,
     modifier: Modifier = Modifier,
-    integerSize: TextUnit = 52.sp,
-    decimalSize: TextUnit = 24.sp,
+    size: TextUnit = 84.sp,
     color: Color = SolanceDesign.text,
-    dimColor: Color = SolanceDesign.textDim,
     animate: Boolean = true,
     /** Falso en contenido que se descubre al deslizar: contar desde cero ahí solo estorba. */
     countUp: Boolean = true,
@@ -398,40 +410,66 @@ fun MoneyDisplay(
     }
     val f = fraction.value
     val shown = if (f >= 1f) settled else from + (settled - from) * f
-    val minor = MoneyMath.toMinor(abs(shown))
-    val style = MaterialTheme.typography.displayLarge.copy(fontSize = integerSize, lineHeight = integerSize * 1.1f)
-    val text = buildAnnotatedString {
-        withStyle(SpanStyle(color = dimColor)) { append(if (shown < 0 && !hidden) "-$" else "$") }
-        if (hidden) {
-            append(" ••••")
-        } else {
-            append("%,d".format(java.util.Locale.US, minor / 100))
-            withStyle(SpanStyle(color = dimColor, fontSize = decimalSize, letterSpacing = (-0.5).sp)) {
-                append(".%02d".format(java.util.Locale.US, minor % 100))
+    BigAmount(if (hidden) HIDDEN_AMOUNT else amountText(shown), modifier, size, color,
+        // El tamaño lo decide la cifra final: mientras cuenta no crece ni se encoge.
+        reserve = if (hidden) HIDDEN_AMOUNT else amountText(amount), spoken = if (hidden) "Monto oculto" else FormatUtils.formatCurrency(amount))
+}
+
+/** "$1,234.50", y sin centavos cuando son cero. */
+private fun amountText(amount: Double): String {
+    val minor = MoneyMath.toMinor(abs(amount))
+    val whole = (if (amount < 0) "-$" else "$") + "%,d".format(java.util.Locale.US, minor / 100)
+    return if (minor % 100 == 0L) whole else whole + ".%02d".format(java.util.Locale.US, minor % 100)
+}
+
+/** Monto grande y quieto, para placas y mosaicos. */
+@Composable
+fun StillAmount(amount: Double, size: TextUnit, color: Color, modifier: Modifier = Modifier) {
+    val hidden = LocalHideAmounts.current
+    BigAmount(if (hidden) HIDDEN_AMOUNT else amountText(amount), modifier, size, color, spoken = if (hidden) "Monto oculto" else FormatUtils.formatCurrency(amount))
+}
+
+/**
+ * Cifra con los centavos arriba, como en una etiqueta de precio. Si no cabe, se encoge completa. Mide
+ * lo que se ve de los números, sin el aire que la letra trae arriba y abajo, para poder pegarla a lo demás.
+ */
+@Composable
+fun BigAmount(text: String, modifier: Modifier = Modifier, size: TextUnit, color: Color, reserve: String = text, spoken: String = text) {
+    val style = MaterialTheme.typography.displayLarge.copy(fontSize = size, lineHeight = size * 1.2f)
+    val minor = style.copy(fontSize = size * CENTS, lineHeight = size * CENTS * 1.2f)
+    val measurer = rememberTextMeasurer()
+    val wanted = remember(reserve, size, LocalDensity.current) {
+        measurer.measure(reserve.substringBefore('.'), style, maxLines = 1, softWrap = false).size.width +
+            if ('.' in reserve) measurer.measure("." + reserve.substringAfter('.'), minor, maxLines = 1, softWrap = false).size.width else 0
+    }
+    Layout(
+        content = {
+            Text(text.substringBefore('.'), color = color, style = style, maxLines = 1, softWrap = false)
+            if ('.' in text) Text("." + text.substringAfter('.'), color = color, style = minor, maxLines = 1, softWrap = false)
+        },
+        modifier = modifier.clearAndSetSemantics { contentDescription = spoken },
+    ) { measurables, constraints ->
+        val parts = measurables.map { it.measure(Constraints()) }
+        val cap = size.toPx() * DISPLAY_CAP
+        val full = maxOf(wanted, parts.sumOf { it.width }).coerceAtLeast(1)
+        val fit = if (constraints.hasBoundedWidth) minOf(1f, constraints.maxWidth / full.toFloat()) else 1f
+        val width = (maxOf(wanted, parts.sumOf { it.width }) * fit).toInt().coerceIn(constraints.minWidth, constraints.maxWidth)
+        // El signo de pesos y las comas se salen un poco de la altura de los números.
+        val over = size.toPx() * OVERSHOOT
+        val height = ((cap + over * 2.4f) * fit).toInt().coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) {
+            var x = 0f
+            parts.forEachIndexed { index, part ->
+                val top = part[FirstBaseline] - over - if (index == 0) cap else cap * CENTS
+                part.placeWithLayer(x.toInt(), (-top * fit).toInt()) { scaleX = fit; scaleY = fit; transformOrigin = TransformOrigin(0f, 0f) }
+                x += part.width * fit
             }
         }
     }
-    val spoken = if (hidden) "Monto oculto" else FormatUtils.formatCurrency(amount)
-    Text(
-        text = text,
-        modifier = modifier.shrinkToFit().clearAndSetSemantics { contentDescription = spoken },
-        color = color,
-        style = style,
-        maxLines = 1,
-    )
 }
 
-/** Texto de monto grande sin animación, para captura con teclado. */
-@Composable
-fun HeavyAmount(text: String, color: Color, fontSize: TextUnit, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        modifier = modifier,
-        color = color,
-        style = MaterialTheme.typography.displayLarge.copy(fontSize = fontSize, lineHeight = fontSize * 1.1f),
-        maxLines = 1,
-    )
-}
+private const val CENTS = .42f
+private const val OVERSHOOT = .115f
 
 /** Fila de compra: categoría, descripción, contexto y monto. */
 @Composable
@@ -480,12 +518,12 @@ fun SolanceTxRow(
             Text(
                 description,
                 color = SolanceDesign.text,
-                style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (showCard) Box(Modifier.size(7.dp).clip(CircleShape).background(cardAccent))
+                if (showCard) Box(Modifier.size(9.dp).clip(CircleShape).background(cardAccent))
                 Text(
                     listOfNotNull(cardLast4.takeIf { showCard }, date.takeIf { showDate }, category).joinToString(" · "),
                     color = SolanceDesign.textDim,
@@ -499,7 +537,7 @@ fun SolanceTxRow(
             Text(
                 money(if (partiallyPaid) remaining!! else amount),
                 color = if (isPaid) SolanceDesign.textDim else SolanceDesign.text,
-                style = MaterialTheme.typography.titleMedium,
+                style = AmountStyle,
                 maxLines = 1,
             )
             if (status != null) Text(
@@ -523,8 +561,8 @@ fun SolSettingsGroup(
         Text(
             title,
             Modifier.padding(start = 4.dp, bottom = 10.dp).semantics { heading() },
-            color = SolanceDesign.textDim,
-            style = MaterialTheme.typography.labelLarge,
+            color = SolanceDesign.text,
+            style = MaterialTheme.typography.headlineSmall,
         )
         SolSurface(padded = false, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(horizontal = 16.dp), content = content)
@@ -586,7 +624,7 @@ fun SolSettingRow(
 @Composable
 fun SolToggle(on: Boolean, modifier: Modifier = Modifier, onChange: ((Boolean) -> Unit)? = null) {
     val track by animateColorAsState(
-        if (on) LocalAccent.current else SolanceDesign.surfaceAlt, tween(SolMotion.MEDIUM), label = "toggleTrack",
+        if (on) actionFill else SolanceDesign.surfaceAlt, tween(SolMotion.MEDIUM), label = "toggleTrack",
     )
     val x by animateDpAsState(
         if (on) 23.dp else 3.dp, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "toggleX",
@@ -602,7 +640,7 @@ fun SolToggle(on: Boolean, modifier: Modifier = Modifier, onChange: ((Boolean) -
     ) {
         Box(
             Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToPx(), 0) }.size(26.dp).clip(CircleShape)
-                .background(if (on) SolanceDesign.onAccent else SolanceDesign.textFaint),
+                .background(if (on) onAction else SolanceDesign.textFaint),
         )
     }
 }
@@ -618,31 +656,7 @@ fun CompactText(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(limit)), content = content)
 }
 
-/** Atajo de Inicio: placa con icono y nombre debajo. */
-@Composable
-fun QuickAction(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    solid: Boolean = false,
-) {
-    val haptics = LocalHapticFeedback.current
-    Column(
-        modifier = modifier.springTap { haptics.tick(); onClick() }.padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            Modifier.size(60.dp).clip(RoundedCornerShape(21.dp)).background(if (solid) LocalAccent.current else SolanceDesign.surface)
-                .border(1.dp, if (solid) Color.Transparent else SolanceDesign.line, RoundedCornerShape(21.dp)),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, Modifier.size(27.dp), tint = if (solid) SolanceDesign.onAccent else accentInk) }
-        Text(label, Modifier.padding(horizontal = 2.dp).shrinkToFit(), color = SolanceDesign.text, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = (-.2).sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** Estado vacío o de error, con una salida clara. */
+/** Estado vacío o de error, con una salida clara. En lo vacío, el sol mira qué falta por hacer. */
 @Composable
 fun MessageState(
     title: String,
@@ -653,17 +667,16 @@ fun MessageState(
     onAction: () -> Unit = {},
 ) {
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
+        modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (icon != null) Box(
-            Modifier.padding(bottom = 6.dp), contentAlignment = Alignment.Center,
-        ) { IconBadge(icon, accentInk, size = 76.dp) }
-        Text(title, color = SolanceDesign.text, style = MaterialTheme.typography.headlineSmall,
+        if (icon == SolIcons.Warning) IconBadge(icon, SolanceDesign.warning, Modifier.padding(bottom = 6.dp), size = 84.dp)
+        else SunFace(SunMood.UP, Modifier.padding(bottom = 6.dp).size(136.dp))
+        Text(title, color = SolanceDesign.text, style = MaterialTheme.typography.headlineLarge,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Text(message, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium,
+        Text(message, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyLarge,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (actionLabel != null) BigButton(actionLabel, onAction, Modifier.padding(top = 10.dp))
+        if (actionLabel != null) BigButton(actionLabel, onAction, Modifier.padding(top = 12.dp))
     }
 }

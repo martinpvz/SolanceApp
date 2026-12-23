@@ -1,9 +1,12 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.foundation.layout.requiredSize
+import com.example.solanceapp.ui.theme.SolInk
+import com.example.solanceapp.ui.theme.SolLilac
+import com.example.solanceapp.ui.theme.SolSun
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -52,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -62,11 +64,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.ui.theme.SolanceDesign
-import com.example.solanceapp.ui.theme.navigationBarInset
-import com.example.solanceapp.ui.theme.shrinkToFit
 import com.example.solanceapp.ui.theme.springTap
 
 enum class MainTab(val label: String, val icon: ImageVector, val activeIcon: ImageVector) {
@@ -102,18 +101,13 @@ fun MainScaffold(
 
     Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) {
         content()
-        // El contenido se desvanece bajo la barra en vez de asomarse por los lados.
-        AnimatedVisibility(currentTab != null, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxWidth().height(SolanceDesign.tabBarSpace + 28.dp + navigationBarInset())
-                .background(Brush.verticalGradient(0f to SolanceDesign.bg.copy(alpha = 0f), .7f to SolanceDesign.bg.copy(alpha = .92f), 1f to SolanceDesign.bg)))
-        }
         AnimatedVisibility(showMenu, enter = fadeIn(tween(SolMotion.MEDIUM)), exit = fadeOut(tween(SolMotion.MEDIUM))) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (SolanceDesign.isDark) .66f else .42f))
                 .pointerInput(Unit) { detectTapGestures { menuOpen = false } })
         }
         AnimatedVisibility(
             visible = showMenu,
-            modifier = Modifier.align(Alignment.BottomCenter).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 92.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 104.dp),
             enter = scaleIn(spring(.78f, 420f), .7f, TransformOrigin(.5f, 1f)) + fadeIn(tween(SolMotion.SHORT)),
             exit = scaleOut(tween(SolMotion.MEDIUM), .8f, TransformOrigin(.5f, 1f)) + fadeOut(tween(SolMotion.SHORT)),
         ) { AddMenu { menuOpen = false; onAdd(it) } }
@@ -131,72 +125,79 @@ fun MainScaffold(
     }
 }
 
+/** Cada alta tiene su color, para encontrarla sin leer. */
+private val AddAction.color: Color
+    get() = when (this) {
+        AddAction.PURCHASE -> Color(0xFFD8FF3E)
+        AddAction.PAYMENT -> Color(0xFFFF9BD8)
+        AddAction.REFUND -> SolSun
+        AddAction.SUBSCRIPTION -> SolLilac
+        AddAction.CARD -> Color(0xFFFF8A6B)
+    }
+
 @Composable
 private fun AddMenu(onAdd: (AddAction) -> Unit) {
     val haptics = LocalHapticFeedback.current
     Column(
-        Modifier.widthIn(max = 360.dp).fillMaxWidth().shadow(24.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp))
-            .background(SolanceDesign.surface).border(1.dp, SolanceDesign.line, RoundedCornerShape(30.dp)).verticalScroll(rememberScrollState()).padding(8.dp),
+        Modifier.widthIn(max = 380.dp).fillMaxWidth().clip(RoundedCornerShape(36.dp))
+            .background(SolanceDesign.surface).verticalScroll(rememberScrollState()).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        AddAction.entries.forEachIndexed { index, action ->
+        AddAction.entries.forEach { action ->
             Row(
-                Modifier.fillMaxWidth().springTap { haptics.tick(); onAdd(action) }.heightIn(min = 68.dp).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                Modifier.fillMaxWidth().springTap { haptics.tick(); onAdd(action) }.clip(RoundedCornerShape(27.dp)).background(action.color)
+                    .heightIn(min = 72.dp).padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                IconBadge(action.icon, if (index == 0) LocalAccent.current else SolanceDesign.ink(LocalAccent.current), solid = index == 0)
-                Column {
-                    Text(action.label, color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium)
-                    Text(action.detail, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
+                Icon(action.icon, null, Modifier.size(28.dp), tint = SolInk)
+                Column(Modifier.weight(1f)) {
+                    Text(action.label, color = SolInk, style = MaterialTheme.typography.headlineSmall)
+                    Text(action.detail, color = SolInk.copy(alpha = .82f), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
     }
 }
 
+/** Píldora oscura en ambos modos: flota igual sobre cualquier color de tarjeta. */
 @Composable
 private fun FloatingTabBar(
     active: MainTab, onChange: (MainTab) -> Unit, menuOpen: Boolean, onToggleMenu: () -> Unit, modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
     BoxWithConstraints(
-        modifier.widthIn(max = 480.dp).fillMaxWidth().shadow(18.dp, CircleShape).clip(CircleShape)
-            .background(if (SolanceDesign.isDark) SolanceDesign.surfaceAlt else SolanceDesign.surface)
-            .border(1.dp, SolanceDesign.line, CircleShape).padding(6.dp).height(56.dp),
+        modifier.widthIn(max = 420.dp).fillMaxWidth().shadow(14.dp, CircleShape).background(if (SolanceDesign.isDark) Color.Black else SolInk, CircleShape)
+            .border(1.dp, Color.White.copy(alpha = if (SolanceDesign.isDark) .14f else 0f), CircleShape).padding(8.dp).height(54.dp),
     ) {
-        val center = 60.dp
+        val center = 76.dp
         val tabWidth = (maxWidth - center) / MainTab.entries.size
         // El botón central ocupa un hueco entre la segunda y la tercera pestaña.
-        val x by animateDpAsState(tabWidth * active.ordinal + if (active.ordinal >= 2) center else 0.dp, spring(.78f, 420f), label = "tabIndicator")
-        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(tabWidth).fillMaxHeight().clip(RoundedCornerShape(26.dp))
-            .background(SolanceDesign.ink(LocalAccent.current).copy(alpha = .16f)))
+        val x by animateDpAsState(tabWidth * active.ordinal + if (active.ordinal >= 2) center else 0.dp, spring(.68f, 380f), label = "tabIndicator")
+        Box(Modifier.offset { IntOffset(x.roundToPx(), 0) }.width(tabWidth).fillMaxHeight().clip(CircleShape).background(Color.White))
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             MainTab.entries.forEach { tab ->
                 if (tab.ordinal == 2) AddButton(menuOpen, { haptics.tick(); onToggleMenu() }, Modifier.width(center))
                 val selected = tab == active
-                val tint by animateColorAsState(
-                    if (selected) SolanceDesign.ink(LocalAccent.current) else SolanceDesign.textDim, tween(SolMotion.MEDIUM), label = "tabTint",
-                )
-                val scale by animateFloatAsState(if (selected) 1.08f else 1f, spring(.45f, 500f), label = "tabScale")
-                Column(
-                    Modifier.width(tabWidth).fillMaxHeight().clip(RoundedCornerShape(26.dp))
+                val tint by animateColorAsState(if (selected) SolInk else Color.White, tween(SolMotion.MEDIUM), label = "tabTint")
+                val scale by animateFloatAsState(if (selected) 1.1f else 1f, spring(.4f, 500f), label = "tabScale")
+                Box(
+                    Modifier.width(tabWidth).fillMaxHeight().clip(CircleShape)
                         .selectable(selected, role = Role.Tab) { haptics.tick(); onChange(tab) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                ) {
-                    Icon(if (selected) tab.activeIcon else tab.icon, null, Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale }, tint = tint)
-                    CompactText { Text(tab.label, Modifier.padding(horizontal = 2.dp).shrinkToFit(), color = tint, style = MaterialTheme.typography.labelSmall.copy(fontSize = if (tabWidth < 68.dp) 10.sp else 11.sp, letterSpacing = 0.sp), maxLines = 1, softWrap = false) }
-                }
+                    contentAlignment = Alignment.Center,
+                ) { Icon(if (selected) tab.activeIcon else tab.icon, tab.label, Modifier.size(25.dp).graphicsLayer { scaleX = scale; scaleY = scale }, tint = tint) }
             }
         }
     }
 }
 
+/** El sol de Solance. Es más grande que la barra a propósito: es lo que más se usa. */
 @Composable
 private fun AddButton(open: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val turn by animateFloatAsState(if (open) 135f else 0f, spring(.6f, 380f), label = "plusTurn")
+    val turn by animateFloatAsState(if (open) 135f else 0f, spring(.5f, 300f), label = "plusTurn")
     Box(modifier, contentAlignment = Alignment.Center) {
-        Box(Modifier.springTap(onClick = onClick).size(52.dp).clip(CircleShape).background(LocalAccent.current), contentAlignment = Alignment.Center) {
-            Icon(SolIcons.Add, if (open) "Cerrar menú" else "Agregar", Modifier.size(24.dp).graphicsLayer { rotationZ = turn }, tint = SolanceDesign.onAccent)
-        }
+        Box(
+            Modifier.requiredSize(72.dp).springTap(onClick = onClick).graphicsLayer { rotationZ = turn }.background(SolSun, SunShape),
+            contentAlignment = Alignment.Center,
+        ) { Icon(SolIcons.Add, if (open) "Cerrar menú" else "Agregar", Modifier.size(28.dp), tint = SolInk) }
     }
 }

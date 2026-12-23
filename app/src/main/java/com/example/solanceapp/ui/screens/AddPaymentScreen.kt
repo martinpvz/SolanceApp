@@ -1,8 +1,23 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.LocalTone
+import com.example.solanceapp.ui.theme.shrinkToFit
+import com.example.solanceapp.ui.theme.StatusBarOver
+import com.example.solanceapp.ui.theme.SolMotion
+import com.example.solanceapp.ui.theme.SolLilac
+import com.example.solanceapp.ui.theme.SolInk
+import com.example.solanceapp.ui.components.cardFill
+import com.example.solanceapp.ui.components.SlideToConfirm
+import com.example.solanceapp.ui.components.Celebration
+import com.example.solanceapp.ui.components.CardTone
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.data.model.PaymentKind
 import com.example.solanceapp.ui.components.CategoryField
@@ -18,21 +33,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.solanceapp.ui.components.AmountEntry
-import com.example.solanceapp.ui.components.BigButton
 import com.example.solanceapp.ui.components.ConfirmDialog
 import com.example.solanceapp.ui.components.DateField
 import com.example.solanceapp.ui.components.Eyebrow
@@ -46,7 +59,6 @@ import com.example.solanceapp.ui.components.handleKeypad
 import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.screenInsets
-import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.MoneyMath
 import com.example.solanceapp.viewmodel.AddPaymentViewModel
 import com.example.solanceapp.viewmodel.PaymentMode
@@ -62,25 +74,27 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
         else -> state.cardOutstandingBalance
     }
     // Se decide antes de guardar: después el saldo ya bajó.
-    val celebrate = remember { arrayOf<String?>(null) }
+    val finished = remember { booleanArrayOf(false) }
     val paying = MoneyMath.toMinor(state.amount.toDoubleOrNull() ?: 0.0)
-    if (!state.isSaved) celebrate[0] = when {
-        isEdit || refund || pending <= 0 || paying < MoneyMath.toMinor(pending) -> null
-        state.isTransactionPayment -> "¡Compra liquidada!"
-        else -> "¡Tarjeta en ceros!"
-    }
+    if (!state.isSaved) finished[0] = !isEdit && !refund && pending > 0 && paying >= MoneyMath.toMinor(pending)
     val gutter = Modifier.padding(horizontal = 20.dp)
     val chips = PaddingValues(horizontal = 20.dp)
+    val card = state.card
+    // Sin tarjeta elegida todavía no hay color que mostrar.
+    val fill by animateColorAsState(if (card != null) cardFill(card) else SolLilac, tween(SolMotion.LONG), label = "payFill")
+    val tone = remember(fill) { CardTone.of(fill) }
+    StatusBarOver(fill)
 
-    Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) {
+    Box(Modifier.fillMaxSize().background(tone.fill)) {
         Column(Modifier.fillMaxSize().screenInsets()) {
             SolTopBar(
                 when {
-                    state.kind == PaymentKind.PAYMENT -> if (isEdit) "Editar pago" else "Nuevo pago"
+                    state.kind == PaymentKind.PAYMENT -> if (isEdit) "Editar pago" else if (card != null) "Pagar ${card.cardNickname}" else "Nuevo pago"
                     isEdit -> "Editar ${state.kind.label.lowercase()}"
                     else -> "Nueva ${state.kind.label.lowercase()}"
                 }, onNavigateBack,
-                subtitle = if (state.isTransactionPayment) state.transactionDescription else if (refund) "Sin contarla como pago" else "A toda la tarjeta",
+                subtitle = if (state.isTransactionPayment) state.transactionDescription else if (refund) "Sin contarla como pago" else null,
+                ink = tone.ink,
             )
             AmountEntry(state.amount, when {
                 state.availableCards.isNotEmpty() && state.selectedCardId == null -> if (refund) "Elige a qué tarjeta llegó" else "Elige la tarjeta que pagaste"
@@ -88,24 +102,30 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
                 refund -> "Baja lo que debes y lo que gastaste"
                 pending > 0 -> "Debes ${money(pending)}"
                 else -> "Sin saldo pendiente"
-            }, Modifier.padding(vertical = 8.dp))
+            }, Modifier.padding(top = 4.dp, bottom = 8.dp), captionColor = tone.ink, color = tone.ink)
+            CompositionLocalProvider(LocalTone provides tone) {
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SegmentedControl(PaymentKind.entries, state.kind, viewModel::selectKind, { it.label }, gutter)
+                SegmentedControl(PaymentKind.entries, state.kind, viewModel::selectKind, { it.label }, gutter, tone)
                 if (state.availableCards.isNotEmpty()) CardChips(state.availableCards, state.selectedCardId, viewModel::selectCard)
-                if (pending > 0) LazyRow(contentPadding = chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(4L to "25%", 2L to "50%", 1L to "Todo").forEach { (divisor, label) ->
-                        item {
+                if (pending > 0) {
+                    val total = MoneyMath.toMinor(pending)
+                    val due = MoneyMath.toMinor(state.statementDue)
+                    // Lo del corte solo tiene sentido al pagar la tarjeta y si no es ya todo lo que se debe.
+                    val first = if (!refund && !state.isTransactionPayment && due in 1 until total) "Lo que vence" to due else "La mitad" to total / 2
+                    Row(gutter, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(first, "Todo" to total).forEach { (label, value) ->
                             // Se comparan centavos: "500" y "500.00" son lo mismo.
-                            val value = MoneyMath.toMinor(pending) / divisor
-                            SolChip(label, paying > 0 && paying == value, { viewModel.updateAmount(MoneyMath.formatEditable(MoneyMath.fromMinor(value))) })
+                            AmountOption(label, MoneyMath.fromMinor(value), paying > 0 && paying == value, tone, Modifier.weight(1f)) {
+                                viewModel.updateAmount(MoneyMath.formatEditable(MoneyMath.fromMinor(value)))
+                            }
                         }
                     }
                 }
                 if (state.isInstallmentTransaction && !refund) {
-                    Eyebrow("Qué estás pagando", gutter)
+                    Eyebrow("Qué estás pagando", gutter, tone.ink)
                     LazyRow(contentPadding = chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item { SolChip("Este mes", state.paymentMode == PaymentMode.CURRENT_MONTH, { viewModel.setPaymentMode(PaymentMode.CURRENT_MONTH) }) }
                         item { SolChip("Adelantar meses", state.paymentMode == PaymentMode.PREPAY_MONTHS, { viewModel.setPaymentMode(PaymentMode.PREPAY_MONTHS, 1) }) }
@@ -125,13 +145,19 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
                 SolField(state.notes, viewModel::updateNotes, "Notas (opcional)", gutter,
                     icon = SolIcons.Note, imeAction = ImeAction.Done)
             }
+            }
             FormFooter {
                 NumericKeypad({ handleKeypad(it, state.amount, viewModel::updateAmount) })
-                BigButton(if (isEdit) "Guardar cambios" else "Registrar ${state.kind.label.lowercase()}", viewModel::savePayment,
-                    Modifier.fillMaxWidth(), enabled = !state.isLoading && !state.isSaved)
+                SlideToConfirm(if (isEdit) "Desliza para guardar" else "Desliza para registrar",
+                    if (isEdit) "Guardar cambios" else "Registrar ${state.kind.label.lowercase()}", viewModel::savePayment, enabled = !state.isLoading && !state.isSaved,
+                    track = if (SolanceDesign.isDark) SolanceDesign.surfaceAlt else SolInk)
             }
         }
-        SavedOverlay(state.isSaved, onNavigateBack, celebrate[0])
+        if (state.isSaved && finished[0]) Celebration(
+            if (state.isTransactionPayment) "¡Pagada!" else "¡En ceros!",
+            "Pagaste ${money(state.amount.toDoubleOrNull() ?: 0.0)} y ${if (state.isTransactionPayment) "ya no debes nada de ${state.transactionDescription}" else "${card?.cardNickname ?: "tu tarjeta"} quedó sin deuda"}.",
+            tone, onNavigateBack, viewModel::undoPayment.takeIf { state.canUndo },
+        ) else SavedOverlay(state.isSaved, onNavigateBack)
     }
 
     if (state.showExcessPaymentDialog) ConfirmDialog(
@@ -142,4 +168,17 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
         onDismiss = viewModel::dismissExcessDialog,
     )
     state.error?.let { MessageDialog(if (refund) "Revisa los datos" else "Revisa el pago", it, viewModel::clearError) }
+}
+
+@Composable
+private fun AmountOption(label: String, amount: Double, selected: Boolean, tone: CardTone, modifier: Modifier, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (selected) tone.ink else tone.panel, tween(SolMotion.MEDIUM), label = "optionBg")
+    val ink = if (selected) tone.fill else tone.ink
+    Column(
+        modifier.clip(RoundedCornerShape(26.dp)).background(bg).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(label, color = ink, style = MaterialTheme.typography.titleSmall)
+        Text(money(amount), Modifier.shrinkToFit(), color = ink, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+    }
 }

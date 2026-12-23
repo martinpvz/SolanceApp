@@ -1,5 +1,9 @@
 package com.example.solanceapp.ui
 
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -111,6 +115,24 @@ class AppFlowTest {
         compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty()
     }
 
+    /** La barra solo lleva iconos: cada pestaña se nombra para los lectores de pantalla. */
+    private fun tab(name: String) = compose.onNodeWithContentDescription(name).performClick()
+
+    private fun waitForTitle(title: String) = compose.waitUntil(10_000) {
+        compose.onAllNodesWithContentDescription(title).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    /** El botón que se desliza también responde a la acción que usa un lector de pantalla. */
+    private fun slide(name: String) = compose.onNodeWithContentDescription(name).performSemanticsAction(SemanticsActions.OnClick)
+
+    /** En Movimientos una compra de esta semana sale en el mosaico y en su renglón: aquí se usa el renglón. */
+    private fun row(name: String): SemanticsNodeInteraction {
+        val list = hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        compose.onNode(list).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        return compose.onAllNodesWithText(name).onLast()
+    }
+
     private fun addCard() {
         compose.onNodeWithText("Agregar tarjeta").performClick()
         waitFor("Nueva tarjeta")
@@ -125,6 +147,8 @@ class AppFlowTest {
 
     @Test fun purchaseAndPaymentTravelThroughEveryTab() {
         addCard()
+        compose.onNodeWithContentDescription("Agregar").performClick()
+        waitFor("Compra")
         compose.onNodeWithText("Compra").performClick()
         waitFor("Nueva compra")
         waitFor("BBVA México · 1234")
@@ -136,35 +160,45 @@ class AppFlowTest {
         waitFor("Café prueba")
         assertEquals(500.0, runBlocking { repository.getAllTransactions().first() }.single().amount, 0.0)
 
-        compose.onNodeWithText("Movimientos").performClick()
+        tab("Movimientos")
         waitFor("Total de 1 compra")
-        compose.onNodeWithText("Análisis").performClick()
+        tab("Análisis")
         waitFor("Ritmo de gasto")
-        compose.onNodeWithText("Ajustes").performClick()
+        tab("Ajustes")
         waitFor("Bloqueo de la app")
         compose.onAllNodesWithText("Ajustes").onFirst().assertIsDisplayed()
         compose.onNodeWithText("Tema y color").performClick()
-        waitFor("Color de acento")
+        waitFor("Pareja de colores")
         compose.onNodeWithContentDescription("Volver").performClick()
         waitFor("Bloqueo de la app")
-        compose.onNodeWithText("Inicio").performClick()
+        tab("Inicio")
         waitFor("Gastos activos")
 
         // La tarjeta viaja de Inicio a su detalle y de vuelta.
         compose.onAllNodesWithText("Tarjeta prueba").onFirst().performClick()
-        waitFor("Próximo corte")
-        compose.onNodeWithText("Pago").performClick()
-        waitFor("Nuevo pago")
+        waitFor("Debes en esta tarjeta")
+        compose.onNodeWithText("Pagar").performClick()
+        waitFor("Pagar Tarjeta prueba")
         waitFor("Debes $500.00")
         compose.onNodeWithText("Todo").performClick()
-        compose.onNodeWithText("Registrar pago").performClick()
-        waitGone("Nuevo pago")
-        waitFor("BBVA México · 1234")
+        slide("Registrar pago")
+
+        // Pagar todo se celebra, y desde ahí se puede deshacer y volver a pagar.
+        waitFor("Pagaste $500.00 y Tarjeta prueba quedó sin deuda.")
+        compose.onNodeWithText("Deshacer").performClick()
+        waitGone("Pagaste $500.00 y Tarjeta prueba quedó sin deuda.")
+        waitFor("Debes $500.00")
+        assertEquals(0, runBlocking { repository.getAllPayments().first() }.size)
+        slide("Registrar pago")
+        waitFor("Qué paz")
+        compose.onNodeWithText("Qué paz").performClick()
+        waitGone("Pagar Tarjeta prueba")
+        waitFor("Debes en esta tarjeta")
         // El ciclo abierto puede quedar debajo de la parte visible.
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ciclo abierto"))
         assertEquals(500.0, runBlocking { repository.getAllPayments().first() }.single().amount, 0.0)
         compose.onNodeWithContentDescription("Volver").performClick()
-        waitFor("Saldo total · 1 tarjeta")
+        waitFor("Debes en tu tarjeta")
     }
 
     @Test fun aPurchaseOpenedFromActiveExpensesReturnsThere() {
@@ -231,7 +265,7 @@ class AppFlowTest {
         compose.onNodeWithContentDescription("Volver").performClick()
         waitGone("Pagar esta compra")
 
-        compose.onNodeWithText("Ajustes").performClick()
+        tab("Ajustes")
         waitFor("Presupuestos")
         compose.onNodeWithText("Presupuestos").performClick()
         waitFor("Agregar presupuesto")
@@ -248,7 +282,7 @@ class AppFlowTest {
     @Test fun deletingACardReturnsHomeOnlyAfterItIsGone() {
         addCard()
         compose.onAllNodesWithText("Tarjeta prueba").onFirst().performClick()
-        waitFor("Próximo corte")
+        waitFor("Debes en esta tarjeta")
         compose.onNodeWithContentDescription("Eliminar tarjeta").performClick()
         compose.onNodeWithText("Eliminar").performClick()
         waitFor("Agrega tu primera tarjeta para empezar.")
@@ -257,29 +291,29 @@ class AppFlowTest {
 
     @Test fun rotationKeepsTheCurrentScreen() {
         addCard()
-        compose.onNodeWithText("Movimientos").performClick()
-        waitFor("Aún no hay movimientos")
+        tab("Movimientos")
+        waitForTitle("Nada por aquí")
         compose.activityRule.scenario.recreate()
-        waitFor("Aún no hay movimientos")
+        waitForTitle("Nada por aquí")
     }
 
     @Test fun lockingHidesEverythingAndUnlockingReturnsToTheSamePlace() {
         addCard()
-        compose.onNodeWithText("Movimientos").performClick()
-        waitFor("Aún no hay movimientos")
+        tab("Movimientos")
+        waitForTitle("Nada por aquí")
         runBlocking { preferences.setBiometricEnabled(true) }
         compose.waitForIdle()
-        compose.onNodeWithText("Aún no hay movimientos").assertExists("Encender el bloqueo no expulsa a nadie")
+        compose.onNodeWithContentDescription("Nada por aquí").assertExists("Encender el bloqueo no expulsa a nadie")
 
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         // Este teléfono de prueba no tiene PIN ni huella: se explica cómo salir de ahí.
         waitFor("Abrir ajustes del teléfono")
-        compose.onNodeWithText("Aún no hay movimientos").assertDoesNotExist()
-        compose.onNodeWithText("Inicio").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Nada por aquí").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Inicio").assertDoesNotExist()
 
         runBlocking { preferences.setBiometricEnabled(false) }
-        waitFor("Aún no hay movimientos")
+        waitForTitle("Nada por aquí")
     }
 
     @Test fun swipingAPurchasePaysItOrDeletesItAfterConfirming() {
@@ -290,8 +324,7 @@ class AppFlowTest {
             repository.insertTransaction(Transaction(cardId = cardId, description = "Pantalla", amount = 3_000.0, category = "Tecnología", isInstallment = true, installmentMonths = 6))
         }
         fun payments() = runBlocking { repository.getAllPayments().first() }
-        fun row(name: String) = compose.onNodeWithText(name)
-        compose.onNodeWithText("Movimientos").performClick()
+        tab("Movimientos")
         waitFor("Tacos")
 
         // Un movimiento corto no hace nada.
@@ -335,15 +368,15 @@ class AppFlowTest {
             repository.insertTransaction(Transaction(cardId = cardId, description = "Zapatos", amount = 900.0, category = "Ropa y Accesorios", tags = "viaje"))
             repository.insertTransaction(Transaction(cardId = cardId, description = "Pantalla", amount = 3_000.0, category = "Tecnología", isInstallment = true, installmentMonths = 6))
         }
-        compose.onNodeWithText("Movimientos").performClick()
+        tab("Movimientos")
         waitFor("Zapatos")
-        compose.onNodeWithText("Zapatos").performClick()
+        row("Zapatos").performClick()
         waitFor("¿Te devolvieron dinero?")
         compose.onNodeWithText("Registrar").performScrollTo().performClick()
         waitFor("Nueva devolución")
         waitFor("Te pueden devolver hasta $900.00")
         compose.onNodeWithText("Todo").performClick()
-        compose.onNodeWithText("Registrar devolución").performClick()
+        slide("Registrar devolución")
         waitGone("Nueva devolución")
         waitFor("Te devolvieron")
         val refund = runBlocking { repository.getAllPayments().first() }.single()
@@ -359,10 +392,11 @@ class AppFlowTest {
         compose.onNodeWithContentDescription("Volver").performClick()
         waitFor("Pantalla")
 
-        compose.onNodeWithText("Ajustes").performClick()
+        tab("Ajustes")
         waitFor("Próximos meses")
         compose.onNodeWithText("Próximos meses").performScrollTo().performClick()
-        waitFor("Compras a meses")
+        waitFor("Lo que ya tienes comprometido")
+        compose.onNode(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(hasText("Compras a meses"))
         compose.onNodeWithContentDescription("Volver").performClick()
         waitFor("Comercios aprendidos")
         // Se baja un poco más para que la fila no quede detrás de la barra flotante.
@@ -374,7 +408,7 @@ class AppFlowTest {
     @Test fun theStatementIsReviewedFromTheCard() {
         addCard()
         compose.onAllNodesWithText("Tarjeta prueba").onFirst().performClick()
-        waitFor("Próximo corte")
+        waitFor("Debes en esta tarjeta")
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Comparar con mi estado de cuenta"))
         compose.onNodeWithText("Comparar con mi estado de cuenta").performClick()
         waitFor("Estado de cuenta")

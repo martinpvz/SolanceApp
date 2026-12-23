@@ -1,5 +1,16 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.theme.screenInsets
+import com.example.solanceapp.ui.components.CardTone
+import com.example.solanceapp.ui.components.cardTone
+import com.example.solanceapp.ui.theme.StatusBarOver
+import com.example.solanceapp.ui.theme.navigationBarInset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.example.solanceapp.ui.theme.onAction
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -21,7 +32,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -48,7 +58,6 @@ import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.ui.components.BigButton
-import com.example.solanceapp.ui.components.CategoryBadge
 import com.example.solanceapp.ui.components.ConfirmDialog
 import com.example.solanceapp.ui.components.IconBtn
 import com.example.solanceapp.ui.components.LoadingIndicator
@@ -64,11 +73,9 @@ import com.example.solanceapp.ui.components.SolSurface
 import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.components.TextLink
 import com.example.solanceapp.ui.components.money
-import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.LocalHideAmounts
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
-import com.example.solanceapp.ui.theme.appear
 import com.example.solanceapp.utils.ForeignCurrency
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.InstallmentManager
@@ -93,36 +100,47 @@ fun TransactionDetailScreen(
     val transaction = state.transaction
     val card = state.card
 
-    Column(Modifier.fillMaxSize().background(SolanceDesign.bg).safeDrawingPadding()) {
-        SolTopBar("Compra", onNavigateBack) {
-            if (transaction != null && card != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconBtn(SolIcons.Edit, "Editar compra", { onEditTransaction(card.id, transaction.id) })
-                IconBtn(SolIcons.Delete, "Eliminar compra", { confirmDelete = true })
+    val tone = card?.takeIf { transaction != null }?.let { cardTone(it) }
+    if (tone != null) StatusBarOver(tone.fill)
+    val list = rememberLazyListState()
+    val sheet = SolanceDesign.bg
+
+    Column(Modifier.fillMaxSize().background(tone?.fill ?: SolanceDesign.bg).screenInsets()) {
+        SolTopBar("Compra", onNavigateBack, ink = tone?.ink ?: SolanceDesign.text) {
+            if (transaction != null && card != null && tone != null) Row {
+                IconBtn(SolIcons.Edit, "Editar compra", { onEditTransaction(card.id, transaction.id) }, filled = false, tint = tone.ink)
+                IconBtn(SolIcons.Delete, "Eliminar compra", { confirmDelete = true }, filled = false, tint = tone.ink)
             }
         }
         when {
             state.isLoading -> LoadingIndicator()
-            transaction == null || card == null -> MessageState(
+            transaction == null || card == null || tone == null -> MessageState(
                 "No encontramos esta compra", "Es posible que la hayas eliminado.",
                 icon = SolIcons.Movements, actionLabel = "Volver", onAction = onNavigateBack,
             )
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
-                item(key = "hero") { Hero(transaction, Modifier.appear(0)) }
+            else -> LazyColumn(Modifier.fillMaxSize().drawBehind {
+                // El color de la tarjeta termina donde empieza la hoja con los detalles.
+                val hero = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }
+                val top = if (hero == null) 0f else (hero.offset + hero.size - list.layoutInfo.viewportStartOffset).toFloat()
+                val round = CornerRadius(40.dp.toPx())
+                drawRoundRect(sheet, Offset(0f, top), Size(size.width, size.height + 80.dp.toPx()), round)
+            }, list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp + navigationBarInset())) {
+                item(key = "hero") { Hero(transaction, tone) }
                 state.duplicateOf?.let { first ->
                     item(key = "duplicate") {
                         DuplicateNotice(first, Modifier.animateItem().padding(top = 20.dp), viewModel::confirmNotDuplicate) { confirmDelete = true }
                     }
                 }
                 item(key = "balance") {
-                    BalancePanel(state, transaction, Modifier.appear(1).padding(top = 20.dp),
+                    BalancePanel(state, transaction, Modifier.padding(top = 20.dp),
                         onPay = { onAddPayment(card.id, transaction.id) }, onToggleReserved = viewModel::toggleMarkAsPaid)
                 }
                 if (transaction.isInstallment) item(key = "msi") {
-                    InstallmentTimeline(transaction, state.totalPaid, state.refunded, Modifier.appear(2).padding(top = 12.dp))
+                    InstallmentTimeline(transaction, state.totalPaid, state.refunded, Modifier.padding(top = 12.dp))
                 }
-                item(key = "details") { DetailsPanel(transaction, card, onOpenTag, Modifier.appear(3).padding(top = 12.dp)) }
+                item(key = "details") { DetailsPanel(transaction, card, onOpenTag, Modifier.padding(top = 12.dp)) }
                 item(key = "money-back") {
-                    MoneyBackPanel(state, transaction, Modifier.appear(4).padding(top = 12.dp), viewModel::setReimbursable, viewModel::setReimbursed) {
+                    MoneyBackPanel(state, transaction, Modifier.padding(top = 12.dp), viewModel::setReimbursable, viewModel::setReimbursed) {
                         onRefund(card.id, transaction.id)
                     }
                 }
@@ -157,17 +175,17 @@ fun TransactionDetailScreen(
 }
 
 @Composable
-private fun Hero(transaction: Transaction, modifier: Modifier) {
-    Column(modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Hero(transaction: Transaction, tone: CardTone) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         MerchantBadge(transaction.description, transaction.category, size = 72.dp)
-        Text(transaction.description, Modifier.padding(top = 14.dp), color = SolanceDesign.text,
+        Text(transaction.description, Modifier.padding(top = 14.dp), color = tone.ink,
             style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        MoneyDisplay(transaction.amount, integerSize = 48.sp, decimalSize = 24.sp)
+        MoneyDisplay(transaction.amount, Modifier.padding(top = 4.dp), size = 132.sp, color = tone.ink)
         val foreign = transaction.originalAmount
         val code = transaction.originalCurrency
         if (foreign != null && code != null) Text(
             if (LocalHideAmounts.current || foreign <= 0.0) "Cobrada en $code" else "${ForeignCurrency.format(foreign, code)} · ${FormatUtils.formatCurrency(transaction.amount / foreign)} por $code",
-            color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium,
+            Modifier.padding(top = 6.dp), color = tone.ink, style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
@@ -228,7 +246,7 @@ private fun InstallmentTimeline(transaction: Transaction, totalPaid: Double, ref
     }
     SolSurface(modifier.fillMaxWidth()) {
         Column {
-            Text("Meses sin intereses", color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge)
+            Text("Meses sin intereses", color = SolanceDesign.text, style = MaterialTheme.typography.headlineSmall)
             Text(when {
                 lastBilled == 0 -> "Se devolvió completa: ya no se cobran mensualidades"
                 lastBilled < transaction.installmentMonths -> "$paidMonths de $lastBilled mensualidades pagadas · la devolución canceló ${transaction.installmentMonths - lastBilled}"

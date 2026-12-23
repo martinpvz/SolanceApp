@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.theme.actionFill
+import com.example.solanceapp.ui.theme.onAction
 import android.os.Build
 import android.content.ActivityNotFoundException
 import androidx.biometric.BiometricPrompt
@@ -10,7 +12,6 @@ import com.example.solanceapp.ui.components.categoryAccent
 import com.example.solanceapp.ui.components.SolIcons
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -65,7 +66,6 @@ import com.example.solanceapp.ui.components.SolSettingsGroup
 import com.example.solanceapp.ui.components.SolSheet
 import com.example.solanceapp.ui.components.SolSurface
 import com.example.solanceapp.ui.components.SolTopBar
-import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.screenInsets
 import com.example.solanceapp.utils.BankPurchaseParser
@@ -313,8 +313,8 @@ private fun rememberDetection(preferences: UserPreferencesRepository): Detection
 private fun ProfileCard(name: String, email: String, onClick: () -> Unit) {
     SolSurface(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp).fillMaxWidth(), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(56.dp).clip(CircleShape).background(LocalAccent.current), contentAlignment = Alignment.Center) {
-                Text((name.firstOrNull() ?: 'S').uppercase(), color = SolanceDesign.onAccent, style = MaterialTheme.typography.headlineMedium)
+            Box(Modifier.size(56.dp).clip(CircleShape).background(actionFill), contentAlignment = Alignment.Center) {
+                Text((name.firstOrNull() ?: 'S').uppercase(), color = onAction, style = MaterialTheme.typography.headlineMedium)
             }
             Column(Modifier.weight(1f)) {
                 Text(name.ifBlank { "Agrega tu nombre" }, color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge,

@@ -134,4 +134,29 @@ class AddPaymentViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals("La tarjeta ya no existe", vm.uiState.value.error)
     }
+
+    @Test fun `a payment that was just saved can be undone and the form stays as it was`() = runTest {
+        val card = CreditCard(1, "Prueba", CardType.VISA, BankType.BBVA, "1234", 10_000.0, 15, 20)
+        every { repository.getCardById(1) } returns flowOf(card)
+        every { repository.getTransactionsByCard(1) } returns flowOf(emptyList())
+        every { repository.getPaymentsByCard(1) } returns flowOf(emptyList())
+        coEvery { repository.calculateCardFinancialSnapshot(1, any()) } returns mockk<CardFinancialSnapshot>(relaxed = true) { every { currentBalance } returns 500.0 }
+        coEvery { repository.savePaymentAtomic(any()) } returns 77L
+        val vm = AddPaymentViewModel(repository, SavedStateHandle(mapOf("cardId" to 1L)))
+        dispatcher.scheduler.advanceUntilIdle()
+        vm.undoPayment()
+        dispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 0) { repository.deletePaymentAndReconcile(any()) }
+
+        vm.updateAmount("500")
+        vm.savePayment()
+        dispatcher.scheduler.advanceUntilIdle()
+        org.junit.Assert.assertTrue(vm.uiState.value.isSaved && vm.uiState.value.canUndo)
+        // Tocar dos veces no borra otra cosa.
+        vm.undoPayment(); vm.undoPayment()
+        dispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 1) { repository.deletePaymentAndReconcile(77L) }
+        assertFalse(vm.uiState.value.isSaved)
+        org.junit.Assert.assertEquals("500", vm.uiState.value.amount)
+    }
 }

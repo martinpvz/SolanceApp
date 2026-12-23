@@ -1,5 +1,13 @@
 package com.example.solanceapp.navigation
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.example.solanceapp.ui.theme.fieldColor
+import com.example.solanceapp.ui.components.cardFills
+import com.example.solanceapp.ui.components.LocalCardFills
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
 import com.example.solanceapp.utils.tryStart
 import com.example.solanceapp.utils.NotificationAccess
 import androidx.compose.ui.platform.LocalContext
@@ -37,8 +45,6 @@ import com.example.solanceapp.ui.components.AddAction
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -64,8 +70,6 @@ import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.ui.components.MainScaffold
 import com.example.solanceapp.ui.components.MainTab
 import com.example.solanceapp.ui.screens.*
-import com.example.solanceapp.ui.theme.LocalNavAnimatedScope
-import com.example.solanceapp.ui.theme.LocalSharedScope
 import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.viewmodel.*
 import java.time.YearMonth
@@ -161,16 +165,19 @@ private fun NavScope.exit(forward: Boolean): ExitTransition =
             ) { it / 6 }
     }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 private fun NavGraphBuilder.screen(
     route: String,
     arguments: List<NamedNavArgument> = emptyList(),
     content: @Composable (NavBackStackEntry) -> Unit,
-) = composable(route, arguments) { entry ->
-    CompositionLocalProvider(LocalNavAnimatedScope provides this) { content(entry) }
-}
+) = composable(route, arguments) { entry -> content(entry) }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
+/** La pantalla de una tarjeta sube desde abajo, como la placa que se tocó en Inicio, y se va por donde vino. */
+private fun NavGraphBuilder.slab(route: String, arguments: List<NamedNavArgument>, content: @Composable (NavBackStackEntry) -> Unit) = composable(
+    route, arguments,
+    enterTransition = { slideInVertically(spring(.86f, 340f)) { it } },
+    popExitTransition = { slideOutVertically(tween(SolMotion.LONG, easing = SolMotion.Emphasized)) { it } },
+) { entry -> content(entry) }
+
 @Composable
 fun SolanceNavGraph(
     navController: NavHostController,
@@ -189,6 +196,11 @@ fun SolanceNavGraph(
     // También al cambiar de pantalla: la app puede seguir abierta pasada la medianoche.
     LifecycleResumeEffect(planning, entry?.id) { planning.onResume(); onPauseOrDispose { } }
 
+    // Un tono por tarjeta para toda la app, aunque dos se hayan guardado del mismo color.
+    val allCards by remember(planning) { planning.uiState.map { it.cards }.distinctUntilChanged() }.collectAsStateWithLifecycle(emptyList())
+    val field = fieldColor
+    val fills = remember(allCards, field) { cardFills(allCards, field) }
+
     ExpenseActionsHost(hiltViewModel<ExpenseActionsViewModel>()) { Box {
     MainScaffold(
         currentTab = currentTab,
@@ -203,8 +215,7 @@ fun SolanceNavGraph(
             })
         },
     ) {
-        SharedTransitionLayout {
-            CompositionLocalProvider(LocalSharedScope provides this) {
+        CompositionLocalProvider(LocalCardFills provides fills) {
                 NavHost(
                     navController = nav,
                     startDestination = Screen.Home.route,
@@ -328,6 +339,7 @@ fun SolanceNavGraph(
                                 nav.go(Screen.TransactionDetail.createRoute(cardId, txId))
                             },
                             onEditPayment = { cardId, paymentId -> nav.go(Screen.EditPayment.createRoute(cardId, paymentId)) },
+                            onAddPurchase = { nav.go(Screen.AddTransactionFromHome.createRoute()) },
                         )
                     }
 
@@ -351,7 +363,7 @@ fun SolanceNavGraph(
                         AddTransactionScreen(hiltViewModel<AddTransactionViewModel>(), nav::back, isEdit = true)
                     }
 
-                    screen(Screen.CardDetail.route, longArgs("cardId")) {
+                    slab(Screen.CardDetail.route, longArgs("cardId")) {
                         CardDetailScreen(
                             viewModel = hiltViewModel<CardDetailViewModel>(),
                             onNavigateBack = nav::back,
@@ -433,7 +445,6 @@ fun SolanceNavGraph(
                         NotificationSettingsScreen(hiltViewModel<CardViewModel>(), nav::back)
                     }
                 }
-            }
         }
     }
         ExpenseUndoBar(Modifier.align(Alignment.BottomCenter).padding(bottom = if (currentTab != null) 80.dp else 0.dp))

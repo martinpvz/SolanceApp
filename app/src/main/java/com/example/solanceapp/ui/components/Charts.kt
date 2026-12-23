@@ -1,18 +1,20 @@
 package com.example.solanceapp.ui.components
 
+import com.example.solanceapp.ui.theme.SolLilac
+import com.example.solanceapp.ui.theme.AmountStyle
+import androidx.compose.material3.Icon
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,7 +53,6 @@ import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
 import com.example.solanceapp.ui.theme.rememberChartProgress
-import com.example.solanceapp.ui.theme.shrinkToFit
 import com.example.solanceapp.utils.ConsumptionBucket
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.MoneyMath
@@ -95,12 +95,12 @@ fun PaceChart(
             Column {
                 ChartLegend("$currentLabel, día ${day + 1}", line)
                 Text(current.getOrNull(day)?.let { money(it.amount) } ?: "Aún no llega",
-                    color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge)
+                    color = SolanceDesign.text, style = MaterialTheme.typography.headlineSmall)
             }
             Column {
                 ChartLegend("Mes anterior", neutral, dashed = true)
                 Text((previous.getOrNull(day) ?: previous.lastOrNull())?.let { money(it.amount) } ?: money(0.0),
-                    color = SolanceDesign.textDim, style = MaterialTheme.typography.titleLarge)
+                    color = SolanceDesign.textDim, style = MaterialTheme.typography.headlineSmall)
             }
         }
         val description = "Gasto acumulado: ${money(current.lastOrNull()?.amount ?: 0.0)} al día ${current.size}. " +
@@ -151,7 +151,7 @@ fun PaceChart(
                         close()
                     }
                     drawPath(area, Brush.verticalGradient(listOf(line.copy(alpha = .28f), Color.Transparent), top, top + h))
-                    drawPath(trace, line, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(trace, line, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
             }
             if (scrubbed != null) {
@@ -188,11 +188,11 @@ fun MonthlyChart(series: List<MonthlyActivity>, modifier: Modifier = Modifier, m
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Column {
                     ChartLegend("Compras", purchase)
-                    Text(money(current.purchases), color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge)
+                    Text(money(current.purchases), color = SolanceDesign.text, style = MaterialTheme.typography.headlineSmall)
                 }
                 Column {
                     ChartLegend("Pagos", payment)
-                    Text(money(current.payments), color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge)
+                    Text(money(current.payments), color = SolanceDesign.text, style = MaterialTheme.typography.headlineSmall)
                 }
             }
         }
@@ -242,65 +242,34 @@ fun MonthlyChart(series: List<MonthlyActivity>, modifier: Modifier = Modifier, m
     }
 }
 
-/** Reparto por categoría: anillo con el total y lista tocable con icono, monto y porcentaje. */
+/** Reparto por categoría: cada renglón es su propia barra. */
 @Composable
 fun CategoryBreakdown(categories: List<ConsumptionBucket>, modifier: Modifier = Modifier) {
     val total = MoneyMath.sumMajor(categories.map { it.amount })
     if (total <= 0) {
-        Text("Sin compras en este mes.", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
+        Text("Sin compras en este mes.", modifier.padding(horizontal = 6.dp), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
         return
     }
     val rest = categories.drop(5)
     val buckets = categories.take(5) +
         if (rest.isEmpty()) emptyList() else listOf(ConsumptionBucket("Otras", MoneyMath.sumMajor(rest.map { it.amount })))
-    var selected by remember(categories) { mutableStateOf<Int?>(null) }
+    val max = buckets.maxOf { it.amount }
     val progress = rememberChartProgress(categories)
-    val focus = selected?.let(buckets::getOrNull)
-
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(200.dp).semantics { contentDescription = "Distribución del consumo por categoría" }) {
-                val stroke = 20.dp.toPx()
-                val side = size.minDimension - stroke - 6.dp.toPx()
-                val origin = Offset((size.width - side) / 2, (size.height - side) / 2)
-                val gap = if (buckets.size > 1) 3f else 0f
-                var start = -90f
-                buckets.forEachIndexed { index, bucket ->
-                    val sweep = (bucket.amount / total * 360).toFloat()
-                    val active = selected == null || selected == index
-                    drawArc(
-                        categoryAccent(bucket.label), start + gap / 2, ((sweep - gap) * progress.value).coerceAtLeast(0.5f), false,
-                        origin, Size(side, side), alpha = if (active) 1f else .25f,
-                        style = Stroke(if (selected == index) stroke + 5.dp.toPx() else stroke),
-                    )
-                    start += sweep
-                }
-            }
-            Column(Modifier.widthIn(max = 144.dp).shrinkToFit(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(focus?.label ?: "Total del mes", Modifier.widthIn(max = 120.dp), color = SolanceDesign.textDim,
-                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(money(focus?.amount ?: total), color = SolanceDesign.text, style = MaterialTheme.typography.headlineSmall)
-            }
-        }
-        buckets.forEachIndexed { index, bucket ->
-            val dim by animateFloatAsState(if (selected == null || selected == index) 1f else .45f, label = "categoryDim")
+    val bar = if (SolanceDesign.isDark) Color(0xFF423B73) else SolLilac
+    Column(modifier.semantics { contentDescription = "Distribución del consumo por categoría" }, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        buckets.forEach { bucket ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                    .selectable(selected == index) { selected = if (selected == index) null else index }
-                    .heightIn(min = 56.dp).padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(SolanceDesign.surface)
+                    .drawBehind { drawRoundRect(bar, size = Size(size.width * (bucket.amount / max).toFloat() * progress.value * .72f, size.height), cornerRadius = CornerRadius(24.dp.toPx())) }
+                    .heightIn(min = 60.dp).padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                CategoryBadge(bucket.label, size = 38.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(bucket.label, Modifier.weight(1f), color = SolanceDesign.text.copy(alpha = dim),
-                            style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(money(bucket.amount), color = SolanceDesign.text.copy(alpha = dim), style = MaterialTheme.typography.titleSmall)
-                        Text(formatPercent(bucket.amount / total * 100), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    ProgressBar((bucket.amount / total).toFloat(), color = categoryAccent(bucket.label).copy(alpha = dim), height = 5.dp)
+                Icon(if (bucket.label == "Otras") SolIcons.General else categoryIcon(bucket.label), null, Modifier.size(25.dp), tint = SolanceDesign.text)
+                Column(Modifier.weight(1f)) {
+                    Text(bucket.label, color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(formatPercent(bucket.amount / total * 100), color = SolanceDesign.text, style = MaterialTheme.typography.labelSmall)
                 }
+                Text(money(bucket.amount), color = SolanceDesign.text, style = AmountStyle, maxLines = 1)
             }
         }
     }
@@ -313,14 +282,14 @@ fun SpendStrip(buckets: List<Double>, modifier: Modifier = Modifier) {
     val progress = rememberChartProgress(buckets)
     val color = accentInk
     val track = SolanceDesign.surfaceAlt
-    Canvas(modifier.fillMaxWidth().height(44.dp).semantics { contentDescription = "Gasto a lo largo del período" }) {
+    Canvas(modifier.fillMaxWidth().height(56.dp).semantics { contentDescription = "Gasto a lo largo del período" }) {
         val gap = 3.dp.toPx()
         val w = (size.width - gap * (buckets.size - 1)) / buckets.size
         buckets.forEachIndexed { i, value ->
             val h = if (value <= 0) 3.dp.toPx() else (size.height * (value / max).toFloat() * progress.value).coerceAtLeast(5.dp.toPx())
             drawRoundRect(
                 if (value <= 0) track else color, Offset(i * (w + gap), size.height - h), Size(w, h),
-                androidx.compose.ui.geometry.CornerRadius(minOf(3.dp.toPx(), w / 2)),
+                androidx.compose.ui.geometry.CornerRadius(w / 2),
             )
         }
     }

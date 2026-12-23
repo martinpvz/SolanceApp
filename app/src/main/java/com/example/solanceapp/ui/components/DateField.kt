@@ -1,15 +1,6 @@
 package com.example.solanceapp.ui.components
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -22,12 +13,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.example.solanceapp.ui.theme.SolanceDesign
-import com.example.solanceapp.ui.theme.springTap
 import com.example.solanceapp.utils.FormatUtils
 import java.time.Instant
 import java.time.LocalTime
@@ -54,7 +42,7 @@ fun DateField(
             else -> FormatUtils.formatLongDate(value)
         },
         modifier, onClickLabel = "Cambiar fecha", enabled = enabled,
-        leading = { Icon(SolIcons.Calendar, null, Modifier.size(20.dp), tint = SolanceDesign.textDim) },
+        leading = { Icon(SolIcons.Calendar, null, Modifier.size(20.dp), tint = LocalTone.current?.ink ?: SolanceDesign.textDim) },
     ) { showPicker = true }
 
     if (showPicker) {

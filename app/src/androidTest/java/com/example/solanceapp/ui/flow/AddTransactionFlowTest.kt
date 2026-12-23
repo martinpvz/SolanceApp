@@ -52,6 +52,7 @@ class AddTransactionFlowTest {
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             composeTestRule.onAllNodesWithText("Tarjeta pruebas").fetchSemanticsNodes().isNotEmpty()
         }
+        composeTestRule.onNodeWithContentDescription("Agregar").performClick()
         composeTestRule.onNodeWithText("Compra").performClick()
         composeTestRule.onNodeWithText("Nueva compra").assertExists()
         composeTestRule.onNodeWithText("BBVA México · 1234").performClick()

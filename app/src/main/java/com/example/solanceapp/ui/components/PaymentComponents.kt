@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.components
 
+import com.example.solanceapp.ui.theme.AmountStyle
 import com.example.solanceapp.data.model.CreditCard
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +62,7 @@ fun PaymentListItem(
             Text(title ?: card?.cardNickname ?: linked ?: general, color = SolanceDesign.text,
                 style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (card != null) Box(Modifier.size(7.dp).clip(CircleShape).background(cardAccent(card.customGradientId)))
+                if (card != null) Box(Modifier.size(7.dp).clip(CircleShape).background(cardDot(card)))
                 Text(
                     listOfNotNull(
                         card?.lastFourDigits, FormatUtils.formatDayMonthYear(payment.date).takeIf { showDate },
@@ -72,7 +72,7 @@ fun PaymentListItem(
                 )
             }
         }
-        Text(money(payment.amount), color = SolanceDesign.positive, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        Text(money(payment.amount), color = SolanceDesign.positive, style = AmountStyle, maxLines = 1)
         if (onDelete != null) IconBtn(SolIcons.Delete, "Eliminar ${payment.kind.label.lowercase()}", onDelete, filled = false, tint = SolanceDesign.textDim)
     }
 }

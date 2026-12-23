@@ -72,9 +72,10 @@ class FinancialDashboardTest {
         compose.onNodeWithContentDescription("oct 25: compras 3487.0, pagos 0.0").assertExists()
         compose.onNodeWithText("3 meses").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithContentDescription("oct 25: compras 3487.0, pagos 0.0").assertDoesNotExist()
-        compose.onNodeWithContentDescription("compras 7394.0, pagos 2650.0",substring=true).performScrollTo()
+        // El mes también es una columna de la portada: aquí se busca el de la gráfica.
+        compose.onAllNodesWithContentDescription("compras 7394.0, pagos 2650.0",substring=true).onLast().performScrollTo()
         capture("1.7-panorama-tendencias.png")
-        compose.onNodeWithText("En qué estás gastando").performScrollTo()
+        compose.onNodeWithText("En qué se fue").performScrollTo()
         compose.onNodeWithContentDescription("Distribución del consumo por categoría").performScrollTo()
         capture("1.7-panorama-categorias.png")
         compose.onNodeWithText("Cómo se calculan las métricas").performScrollTo().performClick()

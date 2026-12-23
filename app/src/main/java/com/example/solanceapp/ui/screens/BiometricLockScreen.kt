@@ -1,5 +1,12 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.ui.graphics.Color
+import com.example.solanceapp.ui.components.SunShape
+import com.example.solanceapp.ui.theme.SolInk
+import com.example.solanceapp.ui.theme.SolSun
+import com.example.solanceapp.ui.theme.StatusBarOver
+import com.example.solanceapp.ui.theme.fieldColor
+import com.example.solanceapp.ui.theme.solBrand
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.example.solanceapp.ui.components.SolIcons
@@ -12,38 +19,37 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.solanceapp.ui.components.BigButton
-import com.example.solanceapp.ui.theme.LocalAccent
-import com.example.solanceapp.ui.theme.SolanceDesign
 
 @Composable
 fun BiometricLockScreen(onAuthenticate: () -> Unit, errorMessage: String? = null, actionLabel: String = "Desbloquear") {
+    val field = fieldColor
+    val pop = solBrand.pop
+    StatusBarOver(field)
     Column(
-        Modifier.fillMaxSize().background(SolanceDesign.bg).safeDrawingPadding().padding(24.dp),
+        Modifier.fillMaxSize().background(field).safeDrawingPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
-            Box(Modifier.padding(bottom = 12.dp).size(96.dp).clip(CircleShape).background(LocalAccent.current), contentAlignment = Alignment.Center) {
-                Icon(SolIcons.Lock, null, Modifier.size(40.dp), tint = SolanceDesign.onAccent)
+            Box(Modifier.padding(bottom = 20.dp).size(184.dp).background(SolSun, SunShape), contentAlignment = Alignment.Center) {
+                Icon(SolIcons.Lock, null, Modifier.size(64.dp), tint = SolInk)
             }
-            Text("Solance está bloqueada", color = SolanceDesign.text, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            Text("Solance está bloqueada", color = pop, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
             Text(errorMessage ?: "Usa tu huella, tu rostro o el PIN del teléfono para ver tus tarjetas.",
-                color = if (errorMessage != null) SolanceDesign.danger else SolanceDesign.textDim,
+                color = Color.White,
                 style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         }
-        BigButton(actionLabel, onAuthenticate, Modifier.fillMaxWidth(), icon = SolIcons.Fingerprint)
+        BigButton(actionLabel, onAuthenticate, Modifier.fillMaxWidth(), icon = SolIcons.Fingerprint, color = pop, ink = SolInk)
     }
 }

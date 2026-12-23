@@ -1,5 +1,23 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.theme.onAction
+import com.example.solanceapp.ui.theme.springTap
+import com.example.solanceapp.ui.theme.StatusBarOver
+import com.example.solanceapp.ui.theme.SolLilac
+import com.example.solanceapp.ui.theme.SolInk
+import com.example.solanceapp.ui.theme.AmountStyle
+import com.example.solanceapp.ui.components.emptyField
+import com.example.solanceapp.ui.components.categoryIcon
+import com.example.solanceapp.ui.components.cardTone
+import com.example.solanceapp.ui.components.cardFill
+import com.example.solanceapp.ui.components.StillAmount
+import com.example.solanceapp.ui.components.EmptyScreen
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.imePadding
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.ExpenseSwipe
@@ -67,7 +85,7 @@ import com.example.solanceapp.ui.components.SolDivider
 import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.components.SolanceTxRow
 import com.example.solanceapp.ui.components.SpendStrip
-import com.example.solanceapp.ui.components.cardAccent
+import com.example.solanceapp.ui.components.cardDot
 import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
@@ -93,35 +111,48 @@ fun AllTransactionsScreen(
     onEditPayment: (Long, Long) -> Unit = { _, _ -> },
     /** Abierta como pantalla propia y no como pestaña. */
     showBack: Boolean = autoFocusSearch,
+    onAddPurchase: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showFilters by rememberSaveable { mutableStateOf(false) }
     val payments = state.kind == MovementKind.PAYMENTS
+    var searching by rememberSaveable { mutableStateOf(autoFocusSearch) }
+    // Nada registrado todavía: la pantalla entera es del sol.
+    val empty = !payments && !state.isLoading && state.error == null && state.allTransactions.isEmpty() && state.allPayments.isEmpty()
+    if (empty) StatusBarOver(emptyField)
 
     Column(
-        Modifier.fillMaxSize().background(SolanceDesign.bg)
+        Modifier.fillMaxSize().background(if (empty) emptyField else SolanceDesign.bg)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding(),
     ) {
-        SolTopBar("Movimientos", onBack = if (showBack) onNavigateBack else null)
-        SegmentedControl(MovementKind.entries, state.kind, viewModel::selectKind, { it.label },
-            Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp))
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        if (empty) {
+            SolTopBar("Movimientos", onBack = if (showBack) onNavigateBack else null, ink = if (SolanceDesign.isDark) SolLilac else SolInk)
+            EmptyScreen("Nada", "por aquí", "Tu próxima compra aparece aquí en cuanto la agregues.", if (onAddPurchase != null) "Agregar compra" else null, { onAddPurchase?.invoke() })
+            return@Column
+        }
+        SolTopBar("Movimientos", onBack = if (showBack) onNavigateBack else null) {
+            Row {
+                IconBtn(SolIcons.Search, if (searching) "Cerrar búsqueda" else "Buscar", {
+                    searching = !searching
+                    if (!searching && state.filters.searchQuery.isNotEmpty()) viewModel.updateFilters(state.filters.copy(searchQuery = ""))
+                }, filled = false, active = searching)
+                val sheetFilters = state.filters.copy(dateFilter = DateFilterOption.ALL, searchQuery = "",
+                    selectedCategory = state.filters.selectedCategory.takeIf { !payments },
+                    selectedTag = state.filters.selectedTag.takeIf { !payments }, receivable = state.filters.receivable && !payments) != AllTransactionFilters()
+                IconBtn(SolIcons.Filter, "Filtros", { showFilters = true }, filled = false, active = sheetFilters)
+            }
+        }
+        // Una búsqueda que llegó desde otra pantalla también debe verse y poder borrarse.
+        AnimatedVisibility(searching || state.filters.searchQuery.isNotEmpty()) {
             SearchField(
                 state.filters.searchQuery,
                 { viewModel.updateFilters(state.filters.copy(searchQuery = it)) },
-                Modifier.weight(1f), autoFocusSearch,
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 10.dp), autoFocus = searching,
             )
-            val sheetFilters = state.filters.copy(dateFilter = DateFilterOption.ALL, searchQuery = "",
-                selectedCategory = state.filters.selectedCategory.takeIf { !payments },
-                selectedTag = state.filters.selectedTag.takeIf { !payments }, receivable = state.filters.receivable && !payments) != AllTransactionFilters()
-            IconBtn(SolIcons.Filter, "Filtros", { showFilters = true }, active = sheetFilters)
         }
+        SegmentedControl(MovementKind.entries, state.kind, viewModel::selectKind, { it.label }, Modifier.padding(horizontal = 20.dp))
         LazyRow(
-            Modifier.padding(vertical = 14.dp),
+            Modifier.padding(vertical = 10.dp),
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -143,7 +174,7 @@ fun AllTransactionsScreen(
             state.filteredTransactions.isEmpty() -> MessageState(
                 "Aún no hay movimientos", "Tus compras aparecerán aquí cuando las registres.",
                 icon = SolIcons.Movements)
-            else -> TransactionList(state, onViewTransactionDetail)
+            else -> TransactionList(state, onViewTransactionDetail) { viewModel.updateFilters(state.filters.copy(selectedCardId = it)) }
         }
     }
 
@@ -190,22 +221,34 @@ private fun dayLabel(date: LocalDate, today: LocalDate): String = when (date) {
 }
 
 @Composable
-private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long) -> Unit) {
+private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long) -> Unit, onCard: (Long?) -> Unit) {
     val items = state.filteredTransactions
     val groups = remember(items, state.filters.sortBy) { group(items, state.filters.sortBy, { it.transaction.date }, { it.transaction.amount }) }
     val buckets = remember(items) { spendBuckets(items) }
     val today = LocalDate.now()
+    // El mosaico cuenta la semana completa: con una búsqueda o un filtro diría otra cosa.
+    val plain = state.filters.copy(selectedCardId = null) == AllTransactionFilters()
+    val week = remember(items, plain, today) { if (plain) items.filter { it.transaction.date.toLocalDate() in today.minusDays(6)..today }.sortedByDescending { it.transaction.amount } else emptyList() }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             bottom = SolanceDesign.tabBarSpace + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
+        if (plain && state.availableCards.size > 1) item(key = "cards") {
+            LazyRow(Modifier.padding(bottom = 6.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { SolChip("Todas", state.filters.selectedCardId == null, { onCard(null) }) }
+                items(state.availableCards, key = { it.id }) { card ->
+                    SolChip(card.cardNickname, state.filters.selectedCardId == card.id, { onCard(card.id) }, dot = cardFill(card))
+                }
+            }
+        }
+        if (week.isNotEmpty()) item(key = "week") { WeekMosaic(week, onClick) }
         item(key = "summary") {
-            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
+            Column(Modifier.padding(horizontal = 20.dp).padding(top = if (week.isEmpty()) 8.dp else 26.dp, bottom = 8.dp)) {
                 Text(if (items.size == 1) "Total de 1 compra" else "Total de ${items.size} compras",
                     color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
-                MoneyDisplay(state.totalAmount, integerSize = 40.sp, decimalSize = 20.sp)
+                MoneyDisplay(state.totalAmount, Modifier.padding(top = 2.dp), size = if (week.isEmpty()) 108.sp else 64.sp)
                 RefundsNote(state.refundedTotal, "De ahí te devolvieron %s")
                 if (buckets.isNotEmpty()) {
                     SpendStrip(buckets, Modifier.padding(top = 10.dp))
@@ -232,7 +275,7 @@ private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long)
                     val tx = item.transaction
                     ExpenseSwipe(tx, item.allocation.remainingAmount) { actions -> Box(Modifier.padding(horizontal = 16.dp)) { SolanceTxRow(
                         description = tx.description, category = tx.category, dateMillis = tx.date, amount = tx.amount,
-                        cardAccent = cardAccent(item.card.customGradientId), cardLast4 = item.card.lastFourDigits,
+                        cardAccent = cardDot(item.card), cardLast4 = item.card.lastFourDigits,
                         remainingAmount = item.allocation.remainingAmount,
                         isMsi = tx.isInstallment,
                         msiPaid = InstallmentManager.fullyPaidMonths(tx, item.allocation.totalPaid, item.allocation.refunded),
@@ -253,6 +296,70 @@ private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long)
     }
 }
 
+/** Los últimos siete días: cada compra ocupa según lo que costó y lleva el color de su tarjeta. */
+@Composable
+private fun WeekMosaic(week: List<TransactionWithCard>, onClick: (Long, Long) -> Unit) {
+    val total = MoneyMath.sumMajor(week.map { it.transaction.amount })
+    val top = week.first().transaction
+    Column(Modifier.padding(top = 10.dp)) {
+        Column(Modifier.padding(horizontal = 22.dp)) {
+            Text("Tu semana", Modifier.semantics { heading() }, color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp))
+            MoneyDisplay(total, Modifier.padding(top = 2.dp, bottom = 2.dp), size = 124.sp)
+            Text(
+                when {
+                    week.size == 1 -> "Una sola compra en 7 días"
+                    top.amount > total / 2 -> "${top.description} se llevó más de la mitad"
+                    else -> "${week.size} compras en 7 días"
+                },
+                color = SolanceDesign.textDim, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val rows = when (week.size) {
+            1 -> listOf(1); 2 -> listOf(1, 1); 3 -> listOf(1, 2); 4 -> listOf(2, 2); 5 -> listOf(1, 2, 2); else -> listOf(1, 2, 3)
+        }
+        // Dos compras de la misma tarjeta se distinguen por el tono.
+        val shown = week.take(6)
+        val turn = shown.mapIndexed { index, item -> shown.take(index).count { it.card.id == item.card.id } }
+        Column(Modifier.padding(horizontal = 10.dp).padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            var start = 0
+            rows.forEachIndexed { line, count ->
+                val from = start
+                start += count
+                val height = when { count == 3 -> 104.dp; line == 0 && count == 1 -> 188.dp; else -> 148.dp }
+                Row(Modifier.fillMaxWidth().heightIn(min = height).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val part = shown.subList(from, from + count)
+                    val sum = part.sumOf { it.transaction.amount }.coerceAtLeast(.01)
+                    part.forEachIndexed { index, item ->
+                        // El ancho sigue al monto, sin dejar a ninguna sin lugar para su nombre.
+                        val share = (item.transaction.amount / sum).toFloat().coerceIn(.62f / count, 1f)
+                        Tile(item, turn[from + index], count, Modifier.weight(share).fillMaxHeight()) { onClick(item.card.id, item.transaction.id) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tile(item: TransactionWithCard, turn: Int, perRow: Int, modifier: Modifier, onClick: () -> Unit) {
+    val base = cardTone(item.card)
+    val fill = remember(base, turn) { base.pale(floatArrayOf(0f, .28f, .48f, .14f, .38f, .56f)[turn % 6]) }
+    val tx = item.transaction
+    val small = perRow == 3
+    Column(
+        modifier.springTap(onClickLabel = "Ver compra", onClick = onClick).clip(RoundedCornerShape(if (small) 28.dp else 36.dp)).background(fill)
+            .padding(horizontal = if (small) 14.dp else 20.dp, vertical = if (small) 14.dp else 18.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tx.description, Modifier.weight(1f), color = base.ink, style = if (small) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge,
+                maxLines = if (small) 1 else 2, overflow = TextOverflow.Ellipsis)
+            if (!small) Icon(categoryIcon(tx.category), null, Modifier.size(if (perRow == 1) 36.dp else 27.dp), tint = base.ink)
+        }
+        StillAmount(tx.amount, when (perRow) { 1 -> 92.sp; 2 -> 54.sp; else -> 32.sp }, base.ink, Modifier.padding(top = 4.dp))
+    }
+}
+
 @Composable
 private fun DayHeader(group: DayGroup<*>, today: LocalDate, modifier: Modifier) {
     Row(
@@ -260,9 +367,9 @@ private fun DayHeader(group: DayGroup<*>, today: LocalDate, modifier: Modifier) 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(group.date?.let { dayLabel(it, today) } ?: "Por monto",
-            Modifier.weight(1f).semantics { heading() }, color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall)
+            Modifier.weight(1f).semantics { heading() }, color = SolanceDesign.text, style = MaterialTheme.typography.headlineSmall)
         if (group.date != null && group.items.size > 1 && group.total > 0) Text(money(group.total), color = SolanceDesign.textDim,
-            style = MaterialTheme.typography.titleSmall)
+            style = AmountStyle)
     }
 }
 
@@ -282,7 +389,7 @@ private fun PaymentList(state: AllTransactionsUiState, onEdit: (Long, Long) -> U
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
                 Text(if (state.paymentCount == 1) "Total de 1 pago" else "Total de ${state.paymentCount} pagos",
                     color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
-                MoneyDisplay(state.paymentsTotal, integerSize = 40.sp, decimalSize = 20.sp)
+                MoneyDisplay(state.paymentsTotal, Modifier.padding(top = 2.dp), size = 108.sp)
                 RefundsNote(state.creditsTotal)
             }
         }

@@ -1,10 +1,10 @@
 # 💳 Solance - App de Finanzas Mexicana
 
-Versión actual: **2.3.3 (48)** · Android 9 o posterior.
+Versión actual: **2.4.0 (49)** · Android 9 o posterior.
 
 Esta versión conserva el diseño avanzado de Solance, la conciliación de pagos generales y específicos, los cálculos MSI y la base local cifrada con SQLCipher. La 2.1 agrega suscripciones, presupuestos, meses anteriores e historial de pagos, y une los avisos repetidos de una misma compra. La 2.3 agrega la proyección de los próximos meses con simulador a meses, la recomendación de tarjeta, devoluciones y bonificaciones, anualidades, etiquetas, compras en otra divisa, conciliación del estado de cuenta, respaldo automático, resúmenes en PDF y CSV, un widget y botones de ajustes rápidos. La navegación es Inicio, Movimientos, Análisis y Ajustes, con un «+» central para agregar; los cambios están en [CHANGELOG.md](./CHANGELOG.md). Los meses usan la zona horaria del dispositivo y los importes se calculan en centavos.
 
-El inicio muestra hasta tres compras pendientes en una sola lista de filas de altura uniforme. Cada compra identifica su tarjeta por nombre, color y últimos dígitos. «Ver todos» abre una pantalla independiente con filtros por tarjeta y acceso al detalle.
+El inicio es de color completo y cada tarjeta es una placa de su color; la que toca pagar primero va desplegada. Muestra hasta tres compras pendientes en una sola lista de filas de altura uniforme. Cada compra identifica su tarjeta por nombre, color y últimos dígitos. «Ver todos» abre una pantalla independiente con filtros por tarjeta y acceso al detalle.
 
 El panorama financiero incluye deuda y crédito disponible, consumo acumulado diario, compras frente a pagos con ventanas de 3/6/12 meses, distribución por categorías, estadísticas de compra y fechas de pago por tarjeta. Compara el mes en curso con el mismo tramo del anterior. Respeta la barra de estado y el recorte de cámara.
 
@@ -21,7 +21,7 @@ Los respaldos nuevos se cifran con contraseña; se mantiene la importación de J
 
 Para generar una versión de distribución necesitas tu propia configuración local de firma, siguiendo keystore.properties.example. Las claves, contraseñas, respaldos personales y binarios de distribución no se incluyen en este repositorio.
 
-Validación de 2.3.3: 302 pruebas en la JVM aprobadas, incluidas las que dibujan cada pantalla y recorren la app completa. El widget y el PDF se dibujan en esas pruebas, pero el widget en un lanzador real, los ajustes rápidos y la carpeta del respaldo automático no se han probado en un teléfono. Las pruebas Android de `androidTest` compilan, pero no se han ejecutado en un dispositivo para esta versión; la última validación en dispositivo fue la de 1.6.0.
+Validación de 2.4.0: 317 pruebas en la JVM aprobadas, incluidas las que dibujan cada pantalla y recorren la app completa. El widget y el PDF se dibujan en esas pruebas, pero el widget en un lanzador real, los ajustes rápidos y la carpeta del respaldo automático no se han probado en un teléfono. Las pruebas Android de `androidTest` compilan, pero no se han ejecutado en un dispositivo para esta versión; la última validación en dispositivo fue la de 1.6.0.
 
 
 Una aplicación moderna y minimalista para gestionar tus tarjetas de crédito mexicanas, diseñada con Material Design 3 y Jetpack Compose.
@@ -67,10 +67,10 @@ app/src/main/java/com/example/solanceapp/
 
 ## 🎨 Características de Diseño
 
-- **Paleta**: `ui/theme/Color.kt` define los tonos de los modos claro y oscuro y los seis acentos. En pantalla se usan siempre desde `SolanceDesign`.
-- **Tipografía**: Geist, con cifras de ancho fijo para que los montos no salten al animarse.
-- **Movimiento**: `ui/theme/Motion.kt` reúne duraciones, entradas escalonadas, transición compartida de la tarjeta e inclinación con el sensor.
-- **Componentes**: `ui/components/`, con `CreditCardView`, `Charts`, `FormComponents`, `Sheets`, `Dialogs` y `SolanceComponents`.
+- **Paleta**: `ui/theme/Color.kt` define los tonos de los modos claro y oscuro y las seis parejas de colores (`SolBrands`). En pantalla se usan siempre desde `SolanceDesign`. `CardColors.kt` da a cada tarjeta un tono propio y el texto que se lee encima; `BrandTest` comprueba el contraste de todas las combinaciones.
+- **Tipografía**: Big Shoulders para montos y títulos (licencia OFL en `assets/licenses`) y Geist para lo demás.
+- **Movimiento**: `ui/theme/Motion.kt` reúne duraciones, entradas escalonadas e inclinación con el sensor.
+- **Componentes**: `ui/components/`, con `CreditCardView`, `Slab` (placas, pantallas vacías y botón deslizable), `Sun`, `Celebration`, `Charts`, `FormComponents`, `Sheets`, `Dialogs` y `SolanceComponents`.
 
 ## 🚀 Funcionalidades
 

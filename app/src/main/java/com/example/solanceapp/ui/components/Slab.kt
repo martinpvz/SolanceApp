@@ -1,0 +1,178 @@
+package com.example.solanceapp.ui.components
+
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.AnimationSpec
+import kotlinx.coroutines.Job
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.example.solanceapp.ui.theme.onAction
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.solanceapp.ui.theme.SolInk
+import com.example.solanceapp.ui.theme.SolLilac
+import com.example.solanceapp.ui.theme.SolanceDesign
+import com.example.solanceapp.ui.theme.shrinkToFit
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Placas apiladas: solo se redondean arriba, y la siguiente cubre el pie de la anterior. */
+val SlabShape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp)
+
+/** Título enorme en varias líneas; se encoge completo si una no cabe. */
+@Composable
+fun BigTitle(vararg lines: String, modifier: Modifier = Modifier, color: Color = SolanceDesign.text, size: Int = 112) {
+    val base = MaterialTheme.typography.displayLarge
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier.clearAndSetSemantics { contentDescription = lines.joinToString(" "); heading() }) {
+        val room = constraints.maxWidth
+        // Todas las líneas van del mismo tamaño: el que permite la más larga.
+        val fit = remember(room, size, LocalDensity.current) {
+            val widest = lines.maxOf { measurer.measure(it, base.copy(fontSize = size.sp), softWrap = false, maxLines = 1).size.width }.coerceAtLeast(1)
+            minOf(1f, room / widest.toFloat() * .99f)
+        }
+        Column { lines.forEach { Text(it, color = color, style = base.copy(fontSize = size.sp * fit, lineHeight = size.sp * fit * .88f), maxLines = 1, softWrap = false) } }
+    }
+}
+
+/** Pantalla vacía completa: el sol se asoma desde abajo, mirando hacia lo que falta por hacer. */
+@Composable
+fun EmptyScreen(first: String, second: String, message: String, actionLabel: String?, onAction: () -> Unit, modifier: Modifier = Modifier) {
+    val ink = if (SolanceDesign.isDark) SolLilac else SolInk
+    val rise = remember { Animatable(1f) }
+    LaunchedEffect(Unit) { rise.animateTo(0f, spring(.62f, 120f)) }
+    BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
+        val room = maxHeight
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            BigTitle(first, second, modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 20.dp), color = ink, size = 136)
+            Text(message, Modifier.padding(start = 26.dp, end = 48.dp, top = 18.dp), color = ink, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 25.sp))
+            if (actionLabel != null) BigButton(actionLabel, onAction, Modifier.padding(start = 24.dp, top = 22.dp), color = ink, ink = if (SolanceDesign.isDark) SolInk else Color.White, icon = SolIcons.Add)
+            Box(Modifier.fillMaxWidth().padding(top = 20.dp).height((room - 400.dp).coerceIn(240.dp, 460.dp)), contentAlignment = Alignment.TopCenter) {
+                SunFace(SunMood.UP, Modifier.requiredSize(430.dp).graphicsLayer { translationY = 75.dp.toPx() + rise.value * size.height; rotationZ = 7f + rise.value * 40f })
+            }
+        }
+    }
+}
+
+/** Fondo de [EmptyScreen], para que la barra superior quede del mismo color. */
+val emptyField: Color get() = if (SolanceDesign.isDark) Color(0xFF1C1840) else SolLilac
+
+/**
+ * Botón que se desliza hasta el final para confirmar: evita registrar un pago por un toque sin querer.
+ * Un lector de pantalla o un control externo lo activa como cualquier botón.
+ */
+@Composable
+fun SlideToConfirm(label: String, spoken: String, onConfirm: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, track: Color = SolInk, ink: Color = Color.White) {
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val confirm by rememberUpdatedState(onConfirm)
+    // El dedo mueve la posición al instante; solo el regreso y el final van animados.
+    var shift by remember { mutableFloatStateOf(0f) }
+    var motion by remember { mutableStateOf<Job?>(null) }
+    suspend fun slideTo(target: Float, spec: AnimationSpec<Float>) = animate(shift, target, animationSpec = spec) { value, _ -> shift = value }
+    BoxWithConstraints(
+        modifier.fillMaxWidth().height(84.dp).background(if (enabled) track else SolanceDesign.surfaceAlt, CircleShape).clearAndSetSemantics {
+            contentDescription = spoken
+            role = Role.Button
+            if (enabled) onClick { confirm(); true } else disabled()
+        },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val end = with(LocalDensity.current) { (maxWidth - 84.dp).toPx() }.coerceAtLeast(1f)
+        // Un toque no registra nada, pero enseña hacia dónde se desliza.
+        fun hint() { motion?.cancel(); motion = scope.launch { slideTo(end * .16f, tween(140)); slideTo(0f, spring(.4f, 300f)) } }
+        // El gesto vive en el riel, que no se mueve: así el sol sigue al dedo sin quedarse atrás.
+        Box(
+            Modifier.fillMaxSize().pointerInput(enabled) { if (enabled) detectTapGestures { hint() } }.draggable(
+                rememberDraggableState { delta -> shift = (shift + delta).coerceIn(0f, end) },
+                Orientation.Horizontal, enabled = enabled,
+                onDragStarted = { motion?.cancel() },
+                onDragStopped = {
+                    val done = shift > end * .82f
+                    // Se confirma en cuanto se suelta: volver a tomar el sol no puede cancelarlo ni repetirlo.
+                    if (done) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); confirm() }
+                    motion = scope.launch {
+                        // Si faltó algo por revisar, el sol regresa a su lugar.
+                        if (done) { slideTo(end, tween(90)); delay(450) }
+                        slideTo(0f, spring(.6f, 260f))
+                    }
+                },
+            ),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                label, Modifier.fillMaxWidth().padding(start = 104.dp, end = 24.dp).shrinkToFit().graphicsLayer { alpha = 1f - (shift / end * 1.5f).coerceIn(0f, 1f) },
+                color = if (enabled) ink else SolanceDesign.textFaint, style = MaterialTheme.typography.titleLarge, maxLines = 1,
+            )
+            SunFace(
+                SunMood.GO,
+                Modifier.offset { IntOffset(shift.toInt() - 4.dp.roundToPx(), 0) }.requiredSize(96.dp)
+                    .graphicsLayer { rotationZ = shift / end * 360f; alpha = if (enabled) 1f else .45f },
+                // Mientras rueda, mira hacia adelante.
+                look = { Offset(shift / end, 0f) },
+            )
+        }
+    }
+}
+
+/**
+ * Fondo de una lista que empieza con el color [field] y a partir del elemento [start] es una hoja [sheet].
+ * La hoja llega hasta abajo aunque su contenido sea corto o se esté moviendo.
+ */
+fun Modifier.fieldAndSheet(list: LazyListState, start: Int, field: Color, sheet: Color): Modifier = drawBehind {
+    drawRect(field)
+    val first = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index >= start } ?: return@drawBehind
+    val top = (first.offset - list.layoutInfo.viewportStartOffset).toFloat() + if (first.index == start) 44.dp.toPx() else 0f
+    drawRect(sheet, Offset(0f, top.coerceAtLeast(0f)))
+}

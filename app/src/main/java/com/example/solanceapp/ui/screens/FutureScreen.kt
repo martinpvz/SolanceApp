@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.theme.AmountStyle
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
@@ -74,7 +75,6 @@ import com.example.solanceapp.utils.MsiPlan
 import com.example.solanceapp.utils.Projection
 import com.example.solanceapp.viewmodel.FutureUiState
 import com.example.solanceapp.viewmodel.FutureViewModel
-import java.time.YearMonth
 import java.time.format.TextStyle
 
 /** Lo que ya se debe en los próximos meses, con un simulador de compras a meses. */
@@ -109,7 +109,7 @@ internal fun FutureContent(
             item(key = "hero") {
                 Column(Modifier.appear(0).padding(horizontal = 24.dp)) {
                     Text("En ${monthTitle(month.month).lowercase()} pagarás", color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
-                    MoneyDisplay(month.total, integerSize = 44.sp, decimalSize = 22.sp, countUp = false)
+                    MoneyDisplay(month.total, size = 84.sp, countUp = false)
                     Text(breakdown(month.regular, month.msi, month.subscriptions), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -212,7 +212,7 @@ private fun CommitmentRow(item: CardCommitment, onClick: () -> Unit) {
             Text(item.card.cardNickname, color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("Antes del ${FormatUtils.formatDayMonth(item.dueDate)}", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
         }
-        Text(money(item.total), color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium)
+        Text(money(item.total), color = SolanceDesign.text, style = AmountStyle)
     }
 }
 
@@ -229,7 +229,7 @@ private fun PlanRow(plan: MsiPlan, onClick: () -> Unit) {
                 color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(money(plan.monthly), color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium)
+            Text(money(plan.monthly), color = SolanceDesign.text, style = AmountStyle)
             Text("al mes", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
         }
     }

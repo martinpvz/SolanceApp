@@ -1,5 +1,11 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.SunShape
+import com.example.solanceapp.ui.theme.SolBrand
+import com.example.solanceapp.ui.theme.SolBrands
+import com.example.solanceapp.ui.theme.SolInk
+import com.example.solanceapp.ui.theme.SolSun
+import com.example.solanceapp.ui.theme.solBrand
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
@@ -35,18 +41,12 @@ import com.example.solanceapp.data.preferences.ThemeMode
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.ui.components.Eyebrow
 import com.example.solanceapp.ui.components.SolTopBar
-import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolDarkPalette
 import com.example.solanceapp.ui.theme.SolLightPalette
 import com.example.solanceapp.ui.theme.SolPalette
 import com.example.solanceapp.ui.theme.SolanceDesign
-import com.example.solanceapp.ui.theme.accentColorFromName
 import com.example.solanceapp.ui.theme.accentInk
 import kotlinx.coroutines.launch
-
-private val accents = listOf(
-    "LIME" to "Lima", "CYAN" to "Cian", "VIOLET" to "Violeta", "MAGENTA" to "Magenta", "EMERALD" to "Esmeralda", "AMBER" to "Ámbar",
-)
 
 @Composable
 fun ThemeSettingsScreen(preferencesRepository: UserPreferencesRepository, onNavigateBack: () -> Unit) {
@@ -67,14 +67,12 @@ fun ThemeSettingsScreen(preferencesRepository: UserPreferencesRepository, onNavi
                     ModeTile(label, palettes, mode == option, Modifier.weight(1f)) { scope.launch { preferencesRepository.setThemeMode(option) } }
                 }
             }
-            Eyebrow("Color de acento", Modifier.padding(top = 32.dp))
-            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                accents.chunked(3).forEach { row ->
+            Eyebrow("Pareja de colores", Modifier.padding(top = 32.dp))
+            Column(Modifier.padding(top = 12.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SolBrands.chunked(2).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { (key, label) ->
-                            AccentOption(label, accentColorFromName(key), accent == key, Modifier.weight(1f)) {
-                                scope.launch { preferencesRepository.setAccentColor(key) }
-                            }
+                        row.forEach { brand ->
+                            BrandOption(brand, accent == brand.name, Modifier.weight(1f)) { scope.launch { preferencesRepository.setAccentColor(brand.name) } }
                         }
                     }
                 }
@@ -94,11 +92,17 @@ private fun ModeTile(label: String, palettes: List<SolPalette>, selected: Boolea
             Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(18.dp))
                 .border(2.dp, if (selected) accentInk else SolanceDesign.lineStrong, RoundedCornerShape(18.dp)),
         ) {
+            val brand = solBrand
             palettes.forEach { palette ->
-                Column(Modifier.weight(1f).height(132.dp).background(palette.bg).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.fillMaxWidth(.7f).height(8.dp).clip(CircleShape).background(palette.text))
-                    Box(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(8.dp)).background(LocalAccent.current))
-                    repeat(2) { Box(Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(6.dp)).background(palette.surfaceAlt)) }
+                Column(Modifier.weight(1f).height(132.dp).background(if (palette.isDark) palette.bg else brand.field)) {
+                    Column(Modifier.weight(1f).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.fillMaxWidth(.5f).height(6.dp).clip(CircleShape).background(Color.White))
+                        Box(Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(8.dp)).background(brand.pop))
+                    }
+                    val shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+                    Box(Modifier.fillMaxWidth().background(SolSun, shape).padding(top = 30.dp)) {
+                        Box(Modifier.fillMaxWidth().height(30.dp).background(palette.bg, shape))
+                    }
                 }
             }
         }
@@ -106,17 +110,17 @@ private fun ModeTile(label: String, palettes: List<SolPalette>, selected: Boolea
     }
 }
 
+/** Los dos colores que forman la pareja, tal como se ven juntos en Inicio. */
 @Composable
-private fun AccentOption(label: String, color: Color, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun BrandOption(brand: SolBrand, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(20.dp)).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier.border(3.dp, if (selected) SolanceDesign.text else Color.Transparent, RoundedCornerShape(34.dp)).padding(6.dp)
+            .clip(RoundedCornerShape(28.dp)).background(brand.field).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        Box(
-            Modifier.size(56.dp).border(2.dp, if (selected) SolanceDesign.text else Color.Transparent, CircleShape)
-                .padding(6.dp).clip(CircleShape).background(color),
-            contentAlignment = Alignment.Center,
-        ) { if (selected) Icon(SolIcons.Check, null, Modifier.size(20.dp), tint = SolanceDesign.onAccent) }
-        Text(label, color = if (selected) SolanceDesign.text else SolanceDesign.textDim, style = MaterialTheme.typography.labelMedium)
+        Box(Modifier.size(52.dp).background(brand.pop, SunShape), contentAlignment = Alignment.Center) {
+            if (selected) Icon(SolIcons.Check, null, Modifier.size(20.dp), tint = SolInk)
+        }
+        Text(brand.label, color = brand.pop, style = MaterialTheme.typography.headlineSmall)
     }
 }

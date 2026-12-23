@@ -1,5 +1,26 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.4.0 (23 de diciembre, 2026)
+
+### Diseño nuevo
+- Inicio es de color completo: azul en claro y casi negro en oscuro, con lo que debes en números enormes. Cada tarjeta es una placa de su color; la que toca pagar primero va desplegada, con el monto, la fecha y su botón.
+- El detalle de una tarjeta, el de una compra y la pantalla de pagar se pintan del color de esa tarjeta.
+- Los montos y títulos usan una letra nueva, Big Shoulders. Si una cifra es muy larga se encoge completa.
+- Movimientos abre con un mosaico de tu semana: cada compra ocupa según lo que costó.
+- Análisis muestra el mes en grande y seis columnas que se tocan para cambiar de mes. Las categorías son sus propias barras.
+- Tarjetas con acabado holográfico y colores lisos nuevos. Dos tarjetas del mismo color se ven con tonos distintos.
+- Tema y color ahora ofrece seis parejas de colores. Quien ya había elegido un acento conserva su pareja equivalente.
+- La bienvenida cambia de color al deslizar. El bloqueo, las pantallas vacías, el widget y el menú de agregar usan el diseño nuevo.
+
+### Pagos
+- Se registran deslizando el sol hasta el final, así un toque sin querer no guarda nada. Con lector de pantalla basta activarlo.
+- «Lo que vence» pone de una vez lo que pide el corte para no generar intereses.
+- Al dejar una tarjeta o una compra en ceros hay una celebración, y desde ahí se puede deshacer el pago.
+
+### Navegación
+- La barra de abajo lleva solo iconos, con un sol para agregar. Suscripciones, Presupuestos y Próximos meses están en Inicio, debajo de las tarjetas.
+- La lista de compras de una tarjeta va antes que sus fechas y su crédito, y enseña las cuatro más recientes con un enlace a todas.
+
 ## Versión 2.3.3 (23 de diciembre, 2026)
 
 ### Gastos activos

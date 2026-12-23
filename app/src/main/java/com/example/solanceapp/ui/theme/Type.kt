@@ -27,6 +27,24 @@ val SolSans: FontFamily = FontFamily(
     }
 )
 
+/**
+ * Big Shoulders Display (SIL OFL 1.1, licencia en assets/licenses): la letra de los montos y los títulos.
+ * Es angosta y muy gruesa, así una cifra larga puede ocupar toda la pantalla.
+ */
+val SolDisplay: FontFamily = FontFamily(
+    Font(R.font.big_shoulders, weight = FontWeight.Black, variationSettings = FontVariation.Settings(FontVariation.weight(900))),
+)
+
+/** Alto de las mayúsculas y cifras de [SolDisplay], en proporción a su tamaño. */
+const val DISPLAY_CAP = .8f
+
+private fun display(size: Int, line: Int) = TextStyle(
+    fontFamily = SolDisplay, fontWeight = FontWeight.Black, fontSize = size.sp, lineHeight = line.sp,
+)
+
+/** Monto dentro de una fila. */
+val AmountStyle = display(24, 26)
+
 /** Números de ancho fijo: las cifras no brincan al animarse y se alinean en columnas. */
 private const val TABULAR = "tnum"
 
@@ -40,19 +58,19 @@ private fun style(weight: FontWeight, size: Int, line: Int, spacing: TextUnit = 
 )
 
 val Typography = Typography(
-    displayLarge = style(FontWeight.SemiBold, 56, 60, (-2.2).sp),
-    displayMedium = style(FontWeight.SemiBold, 44, 48, (-1.6).sp),
-    displaySmall = style(FontWeight.SemiBold, 34, 40, (-1.1).sp),
-    headlineLarge = style(FontWeight.SemiBold, 28, 34, (-0.8).sp),
-    headlineMedium = style(FontWeight.SemiBold, 24, 30, (-0.6).sp),
-    headlineSmall = style(FontWeight.SemiBold, 20, 26, (-0.4).sp),
-    titleLarge = style(FontWeight.SemiBold, 18, 24, (-0.3).sp),
-    titleMedium = style(FontWeight.SemiBold, 16, 22, (-0.2).sp),
-    titleSmall = style(FontWeight.Medium, 14, 20),
+    displayLarge = display(112, 98),
+    displayMedium = display(76, 68),
+    displaySmall = display(56, 52),
+    headlineLarge = display(42, 42),
+    headlineMedium = display(34, 35),
+    headlineSmall = display(28, 30),
+    titleLarge = style(FontWeight.Bold, 18, 24, (-0.3).sp),
+    titleMedium = style(FontWeight.Bold, 16, 22, (-0.2).sp),
+    titleSmall = style(FontWeight.SemiBold, 14, 20),
     bodyLarge = style(FontWeight.Normal, 16, 24),
-    bodyMedium = style(FontWeight.Normal, 14, 20),
-    bodySmall = style(FontWeight.Normal, 13, 18),
-    labelLarge = style(FontWeight.SemiBold, 14, 20),
-    labelMedium = style(FontWeight.Medium, 13, 18),
-    labelSmall = style(FontWeight.Medium, 12, 16),
+    bodyMedium = style(FontWeight.Medium, 14, 20),
+    bodySmall = style(FontWeight.Medium, 13, 18),
+    labelLarge = style(FontWeight.Bold, 14, 20),
+    labelMedium = style(FontWeight.SemiBold, 13, 18),
+    labelSmall = style(FontWeight.SemiBold, 12, 16),
 )

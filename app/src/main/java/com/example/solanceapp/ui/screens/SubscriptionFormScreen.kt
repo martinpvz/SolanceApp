@@ -65,7 +65,7 @@ fun SubscriptionFormScreen(viewModel: SubscriptionViewModel, onNavigateBack: () 
     Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) {
         Column(Modifier.fillMaxSize().screenInsets()) {
             SolTopBar(if (viewModel.isEdit) "Editar suscripción" else "Nueva suscripción", onNavigateBack) {
-                if (viewModel.isEdit) IconBtn(SolIcons.Delete, "Eliminar suscripción", { confirmDelete = true })
+                if (viewModel.isEdit) IconBtn(SolIcons.Delete, "Eliminar suscripción", { confirmDelete = true }, filled = false)
             }
             val yearly = state.amount.toDoubleOrNull()?.let {
                 when (state.frequency) {

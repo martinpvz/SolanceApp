@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.theme.actionFill
+import com.example.solanceapp.ui.theme.onAction
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +58,6 @@ import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.components.TextLink
 import com.example.solanceapp.ui.screens.groupShape
 import com.example.solanceapp.ui.components.money
-import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.navigationBarInset
 import com.example.solanceapp.ui.theme.screenInsets
@@ -90,7 +91,7 @@ fun StatementScreen(viewModel: StatementViewModel, onNavigateBack: () -> Unit, o
                     Column(Modifier.padding(horizontal = 20.dp).padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.padding(horizontal = 4.dp)) {
                             Text("Según Solance, al ${FormatUtils.formatDayMonth(review.period.endDate)} debías", color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
-                            MoneyDisplay(review.total, integerSize = 40.sp, decimalSize = 20.sp, countUp = false)
+                            MoneyDisplay(review.total, size = 76.sp, countUp = false)
                         }
                         // Con los montos ocultos solo se lee mientras se escribe.
                         var editing by remember { mutableStateOf(false) }
@@ -102,10 +103,10 @@ fun StatementScreen(viewModel: StatementViewModel, onNavigateBack: () -> Unit, o
                     }
                 }
                 item(key = "header") {
-                    SectionTitle("Movimientos · ${state.checked.size} de ${review.lines.size}", Modifier.padding(horizontal = 20.dp).padding(top = 20.dp)) {
+                    SectionTitle("Movimientos", Modifier.padding(horizontal = 20.dp).padding(top = 20.dp)) {
                         if (state.checked.size < review.lines.size) TextLink("Marcar todos", viewModel::checkAll)
                     }
-                    Text("Marca los que aparecen en tu estado de cuenta.", Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp),
+                    Text("Marca los que aparecen en tu estado de cuenta. Llevas ${state.checked.size} de ${review.lines.size}.", Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp),
                         color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
                 }
                 if (review.previousBalance != 0.0) item(key = "previous") {
@@ -163,8 +164,8 @@ private fun LineRow(line: StatementLine, checked: Boolean, onToggle: () -> Unit)
         Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox) { onToggle() }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(26.dp).clip(CircleShape).background(if (checked) LocalAccent.current else SolanceDesign.surfaceAlt), contentAlignment = Alignment.Center) {
-            if (checked) Icon(SolIcons.Check, null, Modifier.size(15.dp), tint = SolanceDesign.onAccent)
+        Box(Modifier.size(26.dp).clip(CircleShape).background(if (checked) actionFill else SolanceDesign.surfaceAlt), contentAlignment = Alignment.Center) {
+            if (checked) Icon(SolIcons.Check, null, Modifier.size(15.dp), tint = onAction)
         }
         Column(Modifier.weight(1f)) {
             Text(line.title, color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

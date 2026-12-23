@@ -1,12 +1,8 @@
 package com.example.solanceapp.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
+import com.example.solanceapp.ui.theme.AmountStyle
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,11 +60,10 @@ import com.example.solanceapp.ui.components.SolSheet
 import com.example.solanceapp.ui.components.SolSurface
 import com.example.solanceapp.ui.components.SolanceTxRow
 import com.example.solanceapp.ui.components.TextLink
-import com.example.solanceapp.ui.components.cardAccent
+import com.example.solanceapp.ui.components.cardDot
 import com.example.solanceapp.ui.components.changeText
 import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.components.tick
-import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
@@ -125,7 +119,7 @@ internal fun LazyListScope.weekSection(
                     },
                     color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall,
                 )
-                MoneyDisplay(day?.total ?: week.total, integerSize = 34.sp, decimalSize = 17.sp, countUp = false)
+                MoneyDisplay(day?.total ?: week.total, size = 64.sp, countUp = false)
                 WeekComparison(week, day)
                 WeekBars(week.days, day, today, Modifier.padding(top = 16.dp)) { tapped ->
                     onSelect(tapped.date.toEpochDay().takeIf { it != selected })
@@ -157,7 +151,7 @@ private fun RecentRow(item: RecentTx, showDate: Boolean, dividerStart: Dp, onCli
         Box(Modifier.padding(horizontal = 16.dp)) {
             SolanceTxRow(
                 description = tx.description, category = tx.category, dateMillis = tx.date, amount = tx.amount,
-                cardAccent = cardAccent(item.card.customGradientId), cardLast4 = item.card.lastFourDigits,
+                cardAccent = cardDot(item.card), cardLast4 = item.card.lastFourDigits,
                 modifier = actions,
                 remainingAmount = item.allocation.remainingAmount,
                 isMsi = tx.isInstallment,
@@ -250,7 +244,7 @@ internal fun ReviewSection(
                 MerchantBadge(purchase.merchant, purchase.category)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(purchase.merchant, color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(detectedAmount(item), color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    Text(detectedAmount(item), color = SolanceDesign.text, style = AmountStyle, maxLines = 1)
                 }
                 if (item.canSave && item.duplicateOf == null) PillButton("Guardar", { onSave(item) }, icon = SolIcons.Check)
                 else PillButton("Revisar", { onReview(item) }, tonal = true)
@@ -278,7 +272,7 @@ internal fun PaymentDueRow(entry: DashboardCard, today: LocalDate, onOpen: () ->
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(entry.card.cardNickname, color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (owes) money(statement.amountToAvoidInterest) else "Nada por pagar", color = SolanceDesign.text,
-                style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                style = AmountStyle, maxLines = 1)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (urgent) Icon(SolIcons.Warning, null, Modifier.size(14.dp), tint = SolanceDesign.warning)
                 Text(
@@ -292,32 +286,6 @@ internal fun PaymentDueRow(entry: DashboardCard, today: LocalDate, onOpen: () ->
             }
         }
         if (owes) PillButton("Pagar", onPay)
-    }
-}
-
-/** Última página del carrusel: invita a agregar otra tarjeta. */
-@Composable
-internal fun AddCardPage(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val line = SolanceDesign.lineStrong
-    Box(
-        modifier.springTap(onClick = onClick).clip(RoundedCornerShape(24.dp)).background(SolanceDesign.surface.copy(alpha = .6f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.matchParentSize()) {
-            val inset = 1.dp.toPx()
-            drawRoundRect(
-                line, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), CornerRadius(24.dp.toPx()),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                    1.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 7.dp.toPx())),
-                ),
-            )
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(52.dp).clip(CircleShape).background(LocalAccent.current), contentAlignment = Alignment.Center) {
-                Icon(SolIcons.Add, null, Modifier.size(24.dp), tint = SolanceDesign.onAccent)
-            }
-            Text("Agregar otra tarjeta", color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium)
-        }
     }
 }
 
