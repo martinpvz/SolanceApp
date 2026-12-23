@@ -178,4 +178,45 @@ class PurchaseDetectionTest {
         assertFalse(MerchantCatalog.similar("Uber", "Uber Eats"))
         assertTrue(MerchantCatalog.similar("Tacos El Güero", "TACOS EL GUERO SUC 2"))
     }
+
+    // --- Auditoría 2.1.2
+
+    @Test fun `the wallet and the bank are merged whichever comes first`() {
+        val bank = report(BBVA, "STARBUCKS CENTRO", digits = "4821")
+        val wallet = report(WALLET, "Starbucks", digits = "0077", at = T0 + MINUTE)
+        assertTrue(detected(bank).next(wallet) !is PurchaseMatcher.Match.New)
+        assertTrue(detected(wallet).next(bank) !is PurchaseMatcher.Match.New)
+    }
+
+    @Test fun `two known merchants with the same amount are two purchases`() {
+        assertTrue(detected(report(BBVA, "OXXO")).next(report(WALLET, "Starbucks", at = T0 + MINUTE)) is PurchaseMatcher.Match.New)
+        assertTrue("El banco abrevia Uber Eats", detected(report(WALLET, "Uber Eats")).next(report(BBVA, "UBER", at = T0 + MINUTE)) !is PurchaseMatcher.Match.New)
+    }
+
+    @Test fun `sharing only the trade does not make two merchants the same`() {
+        assertFalse(MerchantCatalog.similar("Tacos El Paisa", "Tacos Don Pepe"))
+        assertFalse(MerchantCatalog.similar("Farmacia San Juan", "Farmacia Guadalupe"))
+        assertTrue(MerchantCatalog.similar("Tacos El Paisa", "TACOS EL PAISA SUC CENTRO"))
+        assertTrue(MerchantCatalog.similar("METROBUSL1NTAPAMEX", "Metrobus"))
+    }
+
+    @Test fun `an amount in another currency is never a duplicate of one in pesos`() {
+        val purchase = detected(report(BBVA, "Steam", 200.0)).copy(currencyCode = "USD")
+        val typed = Transaction(1, 1, "Steam", 200.0, date = T0)
+        assertNull(PurchaseMatcher.alreadyRegistered(purchase, listOf(typed), emptyList()))
+        assertNotNull(PurchaseMatcher.alreadyRegistered(purchase.copy(currencyCode = "MXN"), listOf(typed), emptyList()))
+    }
+
+    @Test fun `an advertisement that mentions a purchase is not one`() {
+        listOf("Compra desde \$500.00 en Liverpool y gana cashback con tu tarjeta", "Compras mayores a \$1,000.00 en Amazon a meses sin intereses")
+            .forEach { assertTrue(it, NoticeReader.read(notice(BBVA, "BBVA", it)).isEmpty()) }
+    }
+
+    @Test fun `a store app only counts when it names the card`() {
+        val store = "com.didiglobal.passenger"
+        val ride = NoticeReader.read(notice(store, "DiDi", "Pagaste \$85.00 en tu viaje", app = "DiDi"))
+        assertTrue(ride.isEmpty())
+        val card = NoticeReader.read(notice(store, "DiDi Card", "Compra por \$85.00 en OXXO con tu tarjeta terminada en 4821", app = "DiDi"))
+        assertEquals("4821", card.single().cardLastDigits)
+    }
 }

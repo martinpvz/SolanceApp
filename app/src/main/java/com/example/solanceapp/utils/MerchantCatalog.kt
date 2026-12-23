@@ -284,9 +284,33 @@ object MerchantCatalog {
         val x = key(prettify(a))
         val y = key(prettify(b))
         if (x.isEmpty() || y.isEmpty()) return false
-        if (x.replace(" ", "").let { it.length >= 4 && y.replace(" ", "").contains(it) } ||
-            y.replace(" ", "").let { it.length >= 4 && x.replace(" ", "").contains(it) }) return true
-        val words = x.split(' ').filter { it.length >= 4 }.toSet()
-        return x == y || y.split(' ').any { it in words }
+        if (x == y || " $x ".contains(" $y ") && distinctive(y).isNotEmpty() || " $y ".contains(" $x ") && distinctive(x).isNotEmpty()) return true
+        // El banco pega o recorta los nombres: basta con que uno empiece como el otro.
+        val (short, long) = listOf(x.replace(" ", ""), y.replace(" ", "")).sortedBy { it.length }
+        if (short.length >= 6 && long.startsWith(short) && distinctive(if (x.length <= y.length) x else y).isNotEmpty()) return true
+        // "Tacos El Paisa" y "Tacos Don Pepe" solo comparten el giro: cuentan las palabras propias.
+        val own = distinctive(x)
+        val other = distinctive(y)
+        val shared = own.count { it in other }
+        return shared > 0 && shared * 2 >= minOf(own.size, other.size)
+    }
+
+    /** Palabras que dicen de qué es el comercio y no cuál es. */
+    private val generic = setOf(
+        "pago", "pagos", "compra", "compras", "cargo", "servicio", "servicios", "comercio", "tienda", "tiendas", "super", "supermercado", "mercado",
+        "farmacia", "farmacias", "tacos", "taqueria", "pizza", "pizzas", "pizzeria", "sushi", "burger", "hamburguesas", "mariscos", "pollo", "pollos", "carnitas",
+        "restaurante", "restaurant", "cafe", "cafeteria", "coffee", "panaderia", "pasteleria", "carniceria", "cocina", "comida", "bar", "cantina",
+        "gasolinera", "gasolineria", "estacionamiento", "parking", "hotel", "hospital", "clinica", "consultorio", "laboratorio", "dental", "doctor",
+        "papeleria", "ferreteria", "tortilleria", "abarrotes", "miscelanea", "lavanderia", "estetica", "barberia", "salon", "gimnasio", "gym", "libreria",
+        "plaza", "centro", "sucursal", "grupo", "casa", "mexico", "mexicana", "online", "shop", "store", "market", "detectada", "suscripcion", "mensualidad",
+    )
+
+    private fun distinctive(key: String): Set<String> = key.split(' ').filterTo(HashSet()) { it.length >= 3 && it !in generic && it !in small }
+
+    /** Los dos se reconocen y no tienen que ver. "Uber" y "Uber Eats" sí: el banco suele abreviar. */
+    fun differ(a: String, b: String): Boolean {
+        val first = find(a) ?: return false
+        val second = find(b) ?: return false
+        return !first.name.startsWith(second.name) && !second.name.startsWith(first.name)
     }
 }

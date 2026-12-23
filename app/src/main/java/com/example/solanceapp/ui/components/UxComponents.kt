@@ -1,5 +1,9 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.AnimatedContent
@@ -72,6 +76,7 @@ import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
+import com.example.solanceapp.ui.theme.shrinkToFit
 import com.example.solanceapp.ui.theme.springTap
 import kotlinx.coroutines.delay
 
@@ -90,7 +95,7 @@ fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     val haptics = LocalHapticFeedback.current
     Box(modifier.heightIn(min = 48.dp).springTap { haptics.tick(); onClick() }, contentAlignment = Alignment.Center) {
         Row(
-            Modifier.height(36.dp).clip(CircleShape).background(if (tonal) SolanceDesign.surfaceAlt else LocalAccent.current)
+            Modifier.heightIn(min = 36.dp).clip(CircleShape).background(if (tonal) SolanceDesign.surfaceAlt else LocalAccent.current)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -120,7 +125,7 @@ fun <T> SegmentedControl(options: List<T>, selected: T, onSelect: (T) -> Unit, l
                         if (!active) { haptics.tick(); onSelect(option) }
                     },
                     contentAlignment = Alignment.Center,
-                ) { Text(label(option), color = color, style = MaterialTheme.typography.labelLarge) }
+                ) { CompactText { Text(label(option), Modifier.shrinkToFit(), color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1) } }
             }
         }
     }
@@ -130,14 +135,16 @@ fun <T> SegmentedControl(options: List<T>, selected: T, onSelect: (T) -> Unit, l
 @Composable
 fun MonthSwitcher(label: String, onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, modifier: Modifier = Modifier) {
     val haptics = LocalHapticFeedback.current
+    // El mes entra por el lado hacia el que se avanza.
+    var side by remember { mutableIntStateOf(1) }
     Row(modifier.clip(CircleShape).background(SolanceDesign.surfaceAlt), verticalAlignment = Alignment.CenterVertically) {
-        IconBtn(SolIcons.Previous, "Mes anterior", { onPrevious?.let { haptics.tick(); it() } }, filled = false, enabled = onPrevious != null)
+        IconBtn(SolIcons.Previous, "Mes anterior", { onPrevious?.let { haptics.tick(); side = -1; it() } }, filled = false, enabled = onPrevious != null)
         AnimatedContent(
             label, Modifier.widthIn(min = 92.dp),
-            transitionSpec = { (slideInHorizontally { it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 } + fadeOut()) },
+            transitionSpec = { (slideInHorizontally { side * it / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -side * it / 3 } + fadeOut()) },
             contentAlignment = Alignment.Center, label = "month",
         ) { Text(it, color = SolanceDesign.text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 1) }
-        IconBtn(SolIcons.Next, "Mes siguiente", { onNext?.let { haptics.tick(); it() } }, filled = false, enabled = onNext != null)
+        IconBtn(SolIcons.Next, "Mes siguiente", { onNext?.let { haptics.tick(); side = 1; it() } }, filled = false, enabled = onNext != null)
     }
 }
 
@@ -268,11 +275,13 @@ fun <T> RowGroup(items: List<T>, modifier: Modifier = Modifier, dividerStart: In
 
 /** Confirma lo que se acaba de hacer y permite deshacerlo durante unos segundos. */
 @Composable
-fun UndoBar(message: String?, onUndo: () -> Unit, onTimeout: () -> Unit, modifier: Modifier = Modifier) {
-    LaunchedEffect(message) { if (message != null) { delay(UNDO_MILLIS); onTimeout() } }
+fun UndoBar(message: String?, onUndo: () -> Unit, onTimeout: () -> Unit, modifier: Modifier = Modifier, id: Any? = message) {
+    val timeout by rememberUpdatedState(onTimeout)
+    // Dos avisos seguidos pueden decir lo mismo: con [id], cada uno tiene su tiempo completo.
+    LaunchedEffect(id) { if (message != null) { delay(UNDO_MILLIS); timeout() } }
     // Conserva el texto mientras la barra sale.
-    var last by rememberSaveable { mutableStateOf("") }
-    if (message != null && message != last) last = message
+    val last = remember { arrayOf("") }
+    if (message != null) last[0] = message
     AnimatedVisibility(message != null, modifier, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
         Row(
             Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().shadow(14.dp, CircleShape).clip(CircleShape)
@@ -280,7 +289,7 @@ fun UndoBar(message: String?, onUndo: () -> Unit, onTimeout: () -> Unit, modifie
                 .semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(last, Modifier.weight(1f), color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(last[0], Modifier.weight(1f), color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             TextLink("Deshacer", onUndo, Modifier.padding(end = 12.dp))
         }
     }
@@ -292,6 +301,6 @@ private const val UNDO_MILLIS = 6_000L
 @Composable
 fun FormFooter(content: @Composable ColumnScope.() -> Unit) = Column(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(SolanceDesign.surface)
-        .navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 12.dp),
+        .imePadding().navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 12.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp), content = content,
 )

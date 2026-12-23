@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.FormSwitch
 import com.example.solanceapp.ui.components.FormFooter
 import com.example.solanceapp.ui.components.CategoryField
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -27,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +53,9 @@ import com.example.solanceapp.ui.components.handleKeypad
 import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
+import com.example.solanceapp.ui.theme.screenInsets
 import com.example.solanceapp.utils.FormatUtils
+import com.example.solanceapp.utils.MoneyMath
 import com.example.solanceapp.viewmodel.AddTransactionUiState
 import com.example.solanceapp.viewmodel.AddTransactionViewModel
 
@@ -64,12 +65,12 @@ fun AddTransactionScreen(
     onNavigateBack: () -> Unit,
     isEdit: Boolean = false,
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val locked = state.hasInstallmentPayments
     val gutter = Modifier.padding(horizontal = 20.dp)
 
     Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().screenInsets()) {
             SolTopBar(
                 when { isEdit -> "Editar compra"; state.isDetected -> "Revisar compra"; else -> "Nueva compra" }, onNavigateBack,
                 subtitle = "Confirma los datos antes de guardar".takeIf { state.isDetected && !isEdit },
@@ -104,10 +105,10 @@ fun AddTransactionScreen(
     state.error?.let { MessageDialog("Revisa la compra", it, viewModel::clearError) }
 }
 
-/** Crédito que quedaría libre si se guardara lo capturado; al editar se descuenta el cargo original. */
+/** Crédito que quedaría libre si se guardara lo capturado. Al editar, el disponible ya no cuenta el cargo original. */
 private fun AddTransactionUiState.creditLeft(): Double? {
     if (selectedCardId == null || creditLimit <= 0.0) return null
-    return availableCredit + (originalAmount ?: 0.0) - (amount.toDoubleOrNull() ?: 0.0)
+    return MoneyMath.normalize(availableCredit - (amount.toDoubleOrNull() ?: 0.0))
 }
 
 private fun AddTransactionUiState.exceedsCredit() = (creditLeft() ?: 0.0) < 0.0
@@ -130,7 +131,7 @@ private fun InstallmentRow(state: AddTransactionUiState, viewModel: AddTransacti
         FormSwitch(
             "Meses sin intereses", state.isInstallment, viewModel::toggleInstallment, SolIcons.Installments,
             modifier.semantics { contentDescription = "Meses sin intereses" },
-            detail = if (state.isInstallment) "${state.installmentMonths} meses · ${FormatUtils.formatCurrency(state.installmentMonthlyAmount)}/mes" else null,
+            detail = if (state.isInstallment) "${state.installmentMonths} meses · ${money(state.installmentMonthlyAmount)}/mes" else null,
             enabled = enabled, highlightDetail = true,
         )
         AnimatedVisibility(state.isInstallment && enabled) {

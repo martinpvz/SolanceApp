@@ -8,13 +8,17 @@ data class ParsedBankPurchase(val amount: Double, val currencyCode: String, val 
 
 /** Pure parser shared by notification ingestion and regression fixtures. Never saves a purchase. */
 object BankPurchaseParser {
+    private val marks = Regex("\\p{M}+")
     private fun normalized(text: String) = Normalizer.normalize(text, Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "").lowercase(Locale.ROOT)
+        .replace(marks, "").lowercase(Locale.ROOT)
     private val purchase = Regex("""\b(?:compra(?:ste|s)?|compraste|consumo|cargo|purchase|charged?|spent|gastaste|pagaste|usaste|utilizaste|pago\s+(?:aprobado|realizado|exitoso|con|por|de)|pagado\s+en|pago\s+(?:en|a\s+comercio)|transaccion\s+(?:aprobada|exitosa|realizada)|transaction\s+approved)\b""")
     private val rejected = Regex("""\b(?:(?:compra|cargo|pago|transaccion|operacion|purchase|transaction).{0,45}(?:rechazad[ao]|declinad[ao]|cancelad[ao]|reversad[ao]|no\s+(?:reconocid[ao]|autorizad[ao])|denied|declined|failed)|(?:rechazad[ao]|declinad[ao]|cancelad[ao]|reversad[ao]|refund|reembolso|devolucion|reversal)\b)""")
     // Las compras de débito no son compras de una tarjeta de crédito.
     private val nonPurchase = Regex("""\b(?:transferencia|transferiste|deposito|abono\s+(?:recibido|a\s+tu)|recibiste\s+(?:un\s+)?pago|pago\s+(?:recibido|de\s+tu\s+tarjeta|a\s+tu\s+tarjeta)|pagaste\s+tu\s+tarjeta|retiro\s+(?:de|por|en)|retiraste|disposicion\s+de\s+efectivo|cash\s+withdrawal|payment\s+received|tdd|tarjeta\s+de\s+debito|debit\s+card)\b""")
     private val promotional = Regex("""\b(?:podras|puedes|podrias|gana|gana?r?\s+cashback|obt[eé]n|recibe\s+(?:hasta|un)|aprovecha|promocion|descuento|bonificacion|compra\s+(?:y|ahora)|si\s+compras|por\s+cada\s+compra|hasta\s+\$|codigo\s+de\s+(?:seguridad|verificacion)|otp)\b""")
+    /** Anuncios que se descubren después del importe: "Compra desde $500.00 y gana cashback". */
+    private val conditional = Regex("""\bcompras?\s+(?:desde|minimas?|mayor(?:es)?|de\s+mas\s+de|superior(?:es)?)\b|\by\s+(?:gana|obten|recibe|llevate|participa|acumula)\b""")
+    private val sentenceEnd = Regex("""\.(?=\s|$)|\n""")
     // American Express muestra cinco cifras; en la app se guardan las últimas cuatro.
     private val cardPatterns = listOf(
         Regex("""(?:[*xX•·●]\s*){2,}([0-9]{4,5})(?![0-9])"""),
@@ -23,11 +27,12 @@ object BankPurchaseParser {
     )
     private val merchant = listOf(
         Regex("""(?:comercio|merchant|establecimiento)\s*:\s*([^\n;]+)""", RegexOption.IGNORE_CASE),
-        // Se miran todos los "en": "en tu Tarjeta American Express terminación 71008 en METROBUS".
+        // Se miran todos los "en": "en tu Tarjeta American Express terminación 71234 en METROBUS".
         Regex("""(?:\ben\b|\bat\b)\s+(?=([^\n;]+))""", RegexOption.IGNORE_CASE),
         // "Pagaste $200.00 MXN a Spotify"
         Regex("""\$\s*[0-9.,]+\s*(?:MXN|USD|EUR)?\s+(?:a|to)\s+([^\n;]+)""", RegexOption.IGNORE_CASE),
     )
+    private val notMerchant = Regex("""^(?:tu\s+)?(?:tarjeta|cuenta|linea|efectivo)\b|^(?:tu|su|mi|la|el|your)$|^\d|^\$""", RegexOption.IGNORE_CASE)
     private val merchantEnd = Regex("""\s+(?:con\s+(?:tu\s+)?tarjeta|tarjeta|card|TDC|TDD|terminaci[oó]n|el\s+\d|on\s+\d|por\s+\$|\$\s*\d|por\s+MXN|saldo|disponible|fecha|autorizaci[oó]n|referencia|\*\d|MXN\b|USD\b)|[.;]\s*(?:saldo|disponible|tarjeta|fecha)""", RegexOption.IGNORE_CASE)
 
     /** "a 6 MSI" describe la compra; "difiérela a 6 MSI" solo es una oferta. */
@@ -47,7 +52,7 @@ object BankPurchaseParser {
         if (!walletAmount.containsMatchIn(body) || title.isBlank() || title.any { it == '$' } || title.length > 60) return parse(title, body)
         if (rejected.containsMatchIn(text) || nonPurchase.containsMatchIn(text) || promotional.containsMatchIn(text)) return null
         val amount = BankAmountParser.parse(body) ?: return null
-        return ParsedBankPurchase(amount.amount, amount.currencyCode, title.trim(), cardDigits(body))
+        return ParsedBankPurchase(amount.amount, amount.currencyCode, title.trim(), cardDigits(body), installmentMonths(text))
     }
 
     fun parseNotification(title: String, text: String, bigText: String, lines: List<String>): List<ParsedBankPurchase> {
@@ -61,13 +66,14 @@ object BankPurchaseParser {
         if (!purchase.containsMatchIn(text) || rejected.containsMatchIn(text) || nonPurchase.containsMatchIn(text)) return null
         // Informational/promotional footers are common; evaluate promotional intent before the purchase body.
         val firstClause = normalized(title + " " + body.substringBefore('.').substringBefore('\n'))
-        if (promotional.containsMatchIn(firstClause)) return null
+        val firstSentence = normalized(body.split(sentenceEnd, limit = 2).first())
+        if (promotional.containsMatchIn(firstClause) || conditional.containsMatchIn(firstSentence)) return null
         val amount = BankAmountParser.parse(full) ?: return null
         val digits = cardDigits(full)
-        val description = merchant.asSequence().flatMap { it.findAll(body) }.map { match ->
+        val description = sequenceOf(body, title).flatMap { source -> merchant.asSequence().flatMap { it.findAll(source) } }.map { match ->
             match.groupValues[1].split(merchantEnd, limit=2).first().trim().trim('.', ',', ':', '-', ' ')
         }.firstOrNull { candidate ->
-            candidate.length in 2..100 && !Regex("""^(?:tu\s+)?(?:tarjeta|cuenta|linea|efectivo)\b|^(?:tu|su|mi|la|el|your)$|^\d|^\$""", RegexOption.IGNORE_CASE).containsMatchIn(candidate)
+            candidate.length in 2..100 && !notMerchant.containsMatchIn(candidate)
         } ?: title.takeIf { it.length in 3..60 && !purchase.containsMatchIn(normalized(it)) } ?: "Compra detectada"
         return ParsedBankPurchase(amount.amount, amount.currencyCode, description, digits, installmentMonths(text))
     }

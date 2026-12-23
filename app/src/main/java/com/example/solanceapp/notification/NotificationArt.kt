@@ -19,11 +19,12 @@ import com.example.solanceapp.ui.components.brandInitials
 import com.example.solanceapp.ui.components.categoryFill
 import com.example.solanceapp.ui.components.categoryIcon
 import com.example.solanceapp.ui.components.resolveCardGradient
+import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.utils.MerchantCatalog
 
 /** Dibuja para las notificaciones las mismas placas que se ven en la app. */
 internal object NotificationArt {
-    private const val SIZE = 192
+    private const val SIZE = 144
 
     fun merchant(description: String, category: String): Bitmap {
         val known = MerchantCatalog.find(description) ?: return badge(categoryFill(category), categoryIcon(category))
@@ -31,7 +32,7 @@ internal object NotificationArt {
         return if (glyph != null) badge(Color(known.color), glyph) else badge(Color(known.color)) { canvas ->
             val text = brandInitials(known.name)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = android.graphics.Color.WHITE
+                color = SolanceDesign.onColor(Color(known.color)).toArgb()
                 textSize = SIZE * if (text.length > 1) .40f else .52f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 textAlign = Paint.Align.CENTER
@@ -47,11 +48,12 @@ internal object NotificationArt {
             postTranslate((SIZE - box) / 2, (SIZE - box) / 2)
         }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val ink = SolanceDesign.onColor(color).toArgb()
         icon.root.forEach { node ->
             if (node !is VectorPath) return@forEach
             val path = PathParser().addPathNodes(node.pathData).toPath().asAndroidPath()
             path.transform(matrix)
-            paint.color = android.graphics.Color.WHITE
+            paint.color = ink
             paint.alpha = (node.fillAlpha * 255).toInt()
             canvas.drawPath(path, paint)
         }

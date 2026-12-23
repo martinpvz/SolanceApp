@@ -68,13 +68,15 @@ class PurchaseNotifier @Inject constructor(
             setTextViewText(R.id.merchant, purchase.merchant)
             setTextViewText(R.id.category, listOfNotNull(purchase.category, installments).joinToString(" · "))
             setTextViewText(R.id.amount, amount)
-            setImageViewBitmap(R.id.card, NotificationArt.card(card?.customGradientId))
+            if (card != null) setImageViewBitmap(R.id.card, NotificationArt.card(card.customGradientId))
             setViewVisibility(R.id.card, if (card != null) View.VISIBLE else View.GONE)
             setTextViewText(R.id.card_name, cardLine)
             setTextViewText(R.id.hint, hint.orEmpty())
             setViewVisibility(R.id.hint, if (hint != null) View.VISIBLE else View.GONE)
         }
-        val open = AppLink.pendingIntent(context, AppLink.REVIEW_PURCHASE, purchase.id)
+        // La compra de ejemplo no existe: lleva a la lista y no a un formulario vacío.
+        val open = if (purchase.id == SAMPLE_ID) AppLink.pendingIntent(context, AppLink.INBOX)
+        else AppLink.pendingIntent(context, AppLink.REVIEW_PURCHASE, purchase.id)
         return base(NotificationHelper.CHANNEL_DETECTED_TRANSACTIONS)
             .setContentTitle("$amount en ${purchase.merchant}")
             .setContentText(listOfNotNull(cardLine, installments, purchase.category).joinToString(" · "))
@@ -85,7 +87,9 @@ class PurchaseNotifier @Inject constructor(
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setWhen(purchase.postedAt).setShowWhen(true)
-            .setOnlyAlertOnce(silent)
+            // Al completarse con otro aviso no vuelve a sonar.
+            .setOnlyAlertOnce(true)
+            .setSilent(silent)
             .setContentIntent(open)
             .hiddenOnLockScreen("Compra por revisar", "Desbloquea para ver el detalle")
             .apply {
@@ -94,7 +98,7 @@ class PurchaseNotifier @Inject constructor(
                     addAction(action("Guardar", PurchaseActionReceiver.SAVE, purchase.id, secure = true))
                 }
                 addAction(NotificationCompat.Action.Builder(0, "Revisar", open).build())
-                addAction(action("Descartar", PurchaseActionReceiver.DISMISS, purchase.id))
+                addAction(action("Descartar", PurchaseActionReceiver.DISMISS, purchase.id, secure = true))
             }
             .build()
     }
@@ -103,11 +107,15 @@ class PurchaseNotifier @Inject constructor(
         notify(TAG_PURCHASE, purchase.id.toInt(), buildDetected(purchase, card, creditAfter, duplicateOf, silent))
 
     /** Confirmación breve tras Guardar, con salida para arrepentirse. */
-    fun buildSaved(detectedId: Long, saved: SavedPurchase, creditLeft: Double): Notification =
+    fun buildSaved(detectedId: Long, saved: SavedPurchase, creditLeft: Double?): Notification =
         base(NotificationHelper.CHANNEL_CONFIRMATIONS)
             .setContentTitle("Compra guardada")
             .setContentText("${FormatUtils.formatCurrency(saved.transaction.amount)} en ${saved.transaction.description}. " +
-                if (creditLeft >= 0) "Te quedan ${FormatUtils.formatCurrency(creditLeft)}." else "Rebasaste tu límite.")
+                when {
+                    creditLeft == null -> ""
+                    creditLeft >= 0 -> "Te quedan ${FormatUtils.formatCurrency(creditLeft)}."
+                    else -> "Rebasaste tu límite."
+                }.trim())
             .setLargeIcon(NotificationArt.badge(Color(0xFF0B7A3E), SolIcons.Check))
             .setColor(NotificationArt.cardColor(saved.card.customGradientId))
             .setSilent(true)
@@ -117,8 +125,11 @@ class PurchaseNotifier @Inject constructor(
             .addAction(action("Deshacer", PurchaseActionReceiver.UNDO, detectedId, secure = true))
             .build()
 
-    fun showSaved(detectedId: Long, saved: SavedPurchase, creditLeft: Double) =
+    fun showSaved(detectedId: Long, saved: SavedPurchase, creditLeft: Double?) =
         notify(TAG_SAVED, detectedId.toInt(), buildSaved(detectedId, saved, creditLeft))
+
+    fun isShowing(detectedId: Long): Boolean = NotificationManagerCompat.from(context).activeNotifications
+        .any { it.tag == TAG_PURCHASE && it.id == detectedId.toInt() }
 
     fun cancelPurchase(detectedId: Long) = NotificationManagerCompat.from(context).cancel(TAG_PURCHASE, detectedId.toInt())
 

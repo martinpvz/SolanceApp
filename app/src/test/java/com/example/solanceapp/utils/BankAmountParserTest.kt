@@ -36,4 +36,15 @@ class BankAmountParserTest {
         assertEquals(1234.56, parsed.amount, 0.0)
         assertEquals("MXN", parsed.currencyCode)
     }
+
+    @Test fun `a dot before three digits separates thousands`() {
+        assertEquals(1_000.0, BankAmountParser.parse("Compra por $1.000 en OXXO")!!.amount, 0.0)
+        assertEquals(12.5, BankAmountParser.parse("Compra por $12.5 en OXXO")!!.amount, 0.0)
+        assertEquals(1_234.56, BankAmountParser.parse("Compra por $1,234.56 en OXXO")!!.amount, 0.0)
+    }
+
+    @Test fun `euros and balances written with accents are understood`() {
+        assertEquals("EUR", BankAmountParser.parse("Compra de €20.00 en Madrid")!!.currencyCode)
+        assertEquals(50.0, BankAmountParser.parse("Límite: MXN $9,000.00. Compra por $50.00 en OXXO")!!.amount, 0.0)
+    }
 }

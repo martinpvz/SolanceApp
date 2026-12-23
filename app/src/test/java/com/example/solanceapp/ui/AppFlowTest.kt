@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.lifecycle.Lifecycle
 import androidx.room.Room
 import com.example.solanceapp.MainActivity
 import com.example.solanceapp.data.database.AppDatabase
@@ -131,12 +132,12 @@ class AppFlowTest {
         compose.onNodeWithText("Análisis").performClick()
         waitFor("Ritmo de gasto")
         compose.onNodeWithText("Ajustes").performClick()
-        waitFor("Bloqueo biométrico")
+        waitFor("Bloqueo de la app")
         compose.onAllNodesWithText("Ajustes").onFirst().assertIsDisplayed()
         compose.onNodeWithText("Tema y color").performClick()
         waitFor("Color de acento")
         compose.onNodeWithContentDescription("Volver").performClick()
-        waitFor("Bloqueo biométrico")
+        waitFor("Bloqueo de la app")
         compose.onNodeWithText("Inicio").performClick()
         waitFor("Gastos activos")
 
@@ -215,6 +216,25 @@ class AppFlowTest {
         compose.onNodeWithText("Movimientos").performClick()
         waitFor("Aún no hay movimientos")
         compose.activityRule.scenario.recreate()
+        waitFor("Aún no hay movimientos")
+    }
+
+    @Test fun lockingHidesEverythingAndUnlockingReturnsToTheSamePlace() {
+        addCard()
+        compose.onNodeWithText("Movimientos").performClick()
+        waitFor("Aún no hay movimientos")
+        runBlocking { preferences.setBiometricEnabled(true) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Aún no hay movimientos").assertExists("Encender el bloqueo no expulsa a nadie")
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        // Este teléfono de prueba no tiene PIN ni huella: se explica cómo salir de ahí.
+        waitFor("Abrir ajustes del teléfono")
+        compose.onNodeWithText("Aún no hay movimientos").assertDoesNotExist()
+        compose.onNodeWithText("Inicio").assertDoesNotExist()
+
+        runBlocking { preferences.setBiometricEnabled(false) }
         waitFor("Aún no hay movimientos")
     }
 }

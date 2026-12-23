@@ -66,17 +66,18 @@ object BankApps {
         "Invex" to "invex",
         "Nu" to "nu|nubank",
         "Klar" to "klar",
-        "DiDi Card" to "didi",
         "Mifel" to "mifel",
         // Google Wallet la llama "Tarjeta de crédito Open".
         "Openbank" to "openbank|cr[eé]dito open",
-        "Liverpool" to "liverpool",
-        "Sears" to "sears",
         "Stori" to "stori",
         "Plata" to "plata(?:[ ._-]?card)?|platacard",
         "RappiCard" to "rappi[ ._-]?card",
-        "Mercado Pago" to "mercado[ ._-]?pago",
         "Ualá" to "ual[aá]",
+        "Mercado Pago" to "mercado[ ._-]?pago",
+        // Al final: también son comercios, y "compra en DiDi con tu tarjeta Stori" es de Stori.
+        "DiDi Card" to "didi",
+        "Liverpool" to "liverpool",
+        "Sears" to "sears",
     ).mapValues { (_, pattern) -> Regex("(?:^|[^a-z])(?:$pattern)(?:$|[^a-z])", RegexOption.IGNORE_CASE) }
 
     /** Carteras que avisan de compras hechas con tarjetas de otros bancos. */
@@ -95,14 +96,18 @@ object BankApps {
     /** Banco que se menciona en un texto, por ejemplo "con BBVA ••1234". */
     fun bankIn(text: String): String? = brandPatterns.entries.firstOrNull { it.value.containsMatchIn(text) }?.key
 
+    /** Tarjeta de una tienda, cuya app avisa también de lo que vende. */
+    fun isStore(bankName: String) = bankName == "DiDi Card" || bankName == "Liverpool" || bankName == "Sears"
+
     fun isKnownBank(name: String) = name in brandPatterns.keys
 
     private fun brand(packageName: String, appName: String): String? = brandPatterns.entries
         .firstOrNull { it.value.containsMatchIn(packageName) || it.value.containsMatchIn(appName) }?.key
 
+    private val words = Regex("banco|bank|banc|card|credit|financial|wallet|pay", RegexOption.IGNORE_CASE)
+
     fun isBankApp(packageName: String, appName: String = ""): Boolean {
         if (packageName in knownBankPackages || brand(packageName, appName) != null) return true
-        val words = Regex("banco|bank|banc|card|credit|financial|wallet|pay", RegexOption.IGNORE_CASE)
         return words.containsMatchIn(packageName) || words.containsMatchIn(appName)
     }
 

@@ -81,8 +81,7 @@ fun IconBadge(icon: ImageVector, color: Color, modifier: Modifier = Modifier, si
             .border(1.dp, color.copy(alpha = if (solid) 0f else if (dark) .16f else .10f), shape),
         contentAlignment = Alignment.Center,
     ) {
-        val onColor = if (SolanceDesign.contrast(Color.White, color) >= 3f) Color.White else SolanceDesign.onAccent
-        Icon(icon, null, Modifier.size(size * 0.52f), tint = if (solid) onColor else color)
+        Icon(icon, null, Modifier.size(size * 0.52f), tint = if (solid) SolanceDesign.onColor(color) else color)
     }
 }
 
@@ -106,9 +105,11 @@ fun MerchantBadge(description: String, category: String, modifier: Modifier = Mo
             .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
+        // Sobre amarillos y verdes claros, lo blanco no se lee.
+        val ink = SolanceDesign.onColor(color)
         val glyph = known.glyph?.let(BrandGlyphs::get)
-        if (glyph != null) Icon(glyph, null, Modifier.size(size * 0.5f), tint = Color.White)
-        else Text(brandInitials(known.name), color = Color.White,
+        if (glyph != null) Icon(glyph, null, Modifier.size(size * 0.5f), tint = ink)
+        else Text(brandInitials(known.name), color = ink,
             style = TextStyle(fontSize = (size.value * if (brandInitials(known.name).length > 1) .34f else .46f).sp, fontWeight = FontWeight.ExtraBold))
     }
 }

@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.layout.Box
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.solanceapp.ui.components.DialogSystemBars
 import com.example.solanceapp.ui.components.changeText
 import java.time.temporal.ChronoUnit
 import com.example.solanceapp.ui.components.SolDivider
@@ -44,7 +47,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,7 +100,7 @@ fun AnalysisScreen(
     budgets: List<BudgetStatus> = emptyList(),
     onOpenBudgets: (() -> Unit)? = null,
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleResumeEffect(viewModel) {
         viewModel.onResume()
         onPauseOrDispose { }
@@ -115,6 +117,7 @@ fun AnalysisScreen(
                     onNext = { viewModel.selectMonth(state.month.plusMonths(1)) }.takeIf { !state.dashboard.isCurrentMonth },
                 )
             }
+            var months by rememberSaveable { mutableIntStateOf(6) }
             when {
                 state.isLoading && state.cards.isEmpty() -> LoadingIndicator()
                 state.cards.isEmpty() -> MessageState(
@@ -122,13 +125,13 @@ fun AnalysisScreen(
                     message = "Cuando agregues una tarjeta y registres compras, aquí verás en qué gastas y cuánto debes.",
                     icon = SolIcons.Analysis,
                 )
-                else -> AnimatedContent(
+                // El desplazamiento y el rango elegido son de la pantalla: cambiar de mes no regresa al principio.
+                else -> DashboardColumn(Modifier.padding(bottom = SolanceDesign.tabBarSpace).navigationBarsPadding()) { AnimatedContent(
                     state.dashboard, contentKey = { it.monthLabel },
                     transitionSpec = { fadeIn(tween(SolMotion.MEDIUM, 40)) togetherWith fadeOut(tween(SolMotion.SHORT)) }, label = "analysisMonth",
                 ) { summary ->
-                    AnalysisContent(summary, onMovements, onCardClick, Modifier.padding(bottom = SolanceDesign.tabBarSpace).navigationBarsPadding(),
-                        state.today, onPay, budgets, onOpenBudgets, state.month)
-                }
+                    AnalysisContent(summary, onMovements, onCardClick, state.today, onPay, budgets, onOpenBudgets, state.month, months, { months = it })
+                } }
             }
         }
     }
@@ -147,6 +150,7 @@ internal fun ConsumptionSheet(
     onCardClick: (Long) -> Unit = {},
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        DialogSystemBars()
         Column(Modifier.fillMaxSize().background(SolanceDesign.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("financial-dashboard-header"),
@@ -160,37 +164,40 @@ internal fun ConsumptionSheet(
                         style = MaterialTheme.typography.bodySmall)
                 }
             }
-            AnalysisContent(summary, onMovements, onCardClick, Modifier.padding(bottom = 24.dp))
+            var months by rememberSaveable { mutableIntStateOf(6) }
+            DashboardColumn(Modifier.padding(bottom = 24.dp)) { AnalysisContent(summary, onMovements, onCardClick, months = months, onMonths = { months = it }) }
         }
     }
 }
+
+@Composable
+private fun DashboardColumn(bottom: Modifier, content: @Composable () -> Unit) = Box(
+    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("financial-dashboard")
+        .padding(horizontal = 20.dp).padding(top = 8.dp).then(bottom),
+) { content() }
 
 @Composable
 private fun AnalysisContent(
     summary: DashboardSummary,
     onMovements: () -> Unit,
     onCardClick: (Long) -> Unit,
-    bottom: Modifier,
     today: LocalDate = LocalDate.now(),
     onPay: ((Long) -> Unit)? = null,
     budgets: List<BudgetStatus> = emptyList(),
     onOpenBudgets: (() -> Unit)? = null,
     selectedMonth: YearMonth = YearMonth.now(),
+    months: Int,
+    onMonths: (Int) -> Unit,
 ) {
     val current = summary.isCurrentMonth
     val monthName = summary.monthLabel.substringBefore(' ')
-    var months by rememberSaveable { mutableIntStateOf(6) }
     var definitions by rememberSaveable { mutableStateOf(false) }
     val debt = MoneyMath.sumMajor(summary.cards.map { it.financials.currentBalance })
     val available = MoneyMath.sumMajor(summary.cards.map { it.financials.availableCredit })
     val limit = MoneyMath.sumMajor(summary.cards.map { it.card.creditLimit })
     val usage = if (limit > 0) debt / limit else 0.0
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("financial-dashboard")
-            .padding(horizontal = 20.dp).padding(top = 8.dp).then(bottom),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         PacePanel(summary, Modifier.appear(0))
 
         Row(Modifier.appear(1).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -209,9 +216,15 @@ private fun AnalysisContent(
 
         Panel("Compras frente a pagos", "Toca un mes para ver sus importes", Modifier.appear(3)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(3, 6, 12).forEach { count -> SolChip("$count meses", months == count, { months = count }) }
+                listOf(3, 6, 12).forEach { count -> SolChip("$count meses", months == count, { onMonths(count) }) }
             }
-            MonthlyChart(summary.activity.ifEmpty { summary.months.map { MonthlyActivity(it.label, it.amount, 0.0) } }.takeLast(months), monthsAgo = ChronoUnit.MONTHS.between(selectedMonth, YearMonth.now()).toInt())
+            val monthsAgo = ChronoUnit.MONTHS.between(selectedMonth, YearMonth.now()).toInt()
+            // El mes elegido siempre queda dentro de lo que se muestra.
+            val hidden = if (monthsAgo >= months) monthsAgo else 0
+            MonthlyChart(
+                summary.activity.ifEmpty { summary.months.map { MonthlyActivity(it.label, it.amount, 0.0) } }.dropLast(hidden).takeLast(months),
+                monthsAgo = monthsAgo - hidden,
+            )
         }
 
         // Lo que se debe hoy no pertenece a un mes pasado.
@@ -253,7 +266,7 @@ private fun AnalysisContent(
                         MetricLine("${entry.card.cardNickname} · ${entry.card.lastFourDigits}",
                             if (entry.card.creditLimit > 0) formatPercent(entry.financials.usagePercentage.toDouble()) else "Sin límite")
                         ProgressBar(entry.financials.usagePercentage / 100f, color = cardAccent(entry.card.customGradientId))
-                        Text("${money(entry.financials.currentBalance)} de ${money(entry.card.creditLimit)}",
+                        Text(money(entry.financials.currentBalance) + if (entry.card.creditLimit > 0) " de ${money(entry.card.creditLimit)}" else "",
                             color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -296,7 +309,8 @@ private fun PacePanel(summary: DashboardSummary, modifier: Modifier = Modifier) 
         PaceChart(summary.dailyCumulative, summary.previousDailyCumulative, currentLabel = month)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val up = change != null && change > 0
-            if (change != null) Icon(
+            // Sin cambio que contar no hay flecha.
+            if (change != null && kotlin.math.abs(change) >= 1) Icon(
                 if (up) SolIcons.TrendUp else SolIcons.TrendDown, null,
                 Modifier.size(20.dp), tint = if (up) SolanceDesign.warning else SolanceDesign.positive,
             )

@@ -44,6 +44,7 @@ object RecurringPlanner {
     ): List<RecurringExpense> = transactions
         .filterNot { it.isInstallment }
         .groupBy { it.cardId to suggestionKey(it.description) }
+        .flatMap { (group, purchases) -> plans(purchases).map { group to it } }
         .mapNotNull { (group, purchases) ->
             val (cardId, key) = group
             if (key in dismissed || key.isBlank()) return@mapNotNull null
@@ -58,10 +59,10 @@ object RecurringPlanner {
                 if (ChronoUnit.DAYS.between(entry.first, chain.last().first) in 26..35 &&
                     abs(entry.second.amount - last.amount) <= last.amount * AMOUNT_TOLERANCE) chain += entry
             }
-            // Si hay compras de más entre medio, es un comercio frecuente y no un cargo mensual.
+            // Con varias compras de más entre medio es un comercio frecuente; una suelta en muchos meses no cambia nada.
             val inSpan = recent.count { it.first >= chain.last().first }
             val exact = chain.all { MoneyMath.toMinor(it.second.amount) == MoneyMath.toMinor(last.amount) }
-            if (inSpan > chain.size || chain.size < (if (exact) 2 else 3)) return@mapNotNull null
+            if (inSpan - chain.size > chain.size / 4 || chain.size < (if (exact) 2 else 3)) return@mapNotNull null
             val anchor = chain.maxOf { it.first.dayOfMonth }.takeIf { it >= 29 } ?: lastDay.dayOfMonth
             var upcoming = next(lastDay, RecurringFrequency.MONTHLY, anchor)
             while (upcoming < today) upcoming = next(upcoming, RecurringFrequency.MONTHLY, anchor)
@@ -72,6 +73,17 @@ object RecurringPlanner {
             )
         }
         .sortedByDescending { it.amount }
+
+    /** Dos planes del mismo servicio (iCloud y Apple TV se cobran como "Apple") se distinguen por su importe. */
+    private fun plans(purchases: List<Transaction>): List<List<Transaction>> {
+        if (MerchantCatalog.find(purchases.first().description)?.category != "Suscripciones") return listOf(purchases)
+        val groups = mutableListOf<MutableList<Transaction>>()
+        purchases.sortedByDescending { it.date }.forEach { purchase ->
+            groups.firstOrNull { abs(it.first().amount - purchase.amount) <= it.first().amount * AMOUNT_TOLERANCE }?.add(purchase)
+                ?: groups.add(mutableListOf(purchase))
+        }
+        return groups
+    }
 
     /** Identifica una sugerencia para no volver a mostrarla si se descarta. */
     fun suggestionKey(description: String): String = MerchantCatalog.find(description)?.name ?: MerchantCatalog.key(description)

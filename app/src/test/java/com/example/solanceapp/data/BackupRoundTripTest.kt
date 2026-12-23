@@ -82,4 +82,18 @@ class BackupRoundTripTest {
         assertTrue(restore(Gson().toJson(broken)).isFailure)
         assertEquals("Actual", finance.getAllCards().first().single().cardNickname)
     }
+
+    @Test fun `an incomplete or impossible subscription is rejected before touching anything`() = runBlocking {
+        finance.insertCard(card.copy(id = 0, cardNickname = "Actual"))
+        val withoutName = Gson().toJsonTree(backup).asJsonObject.apply { getAsJsonArray("recurring").single().asJsonObject.remove("description") }
+        assertTrue(restore(withoutName.toString()).isFailure)
+        assertTrue(restore(Gson().toJson(backup.copy(recurring = backup.recurring!!.map { it.copy(nextDate = 10) }))).isFailure)
+        assertEquals("Actual", finance.getAllCards().first().single().cardNickname)
+    }
+
+    @Test fun `a budget already exceeded in the backup is not announced as new`() = runBlocking {
+        val spent = Transaction(4, 8, "Farmacia", 950.0, category = "Salud", date = System.currentTimeMillis())
+        restore(Gson().toJson(backup.copy(cards = listOf(CardData(card, listOf(spent), emptyList())), recurring = null))).getOrThrow()
+        assertEquals(100, db.planningDao().budgetsOnce().single().alertedLevel)
+    }
 }

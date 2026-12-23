@@ -74,6 +74,7 @@ import com.example.solanceapp.ui.theme.LocalHideAmounts
 import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
+import com.example.solanceapp.ui.theme.shrinkToFit
 import com.example.solanceapp.ui.theme.springTap
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.MoneyMath
@@ -233,7 +234,8 @@ fun BigButton(
     val fg = when {
         !enabled -> SolanceDesign.textFaint
         outlined -> SolanceDesign.text
-        else -> SolanceDesign.onAccent
+        color == LocalAccent.current -> SolanceDesign.onAccent
+        else -> SolanceDesign.onColor(color, minContrast = 4.5f)
     }
     Row(
         modifier = modifier
@@ -294,7 +296,7 @@ fun StatBlock(
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Eyebrow(label)
-        Text(value, color = valueColor, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        Text(value, Modifier.shrinkToFit(), color = valueColor, style = MaterialTheme.typography.titleLarge, maxLines = 1)
         if (sub != null) Text(sub, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -358,7 +360,7 @@ fun Donut(
             drawArc(trackColor, 0f, 360f, false, topLeft, Size(side, side), style = stroke)
             if (shown.value > 0f) drawArc(color, -90f, 360f * shown.value, false, topLeft, Size(side, side), style = stroke)
         }
-        centerContent?.invoke()
+        if (centerContent != null) Box(Modifier.padding(strokeWidth + 4.dp).shrinkToFit()) { centerContent() }
     }
 }
 
@@ -385,7 +387,8 @@ fun MoneyDisplay(
             settled = amount
             return@LaunchedEffect
         }
-        from = settled
+        // Si cambia a media animación, sigue desde la cifra que se está viendo.
+        from += (settled - from) * fraction.value
         fraction.snapTo(0f)
         settled = amount
         fraction.animateTo(1f, tween(900, easing = SolMotion.Emphasized))
@@ -395,7 +398,7 @@ fun MoneyDisplay(
     val minor = MoneyMath.toMinor(abs(shown))
     val style = MaterialTheme.typography.displayLarge.copy(fontSize = integerSize, lineHeight = integerSize * 1.1f)
     val text = buildAnnotatedString {
-        withStyle(SpanStyle(color = dimColor)) { append(if (shown < 0) "-$" else "$") }
+        withStyle(SpanStyle(color = dimColor)) { append(if (shown < 0 && !hidden) "-$" else "$") }
         if (hidden) {
             append(" ••••")
         } else {
@@ -408,7 +411,7 @@ fun MoneyDisplay(
     val spoken = if (hidden) "Monto oculto" else FormatUtils.formatCurrency(amount)
     Text(
         text = text,
-        modifier = modifier.clearAndSetSemantics { contentDescription = spoken },
+        modifier = modifier.shrinkToFit().clearAndSetSemantics { contentDescription = spoken },
         color = color,
         style = style,
         maxLines = 1,
@@ -596,7 +599,6 @@ fun SolToggle(on: Boolean, modifier: Modifier = Modifier, onChange: ((Boolean) -
     }
 }
 
-/** Atajo de Inicio: placa con icono y nombre debajo. */
 /**
  * Para piezas de tamaño fijo (tarjeta, barra, accesos): el texto sigue el tamaño elegido en
  * Android hasta donde cabe. El resto de la app crece sin límite.
@@ -608,6 +610,7 @@ fun CompactText(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(limit)), content = content)
 }
 
+/** Atajo de Inicio: placa con icono y nombre debajo. */
 @Composable
 fun QuickAction(
     label: String,
@@ -627,7 +630,7 @@ fun QuickAction(
                 .border(1.dp, if (solid) Color.Transparent else SolanceDesign.line, RoundedCornerShape(21.dp)),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, null, Modifier.size(27.dp), tint = if (solid) SolanceDesign.onAccent else accentInk) }
-        Text(label, color = SolanceDesign.text, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = (-.2).sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        Text(label, Modifier.padding(horizontal = 2.dp).shrinkToFit(), color = SolanceDesign.text, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = (-.2).sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 

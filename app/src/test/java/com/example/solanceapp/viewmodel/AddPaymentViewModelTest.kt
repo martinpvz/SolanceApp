@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.example.solanceapp.data.model.BankType
 import com.example.solanceapp.data.model.CardType
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.utils.CardFinancialSnapshot
 import io.mockk.coEvery
@@ -18,6 +19,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Before
@@ -106,4 +108,30 @@ class AddPaymentViewModelTest {
         coVerify(exactly=1) { repository.savePaymentAtomic(match { it.amount == 800.0 }) }
     }
 
+    private val card = CreditCard(1, "Prueba", CardType.VISA, BankType.BBVA, "1234", 10_000.0, 15, 20)
+
+    @Test fun `typing another amount for a purchase in months is no longer this month's payment`() = runTest {
+        val tx = Transaction(id = 1, cardId = 1, description = "MSI", amount = 6_000.0, isInstallment = true, installmentMonths = 6, date = 1L)
+        every { repository.getCardById(1) } returns flowOf(card)
+        every { repository.getTransactionById(1) } returns flowOf(tx)
+        every { repository.getTransactionsByCard(1) } returns flowOf(listOf(tx))
+        every { repository.getPaymentsByCard(1) } returns flowOf(emptyList())
+        coEvery { repository.calculateCardFinancialSnapshot(1, any()) } returns mockk<CardFinancialSnapshot>(relaxed = true)
+        val vm = AddPaymentViewModel(repository, SavedStateHandle(mapOf("cardId" to 1L, "transactionId" to 1L)))
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(PaymentMode.CURRENT_MONTH, vm.uiState.value.paymentMode)
+        vm.updateAmount("250")
+        assertEquals(PaymentMode.CUSTOM_AMOUNT, vm.uiState.value.paymentMode)
+        assertEquals("250", vm.uiState.value.customAmount)
+    }
+
+    @Test fun `a balance that cannot be read is explained instead of closing the app`() = runTest {
+        every { repository.getCardById(1) } returns flowOf(card)
+        every { repository.getTransactionsByCard(1) } returns flowOf(emptyList())
+        every { repository.getPaymentsByCard(1) } returns flowOf(emptyList())
+        coEvery { repository.calculateCardFinancialSnapshot(1, any()) } throws IllegalStateException("La tarjeta ya no existe")
+        val vm = AddPaymentViewModel(repository, SavedStateHandle(mapOf("cardId" to 1L)))
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("La tarjeta ya no existe", vm.uiState.value.error)
+    }
 }

@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -62,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.ui.theme.SolanceDesign
+import com.example.solanceapp.ui.theme.navigationBarInset
+import com.example.solanceapp.ui.theme.shrinkToFit
 import com.example.solanceapp.ui.theme.springTap
 
 enum class MainTab(val label: String, val icon: ImageVector, val activeIcon: ImageVector) {
@@ -88,8 +93,8 @@ fun MainScaffold(
     content: @Composable () -> Unit,
 ) {
     // Conserva la última pestaña mientras la barra se oculta, para que el indicador no salte.
-    var lastTab by remember { mutableStateOf(currentTab ?: MainTab.HOME) }
-    if (currentTab != null && currentTab != lastTab) lastTab = currentTab
+    val lastTab = remember { arrayOf(currentTab ?: MainTab.HOME) }
+    if (currentTab != null) lastTab[0] = currentTab
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     val showMenu = menuOpen && currentTab != null
     BackHandler(showMenu) { menuOpen = false }
@@ -98,7 +103,7 @@ fun MainScaffold(
         content()
         // El contenido se desvanece bajo la barra en vez de asomarse por los lados.
         AnimatedVisibility(currentTab != null, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxWidth().height(SolanceDesign.tabBarSpace + 28.dp)
+            Box(Modifier.fillMaxWidth().height(SolanceDesign.tabBarSpace + 28.dp + navigationBarInset())
                 .background(Brush.verticalGradient(0f to SolanceDesign.bg.copy(alpha = 0f), .7f to SolanceDesign.bg.copy(alpha = .92f), 1f to SolanceDesign.bg)))
         }
         AnimatedVisibility(showMenu, enter = fadeIn(tween(SolMotion.MEDIUM)), exit = fadeOut(tween(SolMotion.MEDIUM))) {
@@ -107,7 +112,7 @@ fun MainScaffold(
         }
         AnimatedVisibility(
             visible = showMenu,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 92.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 92.dp),
             enter = scaleIn(spring(.78f, 420f), .7f, TransformOrigin(.5f, 1f)) + fadeIn(tween(SolMotion.SHORT)),
             exit = scaleOut(tween(SolMotion.MEDIUM), .8f, TransformOrigin(.5f, 1f)) + fadeOut(tween(SolMotion.SHORT)),
         ) { AddMenu { menuOpen = false; onAdd(it) } }
@@ -118,7 +123,7 @@ fun MainScaffold(
             exit = slideOutVertically(tween(SolMotion.MEDIUM)) { it } + fadeOut(),
         ) {
             FloatingTabBar(
-                lastTab, { menuOpen = false; onTabChange(it) }, menuOpen, { menuOpen = !menuOpen },
+                lastTab[0], { menuOpen = false; onTabChange(it) }, menuOpen, { menuOpen = !menuOpen },
                 Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }
@@ -130,7 +135,7 @@ private fun AddMenu(onAdd: (AddAction) -> Unit) {
     val haptics = LocalHapticFeedback.current
     Column(
         Modifier.widthIn(max = 360.dp).fillMaxWidth().shadow(24.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp))
-            .background(SolanceDesign.surface).border(1.dp, SolanceDesign.line, RoundedCornerShape(30.dp)).padding(8.dp),
+            .background(SolanceDesign.surface).border(1.dp, SolanceDesign.line, RoundedCornerShape(30.dp)).verticalScroll(rememberScrollState()).padding(8.dp),
     ) {
         AddAction.entries.forEachIndexed { index, action ->
             Row(
@@ -178,7 +183,7 @@ private fun FloatingTabBar(
                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 ) {
                     Icon(if (selected) tab.activeIcon else tab.icon, null, Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale }, tint = tint)
-                    CompactText { Text(tab.label, color = tint, style = MaterialTheme.typography.labelSmall.copy(fontSize = if (tabWidth < 68.dp) 10.sp else 11.sp, letterSpacing = 0.sp), maxLines = 1, softWrap = false) }
+                    CompactText { Text(tab.label, Modifier.padding(horizontal = 2.dp).shrinkToFit(), color = tint, style = MaterialTheme.typography.labelSmall.copy(fontSize = if (tabWidth < 68.dp) 10.sp else 11.sp, letterSpacing = 0.sp), maxLines = 1, softWrap = false) }
                 }
             }
         }

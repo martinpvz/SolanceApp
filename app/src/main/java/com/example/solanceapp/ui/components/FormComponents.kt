@@ -15,11 +15,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -31,7 +34,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,11 +49,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,7 +65,9 @@ import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
+import com.example.solanceapp.ui.theme.shrinkToFit
 import com.example.solanceapp.ui.theme.springTap
+import kotlinx.coroutines.delay
 
 /** "1234.5" → "1,234.5": separa miles sin tocar lo que se está escribiendo. */
 fun groupThousands(raw: String): String {
@@ -79,27 +88,38 @@ fun AmountEntry(amount: String, caption: String?, modifier: Modifier = Modifier,
     val style = MaterialTheme.typography.displayLarge.copy(fontSize = size, lineHeight = size * 1.1f)
     val color = if (amount.isBlank()) SolanceDesign.textFaint else SolanceDesign.text
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.heightIn(min = 72.dp).clearAndSetSemantics { contentDescription = "Monto: $$shown pesos" },
+        Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 20.dp).shrinkToFit().clearAndSetSemantics { contentDescription = "Monto: $$shown pesos" },
             verticalAlignment = Alignment.CenterVertically) {
             Text("$", color = SolanceDesign.textDim, style = style)
-            shown.forEachIndexed { index, char ->
-                AnimatedContent(
-                    char,
-                    transitionSpec = {
-                        (slideInVertically(tween(SolMotion.MEDIUM, easing = SolMotion.Emphasized)) { it / 2 } + fadeIn()) togetherWith
-                            (slideOutVertically(tween(SolMotion.SHORT)) { -it / 2 } + fadeOut())
-                    },
-                    label = "digit$index",
-                ) { Text(it.toString(), color = color, style = style) }
+            // Al editar, el monto ya guardado aparece completo; después solo se mueve lo que cambia.
+            val ready = remember { booleanArrayOf(false) }
+            var digits = 0
+            shown.forEach { char ->
+                // La coma se identifica por las cifras que tiene antes: al recorrerse no arrastra a las demás.
+                val id = if (char == ',') "coma$digits" else "${digits++}$char"
+                key(id) { EnteringChar(char, ready[0] && char != ',', color, style) }
             }
+            SideEffect { ready[0] = amount.isNotBlank() || ready[0] }
         }
         if (caption != null) Text(caption, color = captionColor, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
-/** Teclado numérico propio: siempre visible y con respuesta táctil. */
+@Composable
+private fun EnteringChar(char: Char, animate: Boolean, color: Color, style: TextStyle) {
+    val shown = remember { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, tween(SolMotion.MEDIUM, easing = SolMotion.Emphasized)) }
+    Text(
+        char.toString(), Modifier.graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * size.height / 3 },
+        color = color, style = style,
+    )
+}
+
+/** Teclado numérico propio, con respuesta táctil. Deja su lugar al de Android mientras se escribe un texto. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NumericKeypad(onPress: (String) -> Unit, modifier: Modifier = Modifier) {
+    if (WindowInsets.isImeVisible) return
     val haptics = LocalHapticFeedback.current
     Column(modifier) {
         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back").chunked(3).forEach { row ->
@@ -214,25 +234,30 @@ fun SavedOverlay(visible: Boolean, onFinished: () -> Unit, celebrate: String? = 
     val haptics = LocalHapticFeedback.current
     val scale = remember { Animatable(0.4f) }
     val hold = remember { Animatable(0f) }
+    val still = animationsDisabled()
     LaunchedEffect(Unit) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         scale.animateTo(1f, spring(0.55f, 420f))
-        hold.animateTo(1f, tween(if (celebrate != null) 1100 else 120))
+        // Sin animaciones, el sistema las termina al instante: la confirmación igual debe alcanzar a leerse.
+        if (still) delay(if (celebrate != null) 1_500 else 500)
+        else hold.animateTo(1f, tween(if (celebrate != null) 1100 else 120))
         onFinished()
     }
     Box(
-        Modifier.fillMaxSize().background(SolanceDesign.bg.copy(alpha = 0.82f)).semantics { contentDescription = "Guardado" },
+        Modifier.fillMaxSize().background(SolanceDesign.bg.copy(alpha = 0.82f)).semantics { contentDescription = "Guardado" }
+            // Ya se guardó: nada de lo que está debajo debe responder.
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-                .size(112.dp).clip(CircleShape).background(LocalAccent.current),
-            contentAlignment = Alignment.Center,
-        ) { Icon(SolIcons.Check, null, Modifier.size(56.dp), tint = SolanceDesign.onAccent) }
-        if (celebrate != null) {
-            Text(celebrate, Modifier.padding(top = 190.dp).padding(horizontal = 32.dp), color = SolanceDesign.text,
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            Box(
+                Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+                    .size(112.dp).clip(CircleShape).background(LocalAccent.current),
+                contentAlignment = Alignment.Center,
+            ) { Icon(SolIcons.Check, null, Modifier.size(56.dp), tint = SolanceDesign.onAccent) }
+            if (celebrate != null) Text(celebrate, Modifier.padding(horizontal = 32.dp), color = SolanceDesign.text,
                 style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Confetti()
         }
+        if (celebrate != null) Confetti()
     }
 }

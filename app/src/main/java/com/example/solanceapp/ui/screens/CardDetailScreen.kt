@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.FlippableCreditCard
 import com.example.solanceapp.ui.components.SolIcons
 import com.example.solanceapp.ui.components.formatPercent
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
@@ -25,7 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +64,7 @@ import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
 import com.example.solanceapp.ui.theme.appear
-import com.example.solanceapp.ui.theme.rememberDeviceTilt
+import com.example.solanceapp.ui.theme.screenInsets
 import com.example.solanceapp.ui.theme.sharedCard
 import com.example.solanceapp.utils.BillingPeriod
 import com.example.solanceapp.utils.FormatUtils
@@ -87,7 +86,7 @@ fun CardDetailScreen(
     onEditCard: (Long) -> Unit = {},
     onViewTransactionDetail: (Long, Long) -> Unit = { _, _ -> },
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
     LifecycleResumeEffect(viewModel) {
@@ -97,7 +96,7 @@ fun CardDetailScreen(
     // Se sale solo cuando la tarjeta ya se eliminó; si falla, la pantalla sigue y explica por qué.
     LaunchedEffect(state.isDeleted) { if (state.isDeleted) onNavigateBack() }
 
-    Column(Modifier.fillMaxSize().background(SolanceDesign.bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(SolanceDesign.bg).screenInsets()) {
         val card = state.card
         when {
             card != null -> {
@@ -143,7 +142,6 @@ private fun CardDetailContent(
     onViewPayments: (Long, Long, Long) -> Unit,
     onTxClick: (Long, Long) -> Unit,
 ) {
-    val tilt = rememberDeviceTilt()
     val accent = cardAccent(card.customGradientId)
     val gutter = Modifier.padding(horizontal = 20.dp)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 40.dp)) {
@@ -152,7 +150,6 @@ private fun CardDetailContent(
                 CardWithStats(card, state.outstandingBalance, state.availableCredit, state.usagePercentage,
                     state.creditBalance, state.overLimitAmount),
                 gutter.sharedCard(card.id),
-                tilt = { tilt.value },
             )
         }
         item(key = "actions") {

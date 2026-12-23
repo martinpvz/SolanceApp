@@ -96,4 +96,13 @@ class PlanningCalculatorsTest {
         assertTrue(!summary.isCurrentMonth && summary.monthLabel.startsWith("noviembre"))
         assertEquals("La gráfica de meses llega hasta hoy", 900.0, summary.activity.last().purchases, 0.0)
     }
+
+    @Test fun `two plans of the same service are two suggestions`() {
+        val history = (0L..2L).flatMap { month ->
+            val day = "2026-${10 + month}-05"
+            listOf(tx(month * 2 + 1, "Apple", 49.0, day, "Suscripciones"), tx(month * 2 + 2, "Apple", 129.0, day, "Suscripciones"))
+        }
+        val found = RecurringPlanner.suggest(history, emptyList(), today = LocalDate.parse("2026-12-20"))
+        assertEquals(setOf(49.0, 129.0), found.map { it.amount }.toSet())
+    }
 }

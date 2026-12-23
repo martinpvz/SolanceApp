@@ -10,6 +10,7 @@ import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.notification.NotificationHelper
 import com.example.solanceapp.utils.MoneyMath
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -80,7 +81,6 @@ class AddEditCardViewModel @Inject constructor(
     fun updateCardNickname(value: String) {
         val error = when {
             value.isBlank() -> "El nombre es requerido"
-            value.length < 3 -> "Mínimo 3 caracteres"
             value.length > 30 -> "Máximo 30 caracteres"
             else -> null
         }
@@ -107,7 +107,7 @@ class AddEditCardViewModel @Inject constructor(
     }
 
     fun updateCreditLimit(value: String) {
-        if (value.isNotEmpty() && !value.matches(Regex("\\d{0,9}(?:\\.\\d{0,2})?"))) return
+        if (!MoneyMath.isValidInput(value)) return
         val parsed = value.toDoubleOrNull()
         val error = when {
             value.isEmpty() -> null
@@ -159,6 +159,10 @@ class AddEditCardViewModel @Inject constructor(
         // Validation
         if (state.cardNickname.isBlank()) {
             _uiState.update { it.copy(error = "El nombre de la tarjeta es requerido") }
+            return
+        }
+        if (state.cardNickname.trim().length > 30) {
+            _uiState.update { it.copy(error = "El nombre puede tener hasta 30 caracteres") }
             return
         }
         
@@ -222,6 +226,8 @@ class AddEditCardViewModel @Inject constructor(
                 }
                 
                 _uiState.update { it.copy(isLoading = false, isSaved = true) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(

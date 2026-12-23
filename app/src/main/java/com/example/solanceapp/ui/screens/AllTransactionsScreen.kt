@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.viewmodel.PaymentWithContext
 import com.example.solanceapp.viewmodel.MovementKind
 import com.example.solanceapp.ui.components.PaymentListItem
@@ -36,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,7 +89,7 @@ fun AllTransactionsScreen(
     autoFocusSearch: Boolean = false,
     onEditPayment: (Long, Long) -> Unit = { _, _ -> },
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showFilters by rememberSaveable { mutableStateOf(false) }
     val payments = state.kind == MovementKind.PAYMENTS
 
@@ -184,7 +184,7 @@ private fun dayLabel(date: LocalDate, today: LocalDate): String = when (date) {
 @Composable
 private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long) -> Unit) {
     val items = state.filteredTransactions
-    val groups = remember(items) { group(items, state.filters.sortBy, { it.transaction.date }, { it.transaction.amount }) }
+    val groups = remember(items, state.filters.sortBy) { group(items, state.filters.sortBy, { it.transaction.date }, { it.transaction.amount }) }
     val buckets = remember(items) { spendBuckets(items) }
     val today = LocalDate.now()
     LazyColumn(
@@ -257,7 +257,7 @@ private fun DayHeader(group: DayGroup<*>, today: LocalDate, modifier: Modifier) 
 @Composable
 private fun PaymentList(state: AllTransactionsUiState, onEdit: (Long, Long) -> Unit) {
     val items = state.filteredPayments
-    val groups = remember(items) { group(items, state.filters.sortBy, { it.payment.date }, { it.payment.amount }) }
+    val groups = remember(items, state.filters.sortBy) { group(items, state.filters.sortBy, { it.payment.date }, { it.payment.amount }) }
     val today = LocalDate.now()
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -293,7 +293,9 @@ private fun PaymentList(state: AllTransactionsUiState, onEdit: (Long, Long) -> U
 private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier, autoFocus: Boolean) {
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    if (autoFocus) LaunchedEffect(Unit) { focus.requestFocus() }
+    // Solo al entrar: al volver de un detalle no se vuelve a abrir el teclado.
+    var focused by rememberSaveable { mutableStateOf(false) }
+    if (autoFocus && !focused) LaunchedEffect(Unit) { focused = true; focus.requestFocus() }
     BasicTextField(
         value = query,
         onValueChange = onChange,

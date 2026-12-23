@@ -10,12 +10,15 @@ import com.example.solanceapp.data.model.DetectionStatus
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.PurchaseReport
 import com.example.solanceapp.data.model.RecurringExpense
+import com.example.solanceapp.data.model.Transaction
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -156,5 +159,49 @@ class PlanningRepositoryTest {
         assertTrue(planning.processDue().registered.isEmpty())
         finance.deleteCard(finance.getCardById(cardId).first()!!)
         assertTrue(planning.recurring.first().isEmpty())
+    }
+
+    @Test fun `a purchase saved from its notice cannot be saved again from the form`() = runBlocking {
+        val id = (planning.record(report(BANK)) as DetectionOutcome.New).purchase.id
+        val typed = Transaction(cardId = cardId, description = "Starbucks", amount = 95.0, date = now)
+        assertTrue(planning.saveReviewed(id, typed))
+        assertFalse(planning.saveReviewed(id, typed))
+        assertEquals(95.0, transactions().single().amount, 0.0)
+        assertEquals(transactions().single().id, planning.detected(id)!!.transactionId)
+    }
+
+    @Test fun `if the purchase cannot be saved its notice stays pending`() = runBlocking {
+        val id = (planning.record(report(BANK)) as DetectionOutcome.New).purchase.id
+        assertTrue(runCatching { planning.saveReviewed(id, Transaction(cardId = 999, description = "Starbucks", amount = 95.0, date = now)) }.isFailure)
+        assertEquals(DetectionStatus.PENDING, planning.detected(id)!!.status)
+        assertTrue(transactions().isEmpty())
+    }
+
+    @Test fun `a dismissed notice does not cancel the automatic charge`() = runBlocking {
+        val id = (planning.record(report(BANK, "NETFLIX.COM", 249.0)) as DetectionOutcome.New).purchase.id
+        planning.dismiss(id)
+        planning.saveRecurring(subscription(LocalDate.now()))
+        assertEquals(1, planning.processDue().registered.size)
+    }
+
+    @Test fun `the same charge on another card does not cancel the automatic one`() = runBlocking {
+        val other = finance.insertCard(finance.getCardById(cardId).first()!!.copy(id = 0, cardNickname = "Azul", lastFourDigits = "7777"))
+        planning.record(report(BANK, "NETFLIX.COM", 249.0, digits = "7777"))
+        planning.saveRecurring(subscription(LocalDate.now()))
+        assertEquals(listOf(cardId), planning.processDue().registered.map { it.transaction.cardId })
+        assertEquals(other, planning.pending.first().single().cardId)
+    }
+
+    @Test fun `changing the cutoff day moves the months already paid`() = runBlocking {
+        val day = LocalDate.now().minusMonths(3).withDayOfMonth(20).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val purchase = finance.insertTransaction(Transaction(cardId = cardId, description = "Pantalla", amount = 3_000.0, date = day,
+            isInstallment = true, installmentMonths = 6, installmentMonthlyAmount = 500.0))
+        finance.savePaymentAtomic(Payment(cardId = cardId, transactionId = purchase, amount = 1_000.0, date = now))
+        val before = db.installmentPaymentDao().getInstallmentPaymentsByTransaction(purchase).first()
+        finance.updateCard(finance.getCardById(cardId).first()!!.copy(cutoffDay = 25))
+        val after = db.installmentPaymentDao().getInstallmentPaymentsByTransaction(purchase).first()
+        assertEquals(2, before.size)
+        assertEquals(before.map { it.monthNumber to it.amount }, after.map { it.monthNumber to it.amount })
+        assertNotEquals(before.map { it.periodEndDate }, after.map { it.periodEndDate })
     }
 }

@@ -130,7 +130,7 @@ class PlanningViewModelsTest {
         stub(listOf(daily, travel))
         coEvery { planning.detected(5) } returns DetectedPurchase(5, 300.0, merchant = "Liverpool", category = "Ropa y Accesorios", cardId = 2,
             cardLastDigits = "5678", bankName = "BBVA", installmentMonths = 3, postedAt = daysAgo(1))
-        coEvery { finance.insertTransaction(any()) } returns 77L
+        coEvery { planning.saveReviewed(5, any()) } returns true
         val vm = AddTransactionViewModel(finance, handle("detectedId" to 5L), planning)
         advanceUntilIdle()
         vm.uiState.value.let {
@@ -143,7 +143,7 @@ class PlanningViewModelsTest {
         vm.saveTransaction()
         advanceUntilIdle()
         assertNull(vm.uiState.value.error)
-        coVerify(exactly = 1) { planning.markSaved(5, 77) }
+        coVerify(exactly = 1) { planning.saveReviewed(5, match { it.amount == 300.0 && it.cardId == 2L }) }
     }
 
     @Test fun `the category follows the merchant until it is chosen by hand`() = runTest(dispatcher) {

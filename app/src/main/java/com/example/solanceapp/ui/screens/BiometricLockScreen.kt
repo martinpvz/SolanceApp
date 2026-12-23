@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,23 +27,23 @@ import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolanceDesign
 
 @Composable
-fun BiometricLockScreen(onAuthenticate: () -> Unit, errorMessage: String? = null) {
+fun BiometricLockScreen(onAuthenticate: () -> Unit, errorMessage: String? = null, actionLabel: String = "Desbloquear") {
     Column(
         Modifier.fillMaxSize().background(SolanceDesign.bg).safeDrawingPadding().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
-            Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+            Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
             Box(Modifier.padding(bottom = 12.dp).size(96.dp).clip(CircleShape).background(LocalAccent.current), contentAlignment = Alignment.Center) {
                 Icon(SolIcons.Lock, null, Modifier.size(40.dp), tint = SolanceDesign.onAccent)
             }
             Text("Solance está bloqueada", color = SolanceDesign.text, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-            Text(errorMessage ?: "Usa tu huella o tu rostro para ver tus tarjetas.",
+            Text(errorMessage ?: "Usa tu huella, tu rostro o el PIN del teléfono para ver tus tarjetas.",
                 color = if (errorMessage != null) SolanceDesign.danger else SolanceDesign.textDim,
                 style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         }
-        BigButton("Desbloquear", onAuthenticate, Modifier.fillMaxWidth(), icon = SolIcons.Fingerprint)
+        BigButton(actionLabel, onAuthenticate, Modifier.fillMaxWidth(), icon = SolIcons.Fingerprint)
     }
 }

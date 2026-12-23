@@ -8,6 +8,7 @@ import android.util.Log
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.utils.Notice
 import com.example.solanceapp.utils.NoticeReader
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,8 @@ class BankNotificationListener : NotificationListenerService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Inject lateinit var preferencesRepository: UserPreferencesRepository
-    @Inject lateinit var detector: PurchaseDetector
+    /** Con Lazy: abrir la base cifrada en el hilo principal podría congelar el teléfono un instante. */
+    @Inject lateinit var detector: Lazy<PurchaseDetector>
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -40,9 +42,13 @@ class BankNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        serviceScope.launch {
-            if (preferencesRepository.bankNotificationsEnabled.first()) {
-                requestRebind(ComponentName(this@BankNotificationListener, BankNotificationListener::class.java))
+        // Fuera de serviceScope: el sistema suele destruir el servicio justo después y se perdería.
+        val component = ComponentName(this, BankNotificationListener::class.java)
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                if (preferencesRepository.bankNotificationsEnabled.first()) requestRebind(component)
+            } catch (error: Exception) {
+                Log.e("BankNotificationListener", "No se pudo reconectar", error)
             }
         }
     }
@@ -66,7 +72,7 @@ class BankNotificationListener : NotificationListenerService() {
 
             val extras = sbn.notification.extras
             fun text(name: String) = extras.getCharSequence(name)?.toString().orEmpty()
-            detector.process(Notice(
+            detector.get().process(Notice(
                 packageName = sbn.packageName, appName = appName, key = sbn.key, postedAt = sbn.postTime,
                 title = text(Notification.EXTRA_TITLE), text = text(Notification.EXTRA_TEXT), bigText = text(Notification.EXTRA_BIG_TEXT),
                 lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.map { it.toString() }.orEmpty(),

@@ -21,11 +21,12 @@ class CardViewModel @Inject constructor(
     private val notificationHelper: NotificationHelper
 ) : ViewModel() {
     
-    val allCards = repository.getAllCards()
+    /** Nulo hasta que se leen: así no se dice "Sin tarjetas" antes de saberlo. */
+    val allCards: StateFlow<List<CreditCard>?> = repository.getAllCards()
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),
-            emptyList()
+            null
         )
     
     fun updateCard(card: CreditCard) {

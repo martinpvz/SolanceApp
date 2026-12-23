@@ -42,7 +42,14 @@ class FinanceRepository(
         return creditCardDao.insertCard(normalizeCard(card))
     }
 
-    suspend fun updateCard(card: CreditCard) = creditCardDao.updateCard(normalizeCard(card))
+    suspend fun updateCard(card: CreditCard) = database.withTransaction {
+        val previous = creditCardDao.getCardByIdOnce(card.id)
+        creditCardDao.updateCard(normalizeCard(card))
+        // Las mensualidades se guardan con las fechas de cada corte: si cambian, se vuelven a repartir.
+        if (previous != null && (previous.cutoffDay != card.cutoffDay || previous.paymentDueDay != card.paymentDueDay)) {
+            rebuildInstallmentAllocationsForCard(card.id)
+        }
+    }
 
     suspend fun deleteCard(card: CreditCard) = creditCardDao.deleteCard(card)
 

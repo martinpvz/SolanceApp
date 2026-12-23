@@ -4,6 +4,7 @@ import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.DetectedPurchase
 import com.example.solanceapp.data.model.DetectionStatus
 import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.data.repository.DetectionOutcome
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.data.repository.PlanningRepository
@@ -21,12 +22,13 @@ class PurchaseDetector @Inject constructor(
     private val planning: PlanningRepository,
     private val finance: FinanceRepository,
     private val notifier: PurchaseNotifier,
+    private val preferences: UserPreferencesRepository,
 ) {
     suspend fun process(notice: Notice) = NoticeReader.read(notice).forEach { report ->
         when (val outcome = planning.record(report)) {
             is DetectionOutcome.New -> show(outcome.purchase, outcome.card, outcome.duplicateOf)
-            // El segundo aviso completa la notificación que ya está en pantalla, sin volver a sonar.
-            is DetectionOutcome.Merged -> show(outcome.purchase, outcome.card, outcome.duplicateOf, silent = true)
+            // El segundo aviso completa la notificación que ya está en pantalla. Si ya se quitó, no regresa.
+            is DetectionOutcome.Merged -> if (notifier.isShowing(outcome.purchase.id)) show(outcome.purchase, outcome.card, outcome.duplicateOf)
             DetectionOutcome.Ignored -> Unit
         }
     }
@@ -38,7 +40,7 @@ class PurchaseDetector @Inject constructor(
     }
 
     private suspend fun show(purchase: DetectedPurchase, card: CreditCard?, duplicateOf: Transaction?, silent: Boolean = false) {
-        val creditAfter = card?.takeIf { purchase.isMxn && duplicateOf == null }?.let {
+        val creditAfter = card?.takeIf { purchase.isMxn && duplicateOf == null && !preferences.hidesAmounts() }?.let {
             MoneyMath.normalize(finance.calculateCardFinancialSnapshot(it.id).creditLeft - purchase.amount)
         }
         notifier.showDetected(purchase, card, creditAfter, duplicateOf, silent)

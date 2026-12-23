@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -52,6 +51,8 @@ import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.appear
+import com.example.solanceapp.ui.theme.navigationBarInset
+import com.example.solanceapp.ui.theme.screenInsets
 import com.example.solanceapp.ui.theme.springTap
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.MoneyMath
@@ -82,7 +83,7 @@ internal fun SubscriptionsContent(
 ) {
     val active = state.recurring.filter { it.expense.active }.sortedBy { it.expense.nextDate }
     val paused = state.recurring.filterNot { it.expense.active }
-    Column(Modifier.fillMaxSize().background(SolanceDesign.bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(SolanceDesign.bg).screenInsets()) {
         SolTopBar("Suscripciones", onNavigateBack) { IconBtn(SolIcons.Add, "Agregar suscripción", onAdd) }
         when {
             state.isLoading -> LoadingIndicator()
@@ -90,7 +91,7 @@ internal fun SubscriptionsContent(
                 "Ten tus suscripciones a la vista", "Agrega Netflix, el gimnasio o cualquier cargo que se repita. Te decimos cuánto suman al mes y cuándo se cobran.",
                 icon = SolIcons.Subscription, actionLabel = "Agregar suscripción", onAction = onAdd,
             )
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 48.dp)) {
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 48.dp + navigationBarInset())) {
                 if (state.recurring.isNotEmpty()) {
                     item(key = "total") {
                         Column(Modifier.appear(0).padding(horizontal = 4.dp)) {

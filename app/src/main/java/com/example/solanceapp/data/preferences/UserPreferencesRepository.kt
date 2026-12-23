@@ -1,15 +1,29 @@
 package com.example.solanceapp.data.preferences
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import java.io.IOException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 
-private val Context.dataStore by preferencesDataStore("user_preferences")
+private val Context.dataStore by preferencesDataStore(
+    "user_preferences",
+    // Un archivo dañado no debe impedir abrir la app. El bloqueo se deja encendido por si lo estaba:
+    // siempre se puede pasar con el PIN del teléfono.
+    corruptionHandler = ReplaceFileCorruptionHandler {
+        preferencesOf(booleanPreferencesKey("biometric_enabled") to true, booleanPreferencesKey("onboarding_seen") to true)
+    },
+)
 
 enum class CardSortOption {
     ADDED,
@@ -42,36 +56,47 @@ enum class ThemeMode {
 
 class UserPreferencesRepository(private val context: Context) {
 
-    val cardSortOptionFlow: Flow<CardSortOption> = context.dataStore.data.map { prefs ->
+    /** Un fallo al leer se reintenta; si no cede, valen los ajustes de fábrica en vez de cerrar la app. */
+    private val preferences: Flow<Preferences> = context.dataStore.data
+        .retryWhen { cause, attempt -> (cause is IOException && attempt < 3).also { if (it) delay(150) } }
+        .catch { cause ->
+            if (cause !is IOException) throw cause
+            emit(preferencesOf(BIOMETRIC_ENABLED_KEY to true, ONBOARDING_SEEN_KEY to true))
+        }
+
+    val cardSortOptionFlow: Flow<CardSortOption> = preferences.map { prefs ->
         val value = prefs[CARD_SORT_KEY]
         CardSortOption.fromString(value)
     }
 
-    val themeModeFlow: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
+    val themeModeFlow: Flow<ThemeMode> = preferences.map { prefs ->
         val value = prefs[THEME_MODE_KEY]
         ThemeMode.fromString(value)
     }
 
-    val biometricEnabledFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val biometricEnabledFlow: Flow<Boolean> = preferences.map { prefs ->
         prefs[BIOMETRIC_ENABLED_KEY] ?: false
     }
 
-    val bankNotificationsEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val bankNotificationsEnabled: Flow<Boolean> = preferences.map { prefs ->
         prefs[BANK_NOTIFICATIONS_KEY] ?: false
     }
 
-    val onboardingSeenFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val onboardingSeenFlow: Flow<Boolean> = preferences.map { prefs ->
         prefs[ONBOARDING_SEEN_KEY] ?: false
     }
 
-    val accentColorFlow: Flow<String> = context.dataStore.data.map { prefs ->
+    val accentColorFlow: Flow<String> = preferences.map { prefs ->
         prefs[ACCENT_COLOR_KEY] ?: "LIME"
     }
 
     /** Oculta los importes del inicio, útil al abrir la app en público. */
-    val hideAmountsFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+    val hideAmountsFlow: Flow<Boolean> = preferences.map { prefs ->
         prefs[HIDE_AMOUNTS_KEY] ?: false
     }
+
+    /** Con los montos ocultos o el bloqueo encendido, un aviso no dice cuánto crédito queda. */
+    suspend fun hidesAmounts(): Boolean = hideAmountsFlow.first() || biometricEnabledFlow.first()
 
     suspend fun setHideAmounts(hidden: Boolean) {
         context.dataStore.edit { prefs -> prefs[HIDE_AMOUNTS_KEY] = hidden }
@@ -112,7 +137,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     /** Gastos mensuales sugeridos que se descartaron, para no volver a proponerlos. */
-    val dismissedSuggestionsFlow: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+    val dismissedSuggestionsFlow: Flow<Set<String>> = preferences.map { prefs ->
         prefs[DISMISSED_SUGGESTIONS_KEY].orEmpty()
     }
 

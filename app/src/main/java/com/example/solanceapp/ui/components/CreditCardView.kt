@@ -1,5 +1,9 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.runtime.setValue
@@ -28,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -41,8 +44,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.solanceapp.data.model.CardType
+import com.example.solanceapp.ui.theme.rememberDeviceTilt
+import com.example.solanceapp.ui.theme.shrinkToFit
 import com.example.solanceapp.ui.theme.springTap
 import com.example.solanceapp.viewmodel.CardWithStats
+import kotlin.math.roundToInt
 
 /**
  * Tarjeta de crédito.
@@ -65,7 +71,7 @@ fun CreditCardView(
 private fun CardFront(cardWithStats: CardWithStats, modifier: Modifier, tilt: () -> Offset, onClick: (() -> Unit)?, hint: Boolean) {
     val card = cardWithStats.card
     val ink = cardContentColor(card.customGradientId)
-    val soft = ink.copy(alpha = 0.78f)
+    val soft = cardSoftColor(card.customGradientId)
     val hasCredit = cardWithStats.creditBalance > 0.0
 
     Column(
@@ -101,7 +107,7 @@ private fun CardFront(cardWithStats: CardWithStats, modifier: Modifier, tilt: ()
                 Text(if (hasCredit) "Saldo a favor" else "Saldo", color = soft, style = MaterialTheme.typography.bodySmall)
                 Text(
                     money(if (hasCredit) cardWithStats.creditBalance else cardWithStats.outstandingBalance),
-                    color = ink, style = MaterialTheme.typography.headlineLarge, maxLines = 1,
+                    Modifier.shrinkToFit(), color = ink, style = MaterialTheme.typography.headlineLarge, maxLines = 1,
                 )
             }
             if (card.creditLimit > 0) ProgressBar(
@@ -113,7 +119,7 @@ private fun CardFront(cardWithStats: CardWithStats, modifier: Modifier, tilt: ()
                 Text(
                     if (card.creditLimit > 0) "${formatPercent(cardWithStats.usagePercentage.toDouble())} de ${money(card.creditLimit)}"
                     else "Sin límite registrado",
-                    color = soft, style = MaterialTheme.typography.bodySmall,
+                    Modifier.padding(start = 12.dp), color = soft, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -121,50 +127,55 @@ private fun CardFront(cardWithStats: CardWithStats, modifier: Modifier, tilt: ()
 }
 
 /** Relieve de anillos y reflejo que se desplaza con la inclinación. */
-private fun Modifier.cardFinish(tilt: () -> Offset) = drawWithContent {
+private fun Modifier.cardFinish(tilt: () -> Offset) = drawWithCache {
     val center = Offset(size.width * 0.96f, size.height * 1.02f)
-    repeat(4) { ring ->
-        drawCircle(
-            color = Color.White.copy(alpha = 0.10f - ring * 0.018f),
-            radius = size.width * (0.24f + ring * 0.14f),
-            center = center,
-            style = Stroke(width = 18.dp.toPx()),
-        )
+    val ring = Stroke(width = 18.dp.toPx())
+    // El reflejo es siempre el mismo y solo se recorre: no hace falta crearlo en cada cuadro.
+    val gloss = Brush.linearGradient(
+        0f to Color.Transparent, 0.5f to Color.White.copy(alpha = 0.20f), 1f to Color.Transparent,
+        start = Offset(-size.width * 0.3f, 0f), end = Offset(size.width * 0.3f, size.height),
+    )
+    var hue = Int.MIN_VALUE
+    var hologram: Brush = gloss
+    onDrawWithContent {
+        repeat(4) { index ->
+            drawCircle(Color.White.copy(alpha = 0.10f - index * 0.018f), size.width * (0.24f + index * 0.14f), center, style = ring)
+        }
+        val t = tilt()
+        val x = size.width * (0.28f + t.x * 0.75f)
+        // Destello tornasol: los colores corren con la inclinación, como un holograma, en pasos que no se notan.
+        val step = ((t.x * 140f + t.y * 90f) / HUE_STEP).roundToInt()
+        if (step != hue) {
+            hue = step
+            hologram = Brush.linearGradient(
+                List(6) { Color.hsv((step * HUE_STEP + it * 62f + 720f) % 360f, .55f, 1f, alpha = if (it == 0 || it == 5) 0f else .13f) },
+                start = Offset(-size.width * .42f, size.height), end = Offset(size.width * .42f, 0f),
+            )
+        }
+        translate(left = x) {
+            drawRect(gloss, Offset(-x, 0f))
+            drawRect(hologram, Offset(-x, 0f), blendMode = BlendMode.Plus)
+        }
+        drawContent()
     }
-    val x = size.width * (0.28f + tilt().x * 0.75f)
-    drawRect(
-        Brush.linearGradient(
-            0f to Color.Transparent,
-            0.5f to Color.White.copy(alpha = 0.20f),
-            1f to Color.Transparent,
-            start = Offset(x - size.width * 0.3f, 0f),
-            end = Offset(x + size.width * 0.3f, size.height),
-        )
-    )
-    // Destello tornasol: los colores corren con la inclinación, como un holograma.
-    val t = tilt()
-    val hueShift = t.x * 140f + t.y * 90f
-    drawRect(
-        Brush.linearGradient(
-            List(6) { Color.hsv((hueShift + it * 62f + 720f) % 360f, .55f, 1f, alpha = if (it == 0 || it == 5) 0f else .13f) },
-            start = Offset(x - size.width * .42f, size.height), end = Offset(x + size.width * .42f, 0f),
-        ),
-        blendMode = BlendMode.Plus,
-    )
-    drawContent()
 }
+
+private const val HUE_STEP = 4f
 
 /** Tarjeta que se voltea al tocarla: detrás están las fechas y el límite. */
 @Composable
-fun FlippableCreditCard(cardWithStats: CardWithStats, modifier: Modifier = Modifier, tilt: () -> Offset = { Offset.Zero }) {
+fun FlippableCreditCard(cardWithStats: CardWithStats, modifier: Modifier = Modifier) {
     var flipped by rememberSaveable { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
-    val turn by animateFloatAsState(if (flipped) 180f else 0f, spring(.72f, 180f), label = "cardFlip")
+    // El sensor solo trabaja mientras se ve el frente; al salir de la lista también se apaga.
+    val tilt = rememberDeviceTilt(enabled = !flipped)
+    val turn = animateFloatAsState(if (flipped) 180f else 0f, spring(.72f, 180f), label = "cardFlip")
+    val front by remember { derivedStateOf { turn.value <= 90f } }
     Box(
         modifier.springTap(onClickLabel = if (flipped) "Ver el frente" else "Ver fechas y límite") { haptics.tick(); flipped = !flipped }
-            .graphicsLayer { rotationY = turn; cameraDistance = 16f * density },
+            .graphicsLayer { rotationY = turn.value; cameraDistance = 16f * density },
     ) {
-        if (turn <= 90f) CreditCardView(cardWithStats, tilt = tilt, hint = true)
+        if (front) CreditCardView(cardWithStats, tilt = { tilt.value }, hint = true)
         else CompactText { CardBack(cardWithStats, Modifier.graphicsLayer { rotationY = 180f }) }
     }
 }
@@ -173,7 +184,7 @@ fun FlippableCreditCard(cardWithStats: CardWithStats, modifier: Modifier = Modif
 private fun CardBack(cardWithStats: CardWithStats, modifier: Modifier) {
     val card = cardWithStats.card
     val ink = cardContentColor(card.customGradientId)
-    val soft = ink.copy(alpha = .78f)
+    val soft = cardSoftColor(card.customGradientId)
     Column(
         modifier.fillMaxWidth().aspectRatio(1.586f).clip(RoundedCornerShape(24.dp)).background(cardBrush(card.customGradientId)).padding(vertical = 20.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -191,7 +202,7 @@ private fun CardBack(cardWithStats: CardWithStats, modifier: Modifier) {
             listOf("Límite" to money(card.creditLimit), "Disponible" to money(cardWithStats.availableCredit)).forEach { (label, value) ->
                 Column(Modifier.weight(1f)) {
                     Text(label, color = soft, style = MaterialTheme.typography.bodySmall)
-                    Text(value, color = ink, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    Text(value, Modifier.shrinkToFit(), color = ink, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 }
             }
         }

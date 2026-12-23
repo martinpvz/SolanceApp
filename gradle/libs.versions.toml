@@ -11,7 +11,6 @@ composeBom = "2024.12.01"
 room = "2.6.1"
 navigation = "2.8.5"
 lifecycleViewmodel = "2.8.7"
-coil = "2.7.0"
 ksp = "2.0.21-1.0.25"
 datastore = "1.1.1"
 hilt = "2.52"
@@ -22,7 +21,7 @@ coroutinesTest = "1.9.0"
 archCoreTesting = "2.2.0"
 robolectric = "4.16.1"
 gson = "2.14.0"
-biometric = "1.2.0-alpha05"
+biometric = "1.1.0"
 securityCrypto = "1.1.0"
 sqlcipher = "4.17.0"
 sqlite = "2.6.2"
@@ -48,7 +47,6 @@ androidx-room-compiler = { group = "androidx.room", name = "room-compiler", vers
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigation" }
 androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycleViewmodel" }
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycleViewmodel" }
-coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }

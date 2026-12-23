@@ -5,18 +5,15 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 import com.example.solanceapp.data.model.DetectedPurchase
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.data.repository.PlanningRepository
 import com.example.solanceapp.service.PurchaseDetector
 import com.example.solanceapp.utils.BudgetCalculator
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -75,18 +72,9 @@ class PlanningScheduler @Inject constructor(
 
 @AndroidEntryPoint
 class PlanningReceiver : BroadcastReceiver() {
-    @Inject lateinit var scheduler: PlanningScheduler
+    @Inject lateinit var scheduler: Lazy<PlanningScheduler>
 
-    override fun onReceive(context: Context, intent: Intent) {
-        val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                scheduler.processDue()
-            } catch (error: Exception) {
-                Log.e("PlanningReceiver", "No se procesaron los gastos recurrentes", error)
-            } finally {
-                pending.finish()
-            }
-        }
+    override fun onReceive(context: Context, intent: Intent) = inBackground("registrar los gastos recurrentes") {
+        scheduler.get().processDue()
     }
 }

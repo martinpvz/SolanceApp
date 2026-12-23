@@ -2,6 +2,7 @@ package com.example.solanceapp.ui.components
 
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import com.example.solanceapp.data.model.CardColorPalette
 import com.example.solanceapp.ui.theme.SolOnAccent
@@ -33,4 +34,13 @@ internal fun cardContentColor(gradientId: String?): Color {
     val samples = colors + lerp(colors.first(), colors.last(), 0.5f)
     fun worst(ink: Color) = samples.minOf { SolanceDesign.contrast(ink, it) }
     return if (worst(Color.White) >= 3.2f || worst(Color.White) > worst(SolOnAccent)) Color.White else SolOnAccent
+}
+
+/** Texto secundario de la tarjeta: más tenue solo donde el color de fondo lo permite sin dejar de leerse. */
+internal fun cardSoftColor(gradientId: String?): Color {
+    val ink = cardContentColor(gradientId)
+    val soft = ink.copy(alpha = .78f)
+    val colors = resolveCardGradient(gradientId)
+    val readable = (colors + lerp(colors.first(), colors.last(), .5f)).all { SolanceDesign.contrast(soft.compositeOver(it), it) >= 4.5f }
+    return if (readable) soft else ink
 }

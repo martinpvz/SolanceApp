@@ -110,7 +110,12 @@ class PlanningRepository @Inject constructor(
     }
 
     suspend fun duplicateOf(purchase: DetectedPurchase): Transaction? =
-        PurchaseMatcher.alreadyRegistered(purchase, finance.getAllTransactions().first(), savedDetections.first())
+        Instant.ofEpochMilli(purchase.postedAt).atZone(ZoneId.systemDefault()).toLocalDate().atStartOfDay(ZoneId.systemDefault()).let { day ->
+            PurchaseMatcher.alreadyRegistered(
+                purchase, database.transactionDao().getTransactionsBetweenOnce(day.toInstant().toEpochMilli(), day.plusDays(1).toInstant().toEpochMilli()),
+                savedDetections.first(),
+            )
+        }
 
     /** Registra la compra detectada. Devuelve null si le falta la tarjeta o ya no está pendiente. */
     suspend fun savePending(id: Long): SavedPurchase? = database.withTransaction {
@@ -127,9 +132,13 @@ class PlanningRepository @Inject constructor(
         SavedPurchase(transaction.copy(id = transactionId), card)
     }
 
-    /** La persona la guardó desde el formulario, quizá con cambios. */
-    suspend fun markSaved(id: Long, transactionId: Long) = database.withTransaction {
-        dao.detectedPurchase(id)?.let { dao.updateDetected(it.copy(status = DetectionStatus.SAVED, transactionId = transactionId)) }
+    /** La persona la guardó desde el formulario, quizá con cambios. Falso si ya se había guardado, por ejemplo desde su aviso. */
+    suspend fun saveReviewed(id: Long, transaction: Transaction): Boolean = database.withTransaction {
+        val purchase = dao.detectedPurchase(id)
+        if (purchase?.status == DetectionStatus.SAVED) return@withTransaction false
+        val transactionId = finance.insertTransaction(transaction)
+        if (purchase != null) dao.updateDetected(purchase.copy(status = DetectionStatus.SAVED, transactionId = transactionId))
+        true
     }
 
     suspend fun dismiss(id: Long) = setStatus(id, DetectionStatus.DISMISSED)
@@ -191,7 +200,10 @@ class PlanningRepository @Inject constructor(
                         cardLastDigits = card.lastFourDigits, bankName = card.bankType.getDisplayName(),
                     )
                     // El banco pudo avisar antes: esa compra ya está en Por revisar.
-                    val waiting = PurchaseMatcher.match(report, dao.detectedSince(noon - RECENT_MILLIS)) !is PurchaseMatcher.Match.New
+                    // Una descartada, o de otra tarjeta, no cuenta como este cargo.
+                    val candidates = dao.detectedSince(noon - RECENT_MILLIS)
+                        .filter { it.status != DetectionStatus.DISMISSED && (it.cardId == null || it.cardId == expense.cardId) }
+                    val waiting = PurchaseMatcher.match(report, candidates) !is PurchaseMatcher.Match.New
                     when {
                         existing != null -> lastTransaction = existing.id
                         waiting -> Unit

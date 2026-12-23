@@ -52,6 +52,7 @@ import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
 import com.example.solanceapp.ui.theme.rememberChartProgress
+import com.example.solanceapp.ui.theme.shrinkToFit
 import com.example.solanceapp.utils.ConsumptionBucket
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.MoneyMath
@@ -108,7 +109,11 @@ fun PaceChart(
             Modifier.fillMaxWidth().height(170.dp)
                 .semantics { contentDescription = description }
                 .pointerInput(days) {
-                    detectTapGestures { scrubbed = (it.x / size.width * days).toInt().coerceIn(0, days - 1) }
+                    detectTapGestures {
+                        // Tocar otra vez el mismo día regresa a hoy.
+                        val tapped = (it.x / size.width * days).toInt().coerceIn(0, days - 1)
+                        scrubbed = tapped.takeIf { it != scrubbed }
+                    }
                 }
                 .pointerInput(days) {
                     detectHorizontalDragGestures(
@@ -194,13 +199,14 @@ fun MonthlyChart(series: List<MonthlyActivity>, modifier: Modifier = Modifier, m
         Row(Modifier.fillMaxWidth().height(180.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             series.forEachIndexed { index, point ->
                 val active = index == selected
+                val spoken = "${point.label}: compras ${money(point.purchases)}, pagos ${money(point.payments)}"
                 val bg by animateColorAsState(
                     if (active) SolanceDesign.surfaceAlt else Color.Transparent, tween(SolMotion.MEDIUM), label = "monthBg",
                 )
                 Column(
                     Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(bg)
                         .selectable(active) { selected = index }
-                        .semantics { contentDescription = "${point.label}: compras ${point.purchases}, pagos ${point.payments}" }
+                        .semantics { contentDescription = spoken }
                         .padding(horizontal = 3.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -270,7 +276,7 @@ fun CategoryBreakdown(categories: List<ConsumptionBucket>, modifier: Modifier = 
                     start += sweep
                 }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = 144.dp).shrinkToFit(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(focus?.label ?: "Total del mes", Modifier.widthIn(max = 120.dp), color = SolanceDesign.textDim,
                     style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(money(focus?.amount ?: total), color = SolanceDesign.text, style = MaterialTheme.typography.headlineSmall)

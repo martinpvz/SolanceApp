@@ -1,6 +1,9 @@
 package com.example.solanceapp.ui.screens
 
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.CompactText
 import androidx.compose.foundation.layout.aspectRatio
 import com.example.solanceapp.ui.components.aurora
@@ -46,7 +49,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -124,7 +126,7 @@ fun HomeScreen(
     plan: PlanningUiState = PlanningUiState(isLoading = false),
     planActions: HomePlanActions = HomePlanActions(),
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleResumeEffect(viewModel) {
         viewModel.onResume()
         onPauseOrDispose { }
@@ -163,7 +165,7 @@ fun HomeScreen(
                 )
             }
             UndoBar(plan.undo?.message, planActions.onUndo, { plan.undo?.let(planActions.onUndoTimeout) },
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp), id = plan.undo)
         }
     }
 }
@@ -349,16 +351,18 @@ private fun UsageBar(cards: List<CardWithStats>, limit: Double, modifier: Modifi
     val progress = rememberChartProgress(Unit)
     val segments = cards.filter { it.outstandingBalance > 0 }
         .map { cardAccent(it.card.customGradientId) to (it.outstandingBalance / limit).toFloat() }
-    val scale = 1f / segments.sumOf { it.second.toDouble() }.toFloat().coerceAtLeast(1f)
     val track = SolanceDesign.surfaceAlt
     Canvas(modifier.fillMaxWidth().height(10.dp)) {
         val r = CornerRadius(size.height / 2)
         drawRoundRect(track, cornerRadius = r)
         val gap = 2.dp.toPx()
+        // Cada tarjeta se ve aunque deba poco; si juntas no caben, se encogen todas por igual.
+        val widths = segments.map { (_, share) -> (size.width * share).coerceAtLeast(size.height) }
+        val fit = (size.width / widths.sum().coerceAtLeast(1f)).coerceAtMost(1f) * progress.value
         var x = 0f
-        segments.forEach { (color, share) ->
-            val w = (size.width * share * scale * progress.value).coerceAtLeast(size.height)
-            drawRoundRect(color, Offset(x, 0f), Size(w - gap, size.height), r)
+        segments.forEachIndexed { index, (color, _) ->
+            val w = widths[index] * fit
+            if (w > gap) drawRoundRect(color, Offset(x, 0f), Size(w - gap, size.height), CornerRadius(minOf(size.height, w - gap) / 2))
             x += w
         }
     }
@@ -449,7 +453,7 @@ private fun DashboardSummary.upcomingPayments(): List<DashboardCard> = cards
 @Composable
 private fun EmptyHome(onAddCardClick: () -> Unit, onOpenSettings: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 28.dp).padding(bottom = SolanceDesign.tabBarSpace),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).safeDrawingPadding().padding(horizontal = 28.dp).padding(bottom = SolanceDesign.tabBarSpace),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

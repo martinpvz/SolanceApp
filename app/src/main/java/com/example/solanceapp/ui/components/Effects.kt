@@ -42,6 +42,7 @@ fun animationsDisabled(): Boolean {
  */
 fun Modifier.aurora(first: () -> Color, second: () -> Color, strength: Float, shift: () -> Float = { 0f }) = drawBehind {
     val width = size.width
+    if (width <= 0f) return@drawBehind
     val area = Size(width, width * 1.35f)
     fun glow(color: Color, center: Offset, radius: Float, alpha: Float) = drawRect(
         Brush.radialGradient(0f to color.copy(alpha = alpha), .55f to color.copy(alpha = alpha * .32f), 1f to Color.Transparent,
@@ -80,7 +81,7 @@ fun Confetti(modifier: Modifier = Modifier) {
             val y = origin.y + sin(piece.angle) * reach * t * 1.7f + size.height * 1.05f * t * t
             val side = size.width * piece.size
             rotate(piece.spin * t, Offset(x, y)) {
-                drawRect(colors[piece.color], Offset(x - side / 2, y - side), Size(side, side * 1.9f), alpha = (1.6f - t * 1.6f).coerceIn(0f, 1f))
+                drawRect(colors[piece.color], Offset(x - side / 2, y - side), Size(side, side * 1.9f), alpha = (1.6f * (1f - t / (1f - piece.delay))).coerceIn(0f, 1f))
             }
         }
     }

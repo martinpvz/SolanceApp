@@ -141,12 +141,17 @@ class AllTransactionsViewModel @Inject constructor(
     fun updateFilters(filters: AllTransactionFilters) {
         // El texto se refleja al instante; la lista se filtra fuera del hilo principal.
         _uiState.update {
-            it.copy(filters = filters, hasActiveFilters = filters != AllTransactionFilters())
+            it.copy(filters = filters, hasActiveFilters = filters.narrows(it.kind))
         }
         refilter()
     }
 
-    fun selectKind(kind: MovementKind) = _uiState.update { it.copy(kind = kind) }
+    fun selectKind(kind: MovementKind) = _uiState.update { it.copy(kind = kind, hasActiveFilters = it.filters.narrows(kind)) }
+
+    /** El orden no esconde nada, y los pagos no tienen categoría. */
+    private fun AllTransactionFilters.narrows(kind: MovementKind): Boolean = copy(
+        sortBy = SortOption.DATE_DESC, selectedCategory = selectedCategory.takeIf { kind == MovementKind.PURCHASES },
+    ) != AllTransactionFilters()
 
     private fun refilter() {
         filterJob?.cancel()

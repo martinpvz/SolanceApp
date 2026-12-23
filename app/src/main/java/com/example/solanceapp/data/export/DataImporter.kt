@@ -3,7 +3,10 @@ package com.example.solanceapp.data.export
 import android.content.Context
 import android.net.Uri
 import com.example.solanceapp.data.repository.FinanceRepository
+import com.example.solanceapp.utils.BudgetCalculator
 import com.google.gson.Gson
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.solanceapp.utils.MoneyMath
@@ -82,7 +85,11 @@ class DataImporter(
 
                     repository.restorePlanning(
                         recurring = exportData.recurring.orEmpty().map { it.copy(cardId = cardIdMap.getValue(it.cardId)) },
-                        budgets = exportData.budgets.orEmpty(),
+                        // Lo que el respaldo ya traía rebasado no es una novedad: no se avisa.
+                        budgets = exportData.budgets.orEmpty().let { budgets ->
+                            val levels = BudgetCalculator.statuses(budgets, exportData.cards.flatMap { it.transactions }).associate { it.category to it.level }
+                            budgets.map { it.copy(alertedMonth = YearMonth.now().toString(), alertedLevel = levels[it.category] ?: 0) }
+                        },
                     )
 
                     ImportStats(
@@ -167,7 +174,15 @@ class DataImporter(
 
     private fun validatePlanning(exportData: ExportData) {
         val cardIds = exportData.cards.map { it.card.id }.toSet()
+        // Gson deja en null lo que falta en el archivo, aunque la clase no lo admita.
+        fun missing(vararg values: Any?) = values.any { it == null }
+        val oldest = LocalDate.of(2024, 1, 1).toEpochDay()
+        val latest = LocalDate.now().plusYears(5).toEpochDay()
         exportData.recurring.orEmpty().forEach {
+            require(!missing(it, it?.description, it?.category, it?.frequency)) { "Suscripción incompleta" }
+            // Una fecha disparatada registraría miles de cargos atrasados.
+            require(it.nextDate in oldest..latest) { "Suscripción con fecha inválida" }
+            require(it.description.isNotBlank()) { "Suscripción sin nombre" }
             require(it.cardId in cardIds) { "Una suscripción referencia una tarjeta inexistente" }
             require(MoneyMath.isValidPositiveMajor(it.amount) && it.anchorDay in 1..31) { "Suscripción inválida" }
         }

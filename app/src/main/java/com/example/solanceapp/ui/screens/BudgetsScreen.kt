@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +51,8 @@ import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
 import com.example.solanceapp.ui.theme.appear
+import com.example.solanceapp.ui.theme.navigationBarInset
+import com.example.solanceapp.ui.theme.screenInsets
 import com.example.solanceapp.ui.theme.springTap
 import com.example.solanceapp.utils.BudgetStatus
 import com.example.solanceapp.utils.FormatUtils
@@ -76,7 +77,7 @@ internal fun BudgetsContent(
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val free = TransactionCategories.categories.filter { category -> state.budgets.none { it.category == category } }
 
-    Column(Modifier.fillMaxSize().background(SolanceDesign.bg).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(SolanceDesign.bg).screenInsets()) {
         val month = FormatUtils.formatMonthYear(state.today.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
         SolTopBar("Presupuestos", onNavigateBack, subtitle = month.replaceFirstChar(Char::titlecase)) {
             if (free.isNotEmpty()) IconBtn(SolIcons.Add, "Agregar presupuesto", { picking = true })
@@ -87,7 +88,7 @@ internal fun BudgetsContent(
                 "Ponle un tope a tus gastos", "Elige una categoría y cuánto quieres gastar al mes. Te avisamos al llegar al 80% y cuando te pases.",
                 icon = SolIcons.Budget, actionLabel = "Agregar presupuesto", onAction = { picking = true },
             )
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 48.dp)) {
+            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 48.dp + navigationBarInset())) {
                 item(key = "ring") { BudgetRing(state.budgets, state.today.lengthOfMonth() - state.today.dayOfMonth + 1, Modifier.appear(0)) }
                 item(key = "list") {
                     Column(Modifier.appear(1).padding(top = 20.dp)) {
@@ -177,7 +178,7 @@ private fun BudgetSheet(
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CategoryBadge(category, size = 60.dp)
             AmountEntry(amount, "Tope al mes · llevas ${money(spent)}")
-            NumericKeypad({ handleKeypad(it, amount) { next -> amount = next } })
+            NumericKeypad({ handleKeypad(it, amount) { next -> if (MoneyMath.isValidInput(next)) amount = next } })
             BigButton(if (current == null) "Agregar presupuesto" else "Guardar cambios", { onSave(value) }, Modifier.fillMaxWidth(),
                 enabled = MoneyMath.isValidPositiveMajor(value))
             if (current != null) Box(Modifier.heightIn(min = 48.dp)) { TextLink("Quitar presupuesto", onDelete) }

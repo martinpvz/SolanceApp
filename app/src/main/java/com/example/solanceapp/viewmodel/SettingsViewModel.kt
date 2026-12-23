@@ -1,5 +1,7 @@
 package com.example.solanceapp.viewmodel
 
+import android.util.Log
+import com.example.solanceapp.data.repository.PlanningRepository
 import com.example.solanceapp.notification.PurchaseNotifier
 import android.content.Context
 import android.net.Uri
@@ -10,6 +12,7 @@ import com.example.solanceapp.data.export.DataImporter
 import com.example.solanceapp.data.model.UserProfile
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.notification.NotificationHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -28,7 +31,10 @@ data class SettingsUiState(
     val isImporting: Boolean = false,
     val error: String? = null,
     val successMessage: String? = null,
-    val exportedFileUri: Uri? = null
+    val exportedFileUri: Uri? = null,
+    /** Respaldo elegido y su contraseña, hasta que se confirma o se cancela. */
+    val importUri: Uri? = null,
+    val importPassword: String? = null,
 )
 
 @HiltViewModel
@@ -37,6 +43,7 @@ class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val notificationHelper: NotificationHelper,
     private val purchaseNotifier: PurchaseNotifier? = null,
+    private val planning: PlanningRepository? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState(isLoading = true))
@@ -62,6 +69,8 @@ class SettingsViewModel @Inject constructor(
                         )
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -74,6 +83,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun updateProfile(profile: UserProfile) {
+        if (_uiState.value.isSaving) return
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, error = null, successMessage = null) }
             try {
@@ -87,6 +97,8 @@ class SettingsViewModel @Inject constructor(
                         successMessage = "Perfil actualizado correctamente"
                     )
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -99,6 +111,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun exportData(password: String) {
+        if (_uiState.value.isExporting || _uiState.value.isImporting) return
         viewModelScope.launch {
             _uiState.update { 
                 it.copy(
@@ -129,6 +142,8 @@ class SettingsViewModel @Inject constructor(
                         }
                     }
                 )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -140,7 +155,21 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun chooseBackup(uri: Uri) = _uiState.update { it.copy(importUri = uri, importPassword = null) }
+
+    fun setImportPassword(password: String) = _uiState.update { it.copy(importPassword = password) }
+
+    fun cancelImport() = _uiState.update { it.copy(importUri = null, importPassword = null) }
+
+    fun confirmImport() {
+        val state = _uiState.value
+        val uri = state.importUri ?: return
+        cancelImport()
+        importData(uri, state.importPassword.orEmpty())
+    }
+
     fun importData(uri: Uri, password: String) {
+        if (_uiState.value.isExporting || _uiState.value.isImporting) return
         viewModelScope.launch {
             _uiState.update { 
                 it.copy(
@@ -156,6 +185,14 @@ class SettingsViewModel @Inject constructor(
                     // El respaldo reemplaza las tarjetas y sus ids: los recordatorios también.
                     previousCards.forEach { notificationHelper.cancelNotifications(it.id) }
                     repository.getAllCards().first().forEach(notificationHelper::scheduleNotification)
+                    // Los cargos que vencieron desde que se hizo el respaldo aparecen de una vez.
+                    try {
+                        planning?.processDue()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        Log.e("SettingsViewModel", "No se registraron los cargos pendientes", error)
+                    }
                 }
                 result.fold(
                     onSuccess = { stats ->
@@ -178,6 +215,8 @@ class SettingsViewModel @Inject constructor(
                         }
                     }
                 )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(

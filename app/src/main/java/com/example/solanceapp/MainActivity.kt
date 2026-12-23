@@ -1,17 +1,22 @@
 package com.example.solanceapp
 
+import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -24,8 +29,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -41,6 +48,7 @@ import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.LocalHideAmounts
 import com.example.solanceapp.ui.theme.SolanceAppTheme
 import com.example.solanceapp.ui.theme.accentColorFromName
+import com.example.solanceapp.utils.tryStart
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -102,7 +110,7 @@ class MainActivity : FragmentActivity() {
         if (flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) null else AppLink.routeOf(this)
 }
 
-class StartupPreferences(
+data class StartupPreferences(
     val theme: ThemeMode,
     val accent: String,
     val hideAmounts: Boolean,
@@ -139,20 +147,31 @@ fun SolanceApp(
     // Con el bloqueo apagado siempre se está dentro: encenderlo después no expulsa a nadie.
     LaunchedEffect(startup.biometrics) { if (!startup.biometrics) unlocked = true }
     var prompted by remember { mutableStateOf(false) }
+    var authenticating by remember { mutableStateOf(false) }
+    var noScreenLock by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val biometrics = remember { BiometricAuthManager(activity) }
     val locked = startup.biometrics && !unlocked
 
-    val authenticate = {
+    fun authenticate() {
         prompted = true
         error = null
+        noScreenLock = activity.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == false
+        if (noScreenLock) {
+            // Sin huella ni PIN no hay con qué comprobar quién es: se pide poner uno.
+            error = "Tu teléfono ya no tiene bloqueo de pantalla. Actívalo para abrir Solance."
+            return
+        }
+        authenticating = true
         biometrics.authenticate(
             activity = activity,
             title = "Desbloquear Solance",
             subtitle = "Confirma que eres tú",
-            negativeButtonText = "Cancelar",
-            onSuccess = { unlocked = true; error = null },
+            onSuccess = { authenticating = false; unlocked = true; error = null },
             onError = { code, message ->
+                authenticating = false
+                // Lo canceló Android (por ejemplo, al salir de la app): se vuelve a pedir al regresar.
+                if (code == BiometricPrompt.ERROR_CANCELED) prompted = false
                 val canceled = code == BiometricPrompt.ERROR_USER_CANCELED ||
                     code == BiometricPrompt.ERROR_NEGATIVE_BUTTON || code == BiometricPrompt.ERROR_CANCELED
                 error = if (canceled) null else message
@@ -164,11 +183,16 @@ fun SolanceApp(
     // Se bloquea al dejar de verse, no cuando un diálogo del sistema pausa la app.
     LifecycleStartEffect(startup.biometrics) {
         onStopOrDispose {
-            if (startup.biometrics && !activity.isChangingConfigurations) { unlocked = false; prompted = false }
+            if (startup.biometrics && !activity.isChangingConfigurations) {
+                unlocked = false
+                // Pedir el PIN también detiene la app en Android 9 y 10: esa pregunta sigue abierta.
+                if (!authenticating) prompted = false
+            }
         }
     }
     LifecycleResumeEffect(locked) {
-        if (locked && !prompted) authenticate()
+        // Se leen los estados del momento: el resultado del PIN llega justo antes de reanudar.
+        if (startup.biometrics && !unlocked && !prompted) authenticate()
         onPauseOrDispose { }
     }
 
@@ -179,16 +203,32 @@ fun SolanceApp(
     }
     LaunchedEffect(linkedRoute, gate) {
         if (linkedRoute != null && gate == Gate.OPEN) {
-            navController.navigate(linkedRoute)
+            navController.navigate(linkedRoute) { launchSingleTop = true }
             onLinkOpened()
         }
     }
 
-    AnimatedContent(gate, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "gate") { current ->
+    // Al bloquear, lo que había (con sus ventanas y diálogos) se quita del todo, pero se recuerda:
+    // así vuelve igual al desbloquear y no se pierde el archivo que se estaba eligiendo.
+    val saved = rememberSaveableStateHolder()
+    AnimatedContent(gate, transitionSpec = {
+        // Sin fundido al bloquear: durante la animación se seguirían viendo los saldos.
+        if (targetState == Gate.LOCKED) EnterTransition.None togetherWith ExitTransition.None else fadeIn() togetherWith fadeOut()
+    }, label = "gate") { current ->
         when (current) {
-            Gate.LOCKED -> BiometricLockScreen(authenticate, error)
+            Gate.LOCKED -> BiometricLockScreen(
+                onAuthenticate = {
+                    if (noScreenLock) activity.tryStart(Intent(Settings.ACTION_SECURITY_SETTINGS), Intent(Settings.ACTION_SETTINGS))
+                    authenticate()
+                }, error, if (noScreenLock) "Abrir ajustes del teléfono" else "Desbloquear",
+            )
             Gate.ONBOARDING -> OnboardingScreen { scope.launch { preferencesRepository.setOnboardingSeen(true) } }
-            Gate.OPEN -> SolanceNavGraph(navController, preferencesRepository)
+            Gate.OPEN -> saved.SaveableStateProvider("app") {
+                // Se deja de dibujar en cuanto se bloquea, sin esperar a la siguiente composición.
+                Box(Modifier.drawWithContent { if (!startup.biometrics || unlocked) drawContent() }) {
+                    SolanceNavGraph(navController, preferencesRepository)
+                }
+            }
         }
     }
 }

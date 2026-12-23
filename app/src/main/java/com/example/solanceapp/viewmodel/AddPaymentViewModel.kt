@@ -1,6 +1,7 @@
 package com.example.solanceapp.viewmodel
 
 import com.example.solanceapp.data.model.CreditCard
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -16,6 +17,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
@@ -130,6 +132,8 @@ class AddPaymentViewModel @Inject constructor(
                 repository.getTransactionsByCard(cardId),
                 repository.getPaymentsByCard(cardId),
             ) { _, _ -> repository.calculateCardFinancialSnapshot(cardId) }
+                // Por ejemplo, si la tarjeta se borró mientras se calculaba.
+                .catch { error -> _uiState.update { it.copy(error = error.message ?: "No se pudo calcular el saldo") } }
                 .collect { financials ->
                     applyFinancials(financials)
                 }
@@ -161,6 +165,7 @@ class AddPaymentViewModel @Inject constructor(
                 repository.getTransactionsByCard(cardId),
                 repository.getPaymentsByCard(cardId),
             ) { transaction, transactions, payments -> Triple(transaction, transactions, payments) }
+                .catch { error -> _uiState.update { it.copy(error = error.message ?: "No se pudo cargar la compra") } }
                 .collect { (transaction, transactions, payments) ->
                     if (transaction != null) {
                         updateTransactionState(transaction, transactions, payments)
@@ -264,9 +269,12 @@ class AddPaymentViewModel @Inject constructor(
     fun updateAmount(value: String) {
         if (_uiState.value.isLoading || _uiState.value.isSaved || !isValidInput(value)) return
         _uiState.update {
+            // Con otro importe ya no se paga "este mes": la opción marcada debe decir lo que se va a pagar.
+            val custom = it.isInstallmentTransaction || it.paymentMode == PaymentMode.CUSTOM_AMOUNT
             it.copy(
                 amount = value,
-                customAmount = if (it.paymentMode == PaymentMode.CUSTOM_AMOUNT) value else it.customAmount,
+                paymentMode = if (custom) PaymentMode.CUSTOM_AMOUNT else it.paymentMode,
+                customAmount = if (custom) value else it.customAmount,
             )
         }
     }
@@ -277,6 +285,7 @@ class AddPaymentViewModel @Inject constructor(
 
     fun savePayment() {
         val state = _uiState.value
+        if (state.isLoading || state.isSaved) return
         if (isEdit && state.paymentId == null) {
             _uiState.update { it.copy(error = "No se puede editar un pago inexistente") }
             return
@@ -347,6 +356,8 @@ class AddPaymentViewModel @Inject constructor(
                     )
                 )
                 _uiState.update { it.copy(isLoading = false, isSaved = true) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(
@@ -368,13 +379,20 @@ class AddPaymentViewModel @Inject constructor(
                         amount = formatInputAmount(payment.amount),
                         notes = payment.notes,
                         paymentDate = payment.date,
-                        originalAmount = payment.amount,
+                        // Un pago con fecha futura todavía no se descuenta del saldo: no hay nada que devolverle.
+                        originalAmount = if (payment.date <= System.currentTimeMillis()) payment.amount else 0.0,
                         isTransactionPayment = payment.transactionId != null,
                         targetTransactionId = payment.transactionId,
                     )
                 }
                 payment.transactionId?.let(::observeTransaction)
-                applyFinancials(repository.calculateCardFinancialSnapshot(cardId))
+                try {
+                    applyFinancials(repository.calculateCardFinancialSnapshot(cardId))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    _uiState.update { it.copy(error = error.message ?: "No se pudo calcular el saldo") }
+                }
             } else {
                 _uiState.update { it.copy(error = "El pago ya no existe") }
             }
@@ -388,9 +406,7 @@ class AddPaymentViewModel @Inject constructor(
     fun clearError() = _uiState.update { it.copy(error = null) }
 
     private fun isValidInput(value: String): Boolean {
-        if (value.isEmpty()) return true
-        if (!value.matches(Regex("\\d{0,9}(?:\\.\\d{0,2})?"))) return false
-        return value.toDoubleOrNull()?.isFinite() == true
+        return value.isEmpty() || MoneyMath.isValidInput(value) && value.toDoubleOrNull()?.isFinite() == true
     }
 
     private fun formatInputAmount(value: Double): String = "%.2f".format(java.util.Locale.US, value)

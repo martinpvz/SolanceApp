@@ -9,13 +9,6 @@
 -renamesourcefileattribute SourceFile
 
 # ===================================================
-# JETPACK COMPOSE
-# ===================================================
--keep class androidx.compose.** { *; }
--keep @androidx.compose.runtime.Composable class * { *; }
--keep @androidx.compose.runtime.Stable class * { *; }
-
-# ===================================================
 # ROOM DATABASE
 # ===================================================
 # Mantener entidades de Room
@@ -34,16 +27,6 @@
 # KOTLIN & COROUTINES
 # ===================================================
 -keepattributes *Annotation*, InnerClasses
--dontnote kotlinx.serialization.SerializationKt
-
--keep,includedescriptorclasses class com.example.solanceapp.**$$serializer { *; }
--keepclassmembers class com.example.solanceapp.** {
-    *** Companion;
-}
--keepclasseswithmembers class com.example.solanceapp.** {
-    kotlinx.serialization.KSerializer serializer(...);
-}
-
 # Coroutines
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
@@ -54,13 +37,8 @@
 -keepattributes Signature
 -keepattributes *Annotation*
 -dontwarn sun.misc.**
--keep class com.google.gson.** { *; }
--keep class * implements com.google.gson.TypeAdapter
--keep class * implements com.google.gson.TypeAdapterFactory
--keep class * implements com.google.gson.JsonSerializer
--keep class * implements com.google.gson.JsonDeserializer
-
-# Mantener modelos de datos para serialización
+# Compose, Gson, Hilt y Biometric ya traen sus propias reglas dentro de cada biblioteca.
+# Lo propio sí hay que conservarlo: los respaldos se leen y escriben por el nombre de cada campo.
 -keep class com.example.solanceapp.data.model.** { *; }
 -keep class com.example.solanceapp.data.export.** { *; }
 
@@ -75,26 +53,6 @@
 }
 
 # ===================================================
-# PARCELIZE
-# ===================================================
--keep class * implements android.os.Parcelable {
-    public static final ** CREATOR;
-}
-
-# ===================================================
-# BIOMETRIC
-# ===================================================
--keep class androidx.biometric.** { *; }
-
-# ===================================================
-# HILT
-# ===================================================
--keep class dagger.hilt.** { *; }
--keep class javax.inject.** { *; }
--keep class * extends dagger.hilt.android.internal.managers.ViewComponentManager$FragmentContextWrapper { *; }
--keep @dagger.hilt.android.lifecycle.HiltViewModel class * { *; }
-
-# ===================================================
 # NOTIFICATION LISTENER SERVICE
 # ===================================================
 # Mantener el servicio de detección de notificaciones bancarias
@@ -105,8 +63,6 @@
     public <methods>;
     public <init>(...);
 }
-
-# Mantener DetectedTransaction (Parcelable)
 
 # ===================================================
 # REFLECTION & NATIVE METHODS

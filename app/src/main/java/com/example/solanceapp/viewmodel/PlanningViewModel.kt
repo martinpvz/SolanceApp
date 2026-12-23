@@ -130,7 +130,21 @@ class PlanningViewModel @Inject constructor(
 
     fun clearUndo(action: UndoAction) = _uiState.update { if (it.undo == action) it.copy(undo = null) else it }
 
-    fun acceptSuggestion(item: RecurringItem) = act { planning.saveRecurring(item.expense) }
+    private val accepted = mutableSetOf<Pair<Long, String>>()
+
+    fun acceptSuggestion(item: RecurringItem) {
+        // La sugerencia tarda un instante en irse de la lista: un segundo toque no debe crear otra igual.
+        val key = item.expense.cardId to "${item.expense.description}|${item.expense.amount}"
+        if (!accepted.add(key)) return
+        act {
+            try {
+                planning.saveRecurring(item.expense)
+            } catch (error: Exception) {
+                accepted -= key
+                throw error
+            }
+        }
+    }
 
     fun dismissSuggestion(item: RecurringItem) = act {
         preferences.dismissSuggestion(RecurringPlanner.suggestionKey(item.expense.description))

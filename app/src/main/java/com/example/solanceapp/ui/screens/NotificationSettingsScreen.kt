@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.SolIcons
 import android.Manifest
 import android.app.Activity
@@ -27,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,12 +52,20 @@ import com.example.solanceapp.ui.components.SolSurface
 import com.example.solanceapp.ui.components.SolToggle
 import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.theme.SolanceDesign
+import com.example.solanceapp.utils.tryStart
 import com.example.solanceapp.viewmodel.CardViewModel
 
 @Composable
 fun NotificationSettingsScreen(viewModel: CardViewModel, onNavigateBack: () -> Unit) {
-    val cards by viewModel.allCards.collectAsState()
-    val error by viewModel.error.collectAsState()
+    val loaded by viewModel.allCards.collectAsStateWithLifecycle()
+    val cards = loaded.orEmpty()
+    val context = LocalContext.current
+    var allowed by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
+    LifecycleResumeEffect(Unit) {
+        allowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        onPauseOrDispose { }
+    }
+    val error by viewModel.error.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<CreditCard?>(null) }
     var editingAll by remember { mutableStateOf(false) }
 
@@ -67,8 +75,8 @@ fun NotificationSettingsScreen(viewModel: CardViewModel, onNavigateBack: () -> U
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "permission") { PermissionNotice() }
-            if (cards.isEmpty()) item(key = "empty") {
+            if (!allowed) item(key = "permission") { PermissionNotice { allowed = it } }
+            if (loaded?.isEmpty() == true) item(key = "empty") {
                 MessageState("Sin tarjetas", "Agrega una tarjeta para recibir avisos de corte y de pago.", icon = SolIcons.Card)
             }
             items(cards, key = { it.id }) { card ->
@@ -118,24 +126,18 @@ private fun reminderSummary(card: CreditCard): String {
 }
 
 @Composable
-private fun PermissionNotice() {
+private fun PermissionNotice(onResult: (Boolean) -> Unit) {
     val context = LocalContext.current
-    var allowed by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
     val openSettings = {
-        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        context.tryStart(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName), Intent(Settings.ACTION_SETTINGS))
     }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        allowed = granted
+        onResult(granted)
         // Si Android ya no vuelve a preguntar, el único camino es la pantalla de permisos.
         if (!granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             (context as? Activity)?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == false
         ) openSettings()
     }
-    LifecycleResumeEffect(Unit) {
-        allowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
-        onPauseOrDispose { }
-    }
-    if (allowed) return
     SolSurface(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Los avisos están apagados", color = SolanceDesign.warning, style = MaterialTheme.typography.titleLarge)

@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import com.example.solanceapp.ui.components.MerchantBadge
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
@@ -57,6 +60,7 @@ import com.example.solanceapp.ui.components.TextLink
 import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolanceDesign
+import com.example.solanceapp.ui.theme.accentInk
 import com.example.solanceapp.ui.theme.appear
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.InstallmentManager
@@ -129,7 +133,7 @@ fun TransactionDetailScreen(
     paymentToDelete?.let { payment ->
         ConfirmDialog(
             title = "¿Eliminar este pago?",
-            message = "El saldo de la tarjeta subirá ${FormatUtils.formatCurrency(payment.amount)}.",
+            message = "El saldo de la tarjeta subirá ${money(payment.amount)}.",
             confirmLabel = "Eliminar", destructive = true,
             onConfirm = { viewModel.deletePayment(payment.id); paymentToDelete = null },
             onDismiss = { paymentToDelete = null },
@@ -166,7 +170,7 @@ private fun BalancePanel(
                 else Text(money(state.remainingAmount), color = SolanceDesign.text, style = MaterialTheme.typography.headlineSmall)
             }
             ProgressBar(if (transaction.amount > 0) (state.totalPaid / transaction.amount).toFloat() else 0f,
-                Modifier.fillMaxWidth(), color = if (paid) SolanceDesign.positive else LocalAccent.current)
+                Modifier.fillMaxWidth(), color = if (paid) SolanceDesign.positive else accentInk)
             if (state.linkedPaid > 0.0) MetricLine("Pagos a esta compra", money(state.linkedPaid))
             if (state.generalPaid > 0.0) {
                 MetricLine("Cubierto por pagos generales", money(state.generalPaid))
@@ -204,19 +208,20 @@ private fun InstallmentTimeline(transaction: Transaction, totalPaid: Double, mod
                 val target = InstallmentManager.getInstallmentTargetAmount(transaction, index + 1)
                 val done = MoneyMath.toMinor(amount) >= MoneyMath.toMinor(target)
                 val next = index == paidMonths
-                val accent = LocalAccent.current
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.width(2.dp).height(8.dp).background(
+                val accent = accentInk
+                // La línea crece con el texto para no cortarse entre un mes y otro.
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(Modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.width(2.dp).weight(1f).heightIn(min = 8.dp).background(
                             if (index == 0) SolanceDesign.surface else if (index <= paidMonths) accent else SolanceDesign.lineStrong))
                         Box(
                             Modifier.size(24.dp).clip(CircleShape).background(if (done) accent else SolanceDesign.surfaceAlt),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (done) Icon(SolIcons.Check, "Pagada", Modifier.size(14.dp), tint = SolanceDesign.onAccent)
+                            if (done) Icon(SolIcons.Check, "Pagada", Modifier.size(14.dp), tint = SolanceDesign.onColor(accent))
                             else Text("${index + 1}", color = SolanceDesign.text, style = MaterialTheme.typography.labelSmall)
                         }
-                        Box(Modifier.width(2.dp).height(8.dp).background(
+                        Box(Modifier.width(2.dp).weight(1f).heightIn(min = 8.dp).background(
                             if (index == applied.lastIndex) SolanceDesign.surface else if (done) accent else SolanceDesign.lineStrong))
                     }
                     Text(if (next) "Mes ${index + 1} · sigue" else "Mes ${index + 1}", Modifier.weight(1f),

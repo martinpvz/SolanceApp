@@ -1,5 +1,44 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.1.3 (23 de diciembre, 2026)
+
+Corrige lo encontrado en la auditoría de la 2.1.2.
+
+### Bloqueo y estabilidad
+- El bloqueo acepta huella, rostro o el PIN del teléfono: borrar las huellas ya no deja a nadie fuera de sus datos.
+- Al bloquear, los saldos se quitan al instante, también los de ventanas abiertas; al desbloquear se regresa a la misma pantalla.
+- Borrar una tarjeta o una compra mientras se consulta ya no cierra la app. Un archivo de preferencias dañado tampoco.
+- Con el teléfono bloqueado no se pueden guardar compras desde la notificación, y «Ocultar montos» también aplica ahí y en los avisos de confirmación.
+
+### Detección de compras
+- El banco y la cartera se unen sin importar cuál avise primero; dos comercios distintos con el mismo importe ya no se mezclan.
+- «Tacos El Paisa» y «Tacos Don Pepe» ya no se confunden por compartir el giro.
+- Lee importes como «$1.000», «$12.5» y en euros, e ignora promociones como «Compra desde $500 y gana…».
+- Las apps de DiDi, Liverpool y Sears solo cuentan cuando el aviso nombra la tarjeta.
+- Una compra guardada desde su aviso no se puede guardar otra vez desde el formulario.
+- Un aviso descartado, o de otra tarjeta, ya no impide registrar una suscripción.
+
+### Dinero y formularios
+- Al editar una compra, el crédito restante ya no suma dos veces el cargo original.
+- Cambiar el día de corte o de pago vuelve a repartir las mensualidades ya pagadas.
+- Escribir otro monto en una compra a meses lo marca como «Otro monto».
+- Un tope de presupuesto con demasiadas cifras ya no cierra la app.
+- Se aceptan nombres de tarjeta cortos, como «Nu».
+- Dos planes del mismo servicio (por ejemplo, dos de Apple) se sugieren por separado.
+- Los respaldos con suscripciones incompletas o fechas imposibles se rechazan antes de tocar los datos.
+
+### Diseño y uso
+- El teclado de Android ya no tapa los formularios.
+- Los montos largos se ajustan al espacio en vez de cortarse, y las pantallas respetan la cámara y los botones de Android en horizontal.
+- Texto e iconos legibles sobre cualquier color de comercio, tarjeta o botón.
+- Cambiar de mes en Análisis conserva el lugar y el rango elegido.
+- Los interruptores de Ajustes aparecen ya en su posición y «Sin tarjetas» no se asoma antes de cargar.
+- Icono temático de Android 13 con la silueta de la marca.
+
+### Rendimiento
+- El sensor de la tarjeta solo trabaja mientras se ve el frente, y su reflejo ya no crea objetos en cada cuadro.
+- Reglas de ofuscación más precisas y sin las bibliotecas que no se usaban. Biometric pasa a la versión estable 1.1.0.
+
 ## Versión 2.1.2 (22 de diciembre, 2026)
 
 - Probada con avisos reales de Openbank, BBVA, Nu, Amex y Google Wallet.

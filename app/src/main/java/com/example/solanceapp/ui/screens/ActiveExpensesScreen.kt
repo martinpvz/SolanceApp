@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.layout.heightIn
+import com.example.solanceapp.ui.components.DialogSystemBars
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -102,7 +104,7 @@ internal fun ActiveExpensesSection(
 private fun ActiveExpensePreviewRow(expense: ActiveExpense, card: CreditCard?, onClick: (Long, Long) -> Unit) {
     val tx = expense.transaction
     Row(
-        Modifier.fillMaxWidth().height(84.dp).testTag("active-preview-${tx.id}")
+        Modifier.fillMaxWidth().heightIn(min = 84.dp).testTag("active-preview-${tx.id}")
             .springTap { onClick(tx.cardId, tx.id) }.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -157,7 +159,7 @@ private fun ExpenseRow(expense: ActiveExpense, card: CreditCard?, onClick: (Long
         cardAccent = cardAccent(card?.customGradientId), cardLast4 = card?.lastFourDigits.orEmpty(),
         isMsi = tx.isInstallment,
         msiPaid = InstallmentManager.fullyPaidMonths(tx, (tx.amount - expense.remaining).coerceAtLeast(0.0)),
-        msiMonths = tx.installmentMonths, showCard = false,
+        msiMonths = tx.installmentMonths, showCard = false, isReserved = tx.markedAsPaid,
         onClick = { onClick(tx.cardId, tx.id) },
     )
 }
@@ -172,6 +174,7 @@ private fun ActiveExpensesPage(
 ) {
     val visible = groups.filter { selectedCard == null || it.id == selectedCard }
     Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        DialogSystemBars()
         Column(Modifier.fillMaxSize().background(SolanceDesign.bg).safeDrawingPadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),

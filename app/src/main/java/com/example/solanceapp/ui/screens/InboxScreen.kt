@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -22,13 +21,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,10 +49,13 @@ import com.example.solanceapp.ui.components.cardAccent
 import com.example.solanceapp.ui.components.tick
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.appear
+import com.example.solanceapp.ui.theme.navigationBarInset
+import com.example.solanceapp.ui.theme.screenInsets
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.viewmodel.PendingPurchase
 import com.example.solanceapp.viewmodel.PlanningViewModel
 import com.example.solanceapp.viewmodel.PlanningUiState
+import kotlinx.coroutines.delay
 
 @Composable
 fun InboxScreen(viewModel: PlanningViewModel, onNavigateBack: () -> Unit, onReview: (Long) -> Unit, onOpenSettings: () -> Unit) {
@@ -73,7 +78,7 @@ internal fun InboxContent(
     onOpenSettings: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().screenInsets()) {
             SolTopBar("Por revisar", onNavigateBack, subtitle = when (state.pending.size) {
                 0 -> null
                 1 -> "1 compra detectada"
@@ -86,7 +91,7 @@ internal fun InboxContent(
                     icon = SolIcons.Inbox, actionLabel = "Configurar detección", onAction = onOpenSettings,
                 )
                 else -> LazyColumn(
-                    Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 100.dp),
+                    Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 100.dp + navigationBarInset()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(state.pending, key = { it.purchase.id }) { item ->
@@ -99,7 +104,7 @@ internal fun InboxContent(
                 }
             }
         }
-        UndoBar(state.undo?.message, onUndo, onUndoTimeout, Modifier.align(Alignment.BottomCenter))
+        UndoBar(state.undo?.message, onUndo, onUndoTimeout, Modifier.align(Alignment.BottomCenter), id = state.undo)
     }
 }
 
@@ -107,18 +112,25 @@ internal fun InboxContent(
 private fun PendingCard(item: PendingPurchase, modifier: Modifier, onReview: () -> Unit, onSave: () -> Unit, onDismiss: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val latest by rememberUpdatedState(item)
+    val save by rememberUpdatedState(onSave)
+    val dismiss by rememberUpdatedState(onDismiss)
+    val density = LocalDensity.current
     // Una posible repetida nunca se guarda con un gesto: hay que decidirlo con el botón.
     val swipeSaves = item.canSave && item.duplicateOf == null
-    val swipe = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
+    // No se guarda con la lista: una compra que vuelve con Deshacer debe volver en su sitio.
+    val swipe = remember {
+        SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, density, { value ->
             when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> (latest.canSave && latest.duplicateOf == null).also { if (it) { haptics.tick(); onSave() } }
-                SwipeToDismissBoxValue.EndToStart -> true.also { haptics.tick(); onDismiss() }
+                SwipeToDismissBoxValue.StartToEnd -> (latest.canSave && latest.duplicateOf == null).also { if (it) { haptics.tick(); save() } }
+                SwipeToDismissBoxValue.EndToStart -> true.also { haptics.tick(); dismiss() }
                 SwipeToDismissBoxValue.Settled -> true
             }
-        },
-        positionalThreshold = { it * .4f },
-    )
+        }, { it * .4f })
+    }
+    // Si no se pudo guardar, la tarjeta regresa en lugar de quedarse en blanco.
+    LaunchedEffect(swipe.currentValue) {
+        if (swipe.currentValue != SwipeToDismissBoxValue.Settled) { delay(1_200); swipe.reset() }
+    }
     SwipeToDismissBox(
         swipe, enableDismissFromStartToEnd = swipeSaves, modifier = modifier.clip(RoundedCornerShape(SolanceDesign.radius)),
         backgroundContent = {
@@ -134,7 +146,7 @@ private fun PendingCard(item: PendingPurchase, modifier: Modifier, onReview: () 
                 Modifier.fillMaxSize().background(color).padding(horizontal = 26.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (saving) Arrangement.Start else Arrangement.End,
             ) {
-                val ink = if (SolanceDesign.contrast(androidx.compose.ui.graphics.Color.White, color) >= 3f) androidx.compose.ui.graphics.Color.White else SolanceDesign.onAccent
+                val ink = SolanceDesign.onColor(color)
                 Icon(if (saving) SolIcons.Check else SolIcons.Delete, null, Modifier.size(26.dp), tint = ink)
             }
         },

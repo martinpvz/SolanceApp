@@ -19,6 +19,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,9 +39,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -118,21 +129,48 @@ fun Modifier.springTap(
         )
 }
 
+/** Espacio de arriba y de los lados: barra de estado, cámara y, de lado, los botones de Android. */
+@Composable
+fun Modifier.screenInsets(): Modifier =
+    windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+
+/** Alto de la barra de navegación de Android, para que lo último de una lista no quede debajo. */
+@Composable
+fun navigationBarInset(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+/** Reduce el contenido lo justo para que quepa, en lugar de cortarlo. Nunca lo agranda. */
+fun Modifier.shrinkToFit(): Modifier = layout { measurable, constraints ->
+    val content = measurable.measure(Constraints())
+    val fit = minOf(
+        1f,
+        if (constraints.hasBoundedWidth && content.width > 0) constraints.maxWidth / content.width.toFloat() else 1f,
+        if (constraints.hasBoundedHeight && content.height > 0) constraints.maxHeight / content.height.toFloat() else 1f,
+    )
+    val width = (content.width * fit).toInt().coerceIn(constraints.minWidth, constraints.maxWidth)
+    val height = (content.height * fit).toInt().coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(width, height) {
+        content.placeWithLayer(0, 0) {
+            scaleX = fit; scaleY = fit
+            transformOrigin = TransformOrigin(0f, 0f)
+        }
+    }
+}
+
 /**
  * Inclinación del teléfono entre -1 y 1. Solo escucha el sensor con la pantalla activa y
  * respeta la opción del sistema de quitar animaciones.
  */
 @Composable
-fun rememberDeviceTilt(): State<Offset> {
+fun rememberDeviceTilt(enabled: Boolean = true): State<Offset> {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val tilt = remember { mutableStateOf(Offset.Zero) }
-    DisposableEffect(context, owner) {
+    DisposableEffect(context, owner, enabled) {
         val animationsOff = Settings.Global.getFloat(
             context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
         ) == 0f
         val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        val sensor = if (animationsOff) null else manager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+        val sensor = if (animationsOff || !enabled) null else manager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 val target = Offset(

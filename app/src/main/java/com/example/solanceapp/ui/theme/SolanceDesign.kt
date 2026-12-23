@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.util.concurrent.ConcurrentHashMap
 
 /** Color de acento elegido en Ajustes. */
 val LocalAccent = compositionLocalOf { SolLime }
@@ -56,8 +57,21 @@ object SolanceDesign {
     /** Espacio que ocupa la barra inferior flotante, para que nada quede debajo. */
     val tabBarSpace: Dp = 104.dp
 
+    /** Tinta para lo que va encima de [color]: blanca si se lee bien, y si no la oscura. */
+    fun onColor(color: Color, minContrast: Float = 3f): Color {
+        val white = contrast(Color.White, color)
+        return if (white >= minContrast || white >= contrast(SolOnAccent, color)) Color.White else SolOnAccent
+    }
+
+    private data class InkKey(val color: Color, val surface: Color, val minContrast: Float)
+    private val inks = ConcurrentHashMap<InkKey, Color>()
+
     /** Versión legible de un color sobre la superficie actual (texto, iconos y trazos). */
-    fun ink(color: Color, minContrast: Float = 4.5f): Color {
+    fun ink(color: Color, minContrast: Float = 4.5f): Color =
+        // Se pide en cada dibujo y son pocos colores: se calcula una sola vez.
+        inks.getOrPut(InkKey(color, surface, minContrast)) { readable(color, minContrast) }
+
+    private fun readable(color: Color, minContrast: Float): Color {
         val target = if (isDark) Color.White else Color.Black
         var result = color
         var step = 0f

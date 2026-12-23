@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -50,6 +49,7 @@ import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.components.handleKeypad
 import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.SolanceDesign
+import com.example.solanceapp.ui.theme.screenInsets
 import com.example.solanceapp.ui.theme.springTap
 import com.example.solanceapp.viewmodel.SubscriptionViewModel
 
@@ -63,7 +63,7 @@ fun SubscriptionFormScreen(viewModel: SubscriptionViewModel, onNavigateBack: () 
     val gutter = Modifier.padding(horizontal = 20.dp)
 
     Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().screenInsets()) {
             SolTopBar(if (viewModel.isEdit) "Editar suscripción" else "Nueva suscripción", onNavigateBack) {
                 if (viewModel.isEdit) IconBtn(SolIcons.Delete, "Eliminar suscripción", { confirmDelete = true })
             }

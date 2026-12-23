@@ -7,7 +7,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt.android)
-    id("kotlin-parcelize")
 }
 
 // ===================================================
@@ -40,8 +39,8 @@ android {
         applicationId = "com.nodo.solance"
         minSdk = 28
         targetSdk = 36
-        versionCode = 42
-        versionName = "2.1.2"
+        versionCode = 43
+        versionName = "2.1.3"
 
         testInstrumentationRunner = "com.example.solanceapp.HiltTestRunner"
 
@@ -132,9 +131,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     
-    // Coil for images
-    implementation(libs.coil.compose)
-
     // DataStore
     implementation(libs.androidx.datastore.preferences)
 

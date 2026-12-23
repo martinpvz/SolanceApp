@@ -41,4 +41,9 @@ class MoneyMathTest {
             InstallmentManager.nextUnpaidMonthAmounts(transaction, 66.67),
         )
     }
+
+    @Test fun `only amounts that can be saved are accepted while typing`() {
+        listOf("", "0", "12.", "999999999.99").forEach { org.junit.Assert.assertTrue(it, MoneyMath.isValidInput(it)) }
+        listOf("1234567890", "1.234", "1.2.3", "-5", "9".repeat(400)).forEach { org.junit.Assert.assertFalse(it, MoneyMath.isValidInput(it)) }
+    }
 }

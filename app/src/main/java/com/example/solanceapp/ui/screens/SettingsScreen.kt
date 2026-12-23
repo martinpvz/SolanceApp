@@ -1,8 +1,8 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.categoryAccent
 import com.example.solanceapp.ui.components.SolIcons
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,7 +31,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,16 +62,18 @@ import com.example.solanceapp.ui.components.SolSurface
 import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.SolanceDesign
+import com.example.solanceapp.ui.theme.screenInsets
 import com.example.solanceapp.utils.BankPurchaseParser
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.NotificationListenerChecker
 import com.example.solanceapp.utils.ParsedBankPurchase
+import com.example.solanceapp.utils.tryStart
 import com.example.solanceapp.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
 
 private const val PRIVACY_URL = "https://solance-privacidad.philustrar.chatgpt.site"
 
-private enum class SettingsDialog { EXPORT, IMPORT_PASSWORD, IMPORT_CONFIRM, DETECTION_ACCESS, DETECTION_TEST }
+private enum class SettingsDialog { EXPORT, DETECTION_ACCESS, DETECTION_TEST }
 
 @Composable
 fun SettingsScreen(
@@ -88,18 +88,16 @@ fun SettingsScreen(
     onNavigateToSubscriptions: () -> Unit = {},
     onNavigateToBudgets: () -> Unit = {},
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val themeMode by preferencesRepository.themeModeFlow.collectAsState(ThemeMode.SYSTEM)
-    val hideAmounts by preferencesRepository.hideAmountsFlow.collectAsState(false)
-    val biometricEnabled by preferencesRepository.biometricEnabledFlow.collectAsState(false)
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val themeMode by preferencesRepository.themeModeFlow.collectAsStateWithLifecycle(null)
+    val hideAmounts by preferencesRepository.hideAmountsFlow.collectAsStateWithLifecycle(null)
+    val biometricEnabled by preferencesRepository.biometricEnabledFlow.collectAsStateWithLifecycle(null)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var dialog by rememberSaveable { mutableStateOf<SettingsDialog?>(null) }
-    var importUri by remember { mutableStateOf<Uri?>(null) }
-    var importPassword by remember { mutableStateOf("") }
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) { importUri = uri; dialog = SettingsDialog.IMPORT_PASSWORD }
+        if (uri != null) viewModel.chooseBackup(uri)
     }
     val biometrics = remember { BiometricAuthManager(context) }
 
@@ -116,7 +114,7 @@ fun SettingsScreen(
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(share, "Guardar respaldo"))
+            if (!context.tryStart(Intent.createChooser(share, "Guardar respaldo"))) snackbar.showSnackbar("No hay una app para guardar el respaldo")
             viewModel.consumeExportedFile()
         }
     }
@@ -124,9 +122,10 @@ fun SettingsScreen(
     val detection = rememberDetection(preferencesRepository)
 
     Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().screenInsets()) {
             SolTopBar("Ajustes", onBack = if (showBack) onNavigateBack else null)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            // Los interruptores se dibujan ya en su posición, no apagados y luego encendidos.
+            if (themeMode != null && hideAmounts != null && biometricEnabled != null && detection.ready) Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 val profile = state.userProfile
                 ProfileCard(
                     listOfNotNull(profile?.nombre, profile?.apellidos).filter { it.isNotBlank() }.joinToString(" "),
@@ -143,14 +142,14 @@ fun SettingsScreen(
                         value = when (themeMode) {
                             ThemeMode.LIGHT -> "Claro"
                             ThemeMode.DARK -> "Oscuro"
-                            ThemeMode.SYSTEM -> "Automático"
+                            else -> "Automático"
                         }, onClick = onNavigateToTheme)
                     SolSettingRow(SolIcons.Bell, categoryAccent("Supermercado"), "Recordatorios",
                         detail = "Avisos de corte y de pago", onClick = onNavigateToNotifications, last = true)
                 }
                 SolSettingsGroup("Seguridad y privacidad") {
-                    SolSettingRow(SolIcons.Fingerprint, categoryAccent("Salud"), "Bloqueo biométrico",
-                        detail = "Pide tu huella o rostro al abrir", toggle = biometricEnabled,
+                    SolSettingRow(SolIcons.Fingerprint, categoryAccent("Salud"), "Bloqueo de la app",
+                        detail = "Pide huella, rostro o PIN al abrir", toggle = biometricEnabled,
                         onToggleChange = { enable ->
                             val availability = biometrics.canAuthenticate()
                             val activity = context as? FragmentActivity
@@ -159,7 +158,7 @@ fun SettingsScreen(
                                 availability !is BiometricAvailability.Available ->
                                     scope.launch { snackbar.showSnackbar(availability.getUserMessage()) }
                                 activity != null -> biometrics.authenticate(
-                                    activity, "Activar bloqueo biométrico", "Confirma que eres tú", "Cancelar",
+                                    activity, "Activar el bloqueo", "Confirma que eres tú",
                                     onSuccess = { scope.launch { preferencesRepository.setBiometricEnabled(true) } },
                                     onError = { _, message -> scope.launch { snackbar.showSnackbar(message) } },
                                     onFailed = {},
@@ -195,9 +194,7 @@ fun SettingsScreen(
                 }
                 SolSettingsGroup("Acerca de") {
                     SolSettingRow(SolIcons.Shield, categoryAccent("Salud"), "Política de privacidad", onClick = {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL)))
-                        } catch (_: ActivityNotFoundException) {
+                        if (!context.tryStart(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL)))) {
                             scope.launch { snackbar.showSnackbar("No hay un navegador disponible") }
                         }
                     })
@@ -210,19 +207,20 @@ fun SettingsScreen(
     }
 
     val close = { dialog = null }
-    val cancelImport = { dialog = null; importUri = null; importPassword = "" }
+    // El respaldo elegido vive en el ViewModel: sobrevive a un giro o al bloqueo de la app.
+    if (state.importUri != null && state.importPassword == null) {
+        PasswordSheet("Abre tu respaldo", "Escribe la contraseña del archivo. Déjala vacía solo si es un respaldo JSON antiguo.",
+            isNew = false, onConfirm = viewModel::setImportPassword, onDismiss = viewModel::cancelImport)
+    }
+    if (state.importUri != null && state.importPassword != null) ConfirmDialog(
+        title = "¿Reemplazar tus datos?",
+        message = "Se borrarán las tarjetas, compras y pagos que hay en la app, y también lo que esté por revisar. Se cargará lo del respaldo.",
+        confirmLabel = "Reemplazar", destructive = true,
+        onConfirm = viewModel::confirmImport, onDismiss = viewModel::cancelImport,
+    )
     when (dialog) {
         SettingsDialog.EXPORT -> PasswordSheet("Protege tu respaldo", "La necesitarás para restaurarlo. No hay forma de recuperarla.",
             isNew = true, onConfirm = { dialog = null; viewModel.exportData(it) }, onDismiss = close)
-        SettingsDialog.IMPORT_PASSWORD -> PasswordSheet("Abre tu respaldo", "Escribe la contraseña del archivo. Déjala vacía solo si es un respaldo JSON antiguo.",
-            isNew = false, onConfirm = { importPassword = it; dialog = SettingsDialog.IMPORT_CONFIRM }, onDismiss = cancelImport)
-        SettingsDialog.IMPORT_CONFIRM -> ConfirmDialog(
-            title = "¿Reemplazar tus datos?",
-            message = "Se borrarán las tarjetas, compras y pagos que hay en la app y se cargarán los del respaldo.",
-            confirmLabel = "Reemplazar", destructive = true,
-            onConfirm = { importUri?.let { viewModel.importData(it, importPassword) }; cancelImport() },
-            onDismiss = cancelImport,
-        )
         SettingsDialog.DETECTION_ACCESS -> ConfirmDialog(
             title = "Permite leer notificaciones",
             message = "Android te pedirá dar acceso a Solance. Los avisos se leen en tu teléfono y no salen de él. " +
@@ -231,7 +229,9 @@ fun SettingsScreen(
             onConfirm = {
                 dialog = null
                 detection.awaitAccess()
-                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                if (!context.tryStart(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), Intent(Settings.ACTION_SETTINGS))) {
+                    scope.launch { snackbar.showSnackbar("No se pudieron abrir los ajustes del teléfono") }
+                }
             },
             onDismiss = close,
         )
@@ -242,6 +242,7 @@ fun SettingsScreen(
 
 /** La detección solo está activa si la persona la encendió y Android mantiene el permiso. */
 private class Detection(
+    val ready: Boolean,
     val enabled: Boolean,
     val hasAccess: Boolean,
     val set: (Boolean) -> Unit,
@@ -252,19 +253,21 @@ private class Detection(
 private fun rememberDetection(preferences: UserPreferencesRepository): Detection {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val wanted by preferences.bankNotificationsEnabled.collectAsState(false)
+    val wanted by preferences.bankNotificationsEnabled.collectAsStateWithLifecycle(null)
     var hasAccess by remember { mutableStateOf(NotificationListenerChecker.isNotificationServiceEnabled(context)) }
     var awaiting by rememberSaveable { mutableStateOf(false) }
-    LifecycleResumeEffect(awaiting) {
+    var away by rememberSaveable { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
         hasAccess = NotificationListenerChecker.isNotificationServiceEnabled(context)
-        // Solo se enciende si la persona fue a dar el permiso desde aquí.
-        if (awaiting && hasAccess) {
+        // Solo se enciende si la persona fue a dar el permiso desde aquí. Si volvió sin darlo, ya no se espera.
+        if (awaiting && away) {
+            if (hasAccess) scope.launch { preferences.setBankNotificationsEnabled(true) }
             awaiting = false
-            scope.launch { preferences.setBankNotificationsEnabled(true) }
         }
-        onPauseOrDispose { }
+        away = false
+        onPauseOrDispose { away = awaiting }
     }
-    return Detection(wanted && hasAccess, hasAccess, { scope.launch { preferences.setBankNotificationsEnabled(it) } }, { awaiting = true })
+    return Detection(wanted != null, wanted == true && hasAccess, hasAccess, { scope.launch { preferences.setBankNotificationsEnabled(it) } }, { awaiting = true })
 }
 
 @Composable

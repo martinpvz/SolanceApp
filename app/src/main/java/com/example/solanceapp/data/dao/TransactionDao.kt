@@ -21,6 +21,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :transactionId")
     suspend fun getTransactionByIdOnce(transactionId: Long): Transaction?
 
+    @Query("SELECT * FROM transactions WHERE date >= :from AND date < :until ORDER BY date DESC")
+    suspend fun getTransactionsBetweenOnce(from: Long, until: Long): List<Transaction>
+
     @Insert
     suspend fun insertTransaction(transaction: Transaction): Long
 

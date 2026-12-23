@@ -20,7 +20,8 @@ En **Ajustes → Detección de compras → Leer avisos de compras**. Android pid
 | Situación | Resultado |
 |---|---|
 | Banco y cartera avisan del mismo importe con menos de 10 minutos de diferencia y sin terminaciones distintas | Una compra |
-| La cartera muestra otra terminación (número virtual), con el mismo comercio y menos de 3 minutos | Una compra |
+| La cartera muestra otra terminación (número virtual), con el mismo comercio y menos de 3 minutos, avise antes o después que el banco | Una compra |
+| Mismo importe en dos comercios reconocidos y distintos | Dos compras |
 | La misma app actualiza su aviso | Una compra |
 | La misma app manda dos avisos iguales | Dos compras |
 | Llega el aviso de una suscripción que ya se registró sola | Una compra |
@@ -30,6 +31,7 @@ En **Ajustes → Detección de compras → Leer avisos de compras**. Android pid
 - **Apps bancarias** del catálogo `BankApps` o cuyo nombre las identifique.
 - **Google Wallet y Samsung Wallet.**
 - **SMS**, solo si el remitente es un banco, o si el texto nombra a uno y trae la terminación de la tarjeta.
+- **DiDi, Liverpool y Sears** también son tiendas: su aviso cuenta solo si nombra la tarjeta.
 - De cualquier otra app no se abre el contenido.
 
 Se ignoran rechazos, abonos, devoluciones, promociones y compras con débito.

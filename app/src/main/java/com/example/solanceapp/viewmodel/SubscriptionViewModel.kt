@@ -1,5 +1,6 @@
 package com.example.solanceapp.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -79,7 +80,7 @@ class SubscriptionViewModel @Inject constructor(
     }
 
     fun updateAmount(value: String) {
-        if (value.isEmpty() || value.matches(Regex("\\d{0,9}(?:\\.\\d{0,2})?"))) _uiState.update { it.copy(amount = value) }
+        if (MoneyMath.isValidInput(value)) _uiState.update { it.copy(amount = value) }
     }
 
     fun updateCategory(value: String) {
@@ -119,7 +120,14 @@ class SubscriptionViewModel @Inject constructor(
                     anchorDay = if (date.toEpochDay() == original?.nextDate) base.anchorDay else date.dayOfMonth,
                 ))
                 // Si se cobra hoy, la compra aparece desde ahora.
-                planning.processDue()
+                try {
+                    planning.processDue()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // La suscripción ya quedó guardada: repetirla la duplicaría. El cargo se registra en la revisión diaria.
+                    Log.e("SubscriptionViewModel", "No se registraron los cargos pendientes", error)
+                }
                 _uiState.update { it.copy(isSaving = false, isSaved = true) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -131,9 +139,17 @@ class SubscriptionViewModel @Inject constructor(
 
     fun delete() {
         val expense = original ?: return
+        if (_uiState.value.isSaving || _uiState.value.isDeleted) return
+        _uiState.update { it.copy(isSaving = true, error = null) }
         viewModelScope.launch {
-            planning.deleteRecurring(expense)
-            _uiState.update { it.copy(isDeleted = true) }
+            try {
+                planning.deleteRecurring(expense)
+                _uiState.update { it.copy(isSaving = false, isDeleted = true) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(isSaving = false, error = error.message ?: "No se pudo eliminar") }
+            }
         }
     }
 }

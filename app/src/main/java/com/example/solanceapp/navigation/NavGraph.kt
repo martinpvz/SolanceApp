@@ -54,11 +54,12 @@ private val tabRoutes = mapOf(
     Screen.Settings.route to MainTab.SETTINGS,
 )
 
-private val NavBackStackEntry.isTab get() = destination.route in tabRoutes
+/** Movimientos abierto para buscar es una pantalla aparte: tiene Volver en lugar de la barra de pestañas. */
+private val NavBackStackEntry.isTab get() = destination.route in tabRoutes && arguments?.getBoolean("autoFocus") != true
 
 /** Navega solo desde una pantalla activa: un doble toque no abre dos veces el destino. */
 private fun NavHostController.go(route: String) {
-    if (currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != false) {
+    if (currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != false) {
         navigate(route) { launchSingleTop = true }
     }
 }
@@ -128,7 +129,7 @@ fun SolanceNavGraph(
 ) {
     val nav = navController
     val entry by nav.currentBackStackEntryAsState()
-    val currentTab = entry?.destination?.route?.let(tabRoutes::get)
+    val currentTab = entry?.takeIf { it.isTab }?.destination?.route?.let(tabRoutes::get)
 
     // Varias pantallas comparten destino para pagar: sin tarjeta elegida, se escoge en el formulario.
     fun pay(cardId: Long) = nav.go(if (cardId > 0) Screen.AddPayment.createRoute(cardId) else Screen.AddPaymentFromHome.route)
@@ -202,7 +203,8 @@ fun SolanceNavGraph(
                     screen(Screen.Inbox.route) {
                         InboxScreen(hiltViewModel<PlanningViewModel>(), nav::back,
                             onReview = { nav.go(Screen.AddTransactionFromHome.createRoute(it)) },
-                            onOpenSettings = { nav.switchTab(MainTab.SETTINGS) })
+                            // Si se llegó desde Ajustes, basta con volver: cambiar de pestaña restauraría esta misma pantalla.
+                            onOpenSettings = { if (!nav.popBackStack(Screen.Settings.route, false)) nav.switchTab(MainTab.SETTINGS) })
                     }
                     screen(Screen.Subscriptions.route) {
                         SubscriptionsScreen(hiltViewModel<PlanningViewModel>(), nav::back,

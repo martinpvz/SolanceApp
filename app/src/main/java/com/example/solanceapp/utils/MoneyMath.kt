@@ -35,6 +35,11 @@ object MoneyMath {
 
     fun formatInput(value: Double): String = String.format(Locale.US, "%.2f", normalize(value))
 
+    private val input = Regex("\\d{0,9}(?:\\.\\d{0,2})?")
+
+    /** Lo que se puede teclear en un importe: hasta nueve cifras y dos decimales. */
+    fun isValidInput(text: String): Boolean = input.matches(text)
+
     /** Texto para un campo editable: "2500" o "2500.50", nunca "2500.0". */
     fun formatEditable(value: Double): String = formatInput(value).removeSuffix(".00")
 

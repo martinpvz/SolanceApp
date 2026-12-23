@@ -1,5 +1,6 @@
 package com.example.solanceapp.utils
 
+import com.example.solanceapp.data.model.BankApps
 import com.example.solanceapp.data.model.DetectedPurchase
 import com.example.solanceapp.data.model.PurchaseReport
 import com.example.solanceapp.data.model.Transaction
@@ -65,13 +66,19 @@ object PurchaseMatcher {
         val distance = abs(purchase.postedAt - report.postedAt)
         val similar = MerchantCatalog.similar(purchase.merchant, report.merchant)
         val sources = seen(purchase).map { it.source }
-        // El cargo recurrente se anota al mediodía y el banco avisa a su hora: cuentan los días, no los minutos.
-        if (RECURRING_SOURCE in sources || report.source == RECURRING_SOURCE) return similar && distance <= (RECURRING_WINDOW_DAYS + 1) * 24 * 60 * MINUTE
         val a = purchase.cardLastDigits
         val b = report.cardLastDigits
-        if (a == null || b == null || a == b) return distance <= CROSS_SOURCE_WINDOW
-        // Una cartera puede mostrar la terminación virtual: se exige además que el comercio coincida.
-        return report.isWallet && similar && distance <= WALLET_WINDOW
+        val sameCard = a == null || b == null || a == b
+        // Una cartera puede mostrar la terminación virtual, haya avisado antes o después que el banco.
+        val wallet = report.isWallet || sources.any { BankApps.isWallet(it) }
+        // El cargo recurrente se anota al mediodía y el banco avisa a su hora: cuentan los días, no los minutos.
+        if (RECURRING_SOURCE in sources || report.source == RECURRING_SOURCE) {
+            return similar && (sameCard || wallet) && distance <= (RECURRING_WINDOW_DAYS + 1) * 24 * 60 * MINUTE
+        }
+        // Dos comercios conocidos y distintos son dos compras, aunque cuesten lo mismo.
+        if (MerchantCatalog.differ(purchase.merchant, report.merchant)) return false
+        if (sameCard) return distance <= CROSS_SOURCE_WINDOW
+        return wallet && similar && distance <= WALLET_WINDOW
     }
 
     /** Une lo que sabe cada aviso: el nombre más claro, la terminación que faltaba y los meses. */
@@ -101,6 +108,8 @@ object PurchaseMatcher {
         saved: List<DetectedPurchase> = emptyList(),
         zone: ZoneId = ZoneId.systemDefault(),
     ): Transaction? {
+        // Las compras se guardan en pesos: un importe en otra moneda no se puede comparar.
+        if (!purchase.isMxn) return null
         val day = Instant.ofEpochMilli(purchase.postedAt).atZone(zone).toLocalDate()
         val sources = seen(purchase).map { it.source }.toSet()
         val separate = saved.filter { it.id != purchase.id && seen(it).any { report -> report.source in sources } }.mapNotNullTo(HashSet()) { it.transactionId }

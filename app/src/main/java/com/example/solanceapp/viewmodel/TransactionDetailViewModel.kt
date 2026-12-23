@@ -7,9 +7,13 @@ import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.repository.FinanceRepository
+import com.example.solanceapp.di.ComputationDispatcher
 import com.example.solanceapp.utils.MoneyMath
 import com.example.solanceapp.utils.PaymentAllocationCalculator
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -24,12 +28,15 @@ data class TransactionDetailUiState(
     val remainingAmount: Double = 0.0,
     val isLoading: Boolean = true,
     val error: String? = null,
+    /** Se borró desde aquí: la pantalla se está cerrando. */
+    val isDeleted: Boolean = false,
 )
 
 @HiltViewModel
 class TransactionDetailViewModel @Inject constructor(
     private val repository: FinanceRepository,
-    savedStateHandle: SavedStateHandle
+    savedStateHandle: SavedStateHandle,
+    @ComputationDispatcher private val computation: CoroutineDispatcher = Dispatchers.Main,
 ) : ViewModel() {
 
     private val cardId: Long = savedStateHandle.get<Long>("cardId") ?: 0L
@@ -54,9 +61,9 @@ class TransactionDetailViewModel @Inject constructor(
                     return@combine TransactionDetailUiState(isLoading = false)
                 }
 
-                val allocation = requireNotNull(
-                    PaymentAllocationCalculator.allocate(cardTransactions, cardPayments)[transaction.id]
-                )
+                // Al borrar una compra, cada consulta se entera por su lado: se espera a que coincidan.
+                val allocation = PaymentAllocationCalculator.allocate(cardTransactions, cardPayments)[transaction.id]
+                    ?: return@combine null
                 val linkedPayments = cardPayments
                     .filter { it.transactionId == transaction.id }
                     .sortedWith(compareByDescending<Payment> { it.date }.thenByDescending { it.id })
@@ -71,9 +78,16 @@ class TransactionDetailViewModel @Inject constructor(
                     remainingAmount = allocation.remainingAmount,
                     isLoading = false
                 )
-            }.collect { state ->
-                _uiState.value = state
             }
+                .filterNotNull()
+                .conflate()
+                .flowOn(computation)
+                .catch { error -> _uiState.update { it.copy(isLoading = false, error = error.message ?: "No se pudo cargar la compra") } }
+                .collect { state ->
+                    // El aviso de un error no se borra porque lleguen datos nuevos.
+                    // Tras borrar la compra se deja lo último que se vio mientras la pantalla se cierra.
+                    _uiState.update { if (it.isDeleted && state.transaction == null) it else state.copy(error = it.error, isDeleted = it.isDeleted) }
+                }
         }
     }
 
@@ -81,6 +95,8 @@ class TransactionDetailViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 repository.deletePaymentAndReconcile(paymentId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(error = "No se pudo eliminar el pago: ${error.message ?: "error desconocido"}")
@@ -112,6 +128,8 @@ class TransactionDetailViewModel @Inject constructor(
                         )
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(error = "No se pudo actualizar la marca: ${error.message ?: "error desconocido"}")
@@ -121,15 +139,19 @@ class TransactionDetailViewModel @Inject constructor(
     }
 
     fun deleteTransaction(onSuccess: () -> Unit) {
+        val transaction = _uiState.value.transaction ?: return
+        if (_uiState.value.isDeleted) return
+        // Se marca antes: la base avisa del cambio antes de que termine esta función.
+        _uiState.update { it.copy(isDeleted = true) }
         viewModelScope.launch {
             try {
-                _uiState.value.transaction?.let { transaction ->
-                    repository.deleteTransaction(transaction)
-                    onSuccess()
-                }
+                repository.deleteTransaction(transaction)
+                onSuccess()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 _uiState.update {
-                    it.copy(error = "No se pudo eliminar la compra: ${error.message ?: "error desconocido"}")
+                    it.copy(isDeleted = false, error = "No se pudo eliminar la compra: ${error.message ?: "error desconocido"}")
                 }
             }
         }

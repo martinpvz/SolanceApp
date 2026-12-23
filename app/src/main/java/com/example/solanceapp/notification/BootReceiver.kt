@@ -3,15 +3,11 @@ package com.example.solanceapp.notification
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 import com.example.solanceapp.data.dao.CreditCardDao
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 class BootReceiver : BroadcastReceiver() {
 
@@ -36,24 +32,13 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in RESCHEDULE_ACTIONS) return
 
-        val entry = EntryPointAccessors.fromApplication(
-            context.applicationContext,
-            BootReceiverEntryPoint::class.java
-        )
-        val creditCardDao = entry.creditCardDao()
-        entry.planningAlarm().schedule()
-        val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val cards = creditCardDao.getAllCardsOnce()
-                val notificationHelper = NotificationHelper(context)
-                cards.filter { it.notificationsEnabled }
-                    .forEach { notificationHelper.scheduleNotification(it) }
-            } catch (e: Exception) {
-                Log.e("BootReceiver", "No fue posible reprogramar recordatorios", e)
-            } finally {
-                pending.finish()
-            }
+        // La base cifrada se abre al pedir estos objetos: todo va fuera del hilo principal.
+        inBackground("reprogramar los recordatorios") {
+            val entry = EntryPointAccessors.fromApplication(context.applicationContext, BootReceiverEntryPoint::class.java)
+            entry.planningAlarm().schedule()
+            val notificationHelper = NotificationHelper(context.applicationContext)
+            entry.creditCardDao().getAllCardsOnce().filter { it.notificationsEnabled }
+                .forEach { notificationHelper.scheduleNotification(it) }
         }
     }
 }

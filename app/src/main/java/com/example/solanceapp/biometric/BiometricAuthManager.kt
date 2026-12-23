@@ -2,8 +2,8 @@ package com.example.solanceapp.biometric
 
 import android.content.Context
 import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -12,7 +12,7 @@ class BiometricAuthManager(private val context: Context) {
 
     fun canAuthenticate(): BiometricAvailability {
         val biometricManager = BiometricManager.from(context)
-        return when (biometricManager.canAuthenticate(BIOMETRIC_STRONG or BIOMETRIC_WEAK)) {
+        return when (biometricManager.canAuthenticate(ALLOWED)) {
             BiometricManager.BIOMETRIC_SUCCESS ->
                 BiometricAvailability.Available
             BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE ->
@@ -35,7 +35,6 @@ class BiometricAuthManager(private val context: Context) {
         activity: FragmentActivity,
         title: String = "Autenticación biométrica",
         subtitle: String = "Verifica tu identidad",
-        negativeButtonText: String = "Cancelar",
         onSuccess: () -> Unit,
         onError: (errorCode: Int, errorMessage: String) -> Unit,
         onFailed: () -> Unit
@@ -66,11 +65,19 @@ class BiometricAuthManager(private val context: Context) {
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
-            .setNegativeButtonText(negativeButtonText)
-            .setAllowedAuthenticators(BIOMETRIC_STRONG or BIOMETRIC_WEAK)
+            .setAllowedAuthenticators(ALLOWED)
             .build()
 
         biometricPrompt.authenticate(promptInfo)
+    }
+
+    private companion object {
+        /**
+         * Huella, rostro o el bloqueo del teléfono (PIN, patrón o contraseña). Sin el segundo camino,
+         * quien borra sus huellas o agota los intentos se queda fuera de sus propios datos.
+         * WEAK ya incluye a STRONG, y es la única combinación con PIN que admite Android 9 y 10.
+         */
+        const val ALLOWED = BIOMETRIC_WEAK or DEVICE_CREDENTIAL
     }
 }
 
@@ -89,7 +96,7 @@ fun BiometricAvailability.getUserMessage(): String {
         is BiometricAvailability.Available -> "Biometría disponible"
         is BiometricAvailability.NoHardware -> "Este dispositivo no tiene sensor biométrico"
         is BiometricAvailability.HardwareUnavailable -> "El sensor biométrico no está disponible"
-        is BiometricAvailability.NoneEnrolled -> "No hay datos biométricos registrados. Por favor, configura huella digital o reconocimiento facial en los ajustes del dispositivo"
+        is BiometricAvailability.NoneEnrolled -> "Primero pon una huella, un rostro o un PIN en los ajustes de tu teléfono"
         is BiometricAvailability.SecurityUpdateRequired -> "Se requiere una actualización de seguridad"
         is BiometricAvailability.Unsupported -> "La autenticación biométrica no es compatible"
         is BiometricAvailability.Unknown -> "Estado de biometría desconocido"

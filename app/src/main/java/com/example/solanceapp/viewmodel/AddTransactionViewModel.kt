@@ -69,6 +69,7 @@ class AddTransactionViewModel @Inject constructor(
     val uiState: StateFlow<AddTransactionUiState> = _uiState.asStateFlow()
 
     private var balanceJob: Job? = null
+    private var cardJob: Job? = null
 
     init {
         if (cardId != null) {
@@ -128,7 +129,9 @@ class AddTransactionViewModel @Inject constructor(
     }
 
     private fun loadCardInfo(targetCardId: Long) {
-        viewModelScope.launch {
+        // Con dos toques seguidos en tarjetas distintas manda el último.
+        cardJob?.cancel()
+        cardJob = viewModelScope.launch {
             val card = repository.getCardById(targetCardId).firstOrNull()
             if (card != null) {
                 refreshPeriods(
@@ -213,7 +216,7 @@ class AddTransactionViewModel @Inject constructor(
             return
         }
         
-        if (!value.matches(Regex("\\d{0,9}(?:\\.\\d{0,2})?"))) return
+        if (!MoneyMath.isValidInput(value)) return
         val newAmount = value.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return
         
         val currentState = _uiState.value
@@ -373,8 +376,9 @@ class AddTransactionViewModel @Inject constructor(
                 if (transactionId != null) {
                     repository.updateTransaction(transaction)
                 } else {
-                    val newId = repository.insertTransaction(transaction)
-                    detectedId?.let { planning?.markSaved(it, newId) }
+                    // La compra y su aviso se guardan juntos: si algo falla no queda una a medias ni repetida.
+                    if (detectedId == null || planning == null) repository.insertTransaction(transaction)
+                    else check(planning.saveReviewed(detectedId, transaction)) { "esta compra ya se había guardado" }
                 }
                 
                 _uiState.update { it.copy(isLoading = false, isSaved = true) }
@@ -472,6 +476,9 @@ class AddTransactionViewModel @Inject constructor(
                 repository.getPaymentsByCard(targetCardId)
             ) { _, _ ->
                 repository.calculateCardFinancialSnapshot(targetCardId)
+            }.catch { error ->
+                // Por ejemplo, si la tarjeta se borró mientras se calculaba.
+                _uiState.update { it.copy(error = error.message ?: "No se pudo calcular el saldo") }
             }.collect { financials ->
                 _uiState.update { current ->
                     val updated = current.copy(

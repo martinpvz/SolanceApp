@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.layout.heightIn
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
@@ -70,10 +71,10 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             if (!last) TextLink("Saltar", onFinish)
         }
         HorizontalPager(pager, Modifier.weight(1f)) { page ->
-            val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().height(340.dp).clearAndSetSemantics { }.graphicsLayer {
+                    Modifier.fillMaxWidth().heightIn(min = 340.dp).clearAndSetSemantics { }.graphicsLayer {
+                        val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
                         // El dibujo se desplaza más lento que el texto y da profundidad al deslizar.
                         translationX = offset * size.width * 0.35f
                         alpha = 1f - offset.absoluteValue.coerceIn(0f, 1f)

@@ -16,7 +16,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.data.model.UserProfile
 import com.example.solanceapp.ui.components.BigButton
 import com.example.solanceapp.ui.components.SolField
@@ -38,12 +38,14 @@ private val emailPattern = Regex("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")
 
 @Composable
 fun ProfileSettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit) {
-    val state by viewModel.uiState.collectAsState()
-    val profile = state.userProfile ?: UserProfile()
-    var name by rememberSaveable(profile) { mutableStateOf(profile.nombre) }
-    var lastName by rememberSaveable(profile) { mutableStateOf(profile.apellidos) }
-    var email by rememberSaveable(profile) { mutableStateOf(profile.email) }
-    var phone by rememberSaveable(profile) { mutableStateOf(profile.telefono) }
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Mientras carga se usa un perfil vacío fijo: uno nuevo en cada pasada borraría lo que se escribe.
+    val empty = remember { UserProfile() }
+    val profile = state.userProfile ?: empty
+    var name by rememberSaveable(profile.ultimaActualizacion) { mutableStateOf(profile.nombre) }
+    var lastName by rememberSaveable(profile.ultimaActualizacion) { mutableStateOf(profile.apellidos) }
+    var email by rememberSaveable(profile.ultimaActualizacion) { mutableStateOf(profile.email) }
+    var phone by rememberSaveable(profile.ultimaActualizacion) { mutableStateOf(profile.telefono) }
     val snackbar = remember { SnackbarHostState() }
 
     val nameError = if (name.isNotEmpty() && name.trim().length < 2) "Escribe al menos 2 letras" else null

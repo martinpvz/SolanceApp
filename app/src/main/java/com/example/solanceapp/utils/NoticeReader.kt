@@ -32,11 +32,15 @@ object NoticeReader {
         val digest = notice.lines.count { it.isNotBlank() } > 0
         // Cada renglón de un resumen es otra compra: nunca se mezclan sus importes ni terminaciones.
         return BankPurchaseParser.parseNotification(notice.title, notice.text, notice.bigText, notice.lines)
+            // DiDi, Liverpool y Sears también son tiendas: su app avisa de viajes y pedidos que no son de su tarjeta.
+            .filter { it.cardLastDigits != null || !BankApps.isStore(bank) }
             .map { report(notice, it, source = notice.packageName, bank = bank, digest = digest) }
     }
 
     private fun wallet(notice: Notice): List<PurchaseReport> {
-        val body = notice.text.ifBlank { notice.bigText }
+        // El texto corto puede venir recortado ("MX$1,2…"): si el largo dice lo mismo completo, se usa ese.
+        val short = notice.text.trim().trimEnd('…', '.')
+        val body = notice.bigText.takeIf { it.isNotBlank() && it.trim().startsWith(short) } ?: notice.text
         val parsed = BankPurchaseParser.parseWallet(notice.title, body) ?: return emptyList()
         val bank = BankApps.bankIn("${notice.text} ${notice.bigText}") ?: notice.appName.ifBlank { "Google Wallet" }
         return listOf(report(notice, parsed, source = notice.packageName, bank = bank, wallet = true))

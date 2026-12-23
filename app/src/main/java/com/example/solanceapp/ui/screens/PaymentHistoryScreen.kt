@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +34,7 @@ import com.example.solanceapp.ui.components.PaymentListItem
 import com.example.solanceapp.ui.components.SolChip
 import com.example.solanceapp.ui.components.SolDivider
 import com.example.solanceapp.ui.components.SolTopBar
+import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.MoneyMath
@@ -46,7 +47,7 @@ fun PaymentHistoryScreen(
     onNavigateBack: () -> Unit,
     onEditPayment: (Long, Long) -> Unit,
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     var toDelete by remember { mutableStateOf<PaymentWithContext?>(null) }
     val card = state.card
 
@@ -96,7 +97,7 @@ fun PaymentHistoryScreen(
     toDelete?.let { detail ->
         ConfirmDialog(
             title = "¿Eliminar este pago?",
-            message = "El saldo de la tarjeta subirá ${FormatUtils.formatCurrency(detail.payment.amount)}.",
+            message = "El saldo de la tarjeta subirá ${money(detail.payment.amount)}.",
             confirmLabel = "Eliminar", destructive = true,
             onConfirm = { viewModel.deletePayment(detail.payment); toDelete = null },
             onDismiss = { toDelete = null },

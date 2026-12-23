@@ -7,13 +7,19 @@ import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.repository.FinanceRepository
+import com.example.solanceapp.di.ComputationDispatcher
 import com.example.solanceapp.utils.BillingPeriod
 import com.example.solanceapp.utils.BillingPeriodUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -37,7 +43,8 @@ data class PaymentHistoryUiState(
 @HiltViewModel
 class PaymentHistoryViewModel @Inject constructor(
     private val repository: FinanceRepository,
-    savedStateHandle: SavedStateHandle
+    savedStateHandle: SavedStateHandle,
+    @ComputationDispatcher private val computation: CoroutineDispatcher = Dispatchers.Main,
 ) : ViewModel() {
 
     private val cardId: Long = savedStateHandle.get<Long>("cardId") ?: 0L
@@ -61,12 +68,15 @@ class PaymentHistoryViewModel @Inject constructor(
                 repository.getPaymentsByCard(cardId),
                 repository.getTransactionsByCard(cardId)
             ) { card, payments, transactions ->
-                Triple(card, payments, transactions)
-            }.catch { error ->
+                val transactionMap = transactions.associateBy { it.id }
+                card to payments.sortedByDescending { it.date }.map { payment ->
+                    PaymentWithContext(payment, payment.transactionId?.let(transactionMap::get))
+                }
+            }.conflate().flowOn(computation).catch { error ->
                 _uiState.update {
                     it.copy(isLoading = false, error = error.message ?: "Error al cargar pagos")
                 }
-            }.collect { (card, payments, transactions) ->
+            }.collect { (card, paymentDetails) ->
                 if (card != null) {
                     val periods = BillingPeriodUtils
                         .getAvailablePeriods(card.cutoffDay, card.paymentDueDay)
@@ -75,16 +85,6 @@ class PaymentHistoryViewModel @Inject constructor(
                     // Seleccionar por defecto el período actual (con pago más próximo)
                     val currentPeriod = BillingPeriodUtils
                         .getCurrentBillingPeriod(card.cutoffDay, card.paymentDueDay)
-
-                    val transactionMap = transactions.associateBy { it.id }
-                    val paymentDetails = payments
-                        .sortedByDescending { it.date }
-                        .map { payment ->
-                            PaymentWithContext(
-                                payment = payment,
-                                relatedTransaction = payment.transactionId?.let(transactionMap::get)
-                            )
-                        }
 
                     val routePeriod = periods.firstOrNull { period ->
                         initialStart <= period.endDate && initialEnd >= period.startDate
@@ -130,6 +130,8 @@ class PaymentHistoryViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 repository.deletePaymentAndReconcile(payment.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(error = "Error al eliminar pago: ${e.message}")

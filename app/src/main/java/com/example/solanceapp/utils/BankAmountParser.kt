@@ -4,15 +4,17 @@ data class ParsedBankAmount(val amount: Double, val currencyCode: String)
 
 /** Parses common Mexican-bank amount formats without treating card digits as money. */
 object BankAmountParser {
-    private const val FLEXIBLE_AMOUNT = "(?:[0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]+)(?:[.,][0-9]{2})?"
+    private const val FLEXIBLE_AMOUNT = "(?:[0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]+)(?:[.,][0-9]{1,2})?"
     private val patterns = listOf(
-        Regex("""(?:MXN|USD|EUR|CAD|US\$|\$)\s*($FLEXIBLE_AMOUNT)(?![0-9]|[.,][0-9])(?:\s*(?:MXN|USD|EUR|CAD))?""", RegexOption.IGNORE_CASE),
+        Regex("""(?:MXN|USD|EUR|CAD|US\$|\$|€)\s*($FLEXIBLE_AMOUNT)(?![0-9]|[.,][0-9])(?:\s*(?:MXN|USD|EUR|CAD))?""", RegexOption.IGNORE_CASE),
         Regex("""(?:importe|monto|amount)\s*[:=]\s*($FLEXIBLE_AMOUNT)(?![0-9]|[.,][0-9])(?:\s*(?:MXN|USD|EUR|CAD))?""", RegexOption.IGNORE_CASE),
-        Regex("""(?<![0-9.,])($FLEXIBLE_AMOUNT)\s*(?:MXN|USD|EUR|CAD|US\$|pesos?|dollars?)""", RegexOption.IGNORE_CASE),
+        Regex("""(?<![0-9.,])($FLEXIBLE_AMOUNT)\s*(?:MXN|USD|EUR|CAD|US\$|€|euros?|pesos?|dollars?)""", RegexOption.IGNORE_CASE),
     )
-    private val balanceContext = Regex("""(?:saldo|disponible|limite|credito\s+disponible|balance|available|recompensas)\s*(?:actual|restante|de)?\s*[:=]?\s*$""", RegexOption.IGNORE_CASE)
+    private val balanceContext = Regex("""(?:saldo|disponible|l[ií]mite|cr[eé]dito\s+disponible|balance|available|recompensas)\s*(?:actual|restante|de)?\s*[:=]?\s*$""", RegexOption.IGNORE_CASE)
     private val currencyPattern = Regex("""\b(?:MXN|USD|EUR|CAD)\b""", RegexOption.IGNORE_CASE)
     private val usdPattern = Regex("""\bUSD\b|US\$|\bdollars?\b""", RegexOption.IGNORE_CASE)
+    private val eurPattern = Regex("""€|\beuros?\b""", RegexOption.IGNORE_CASE)
+    private val currencyTail = Regex("""(?:(?:MXN|MX|USD|EUR|CAD|US|\$|€)\s*)+$""", RegexOption.IGNORE_CASE)
     private val purchaseAnchor = Regex(
         """\b(?:compra|cargo|consumo|purchase|charge|transaction|transacci[oó]n)\b""",
         RegexOption.IGNORE_CASE,
@@ -31,9 +33,13 @@ object BankAmountParser {
                 match.groupValues.getOrNull(1)?.let(::parseNumber)?.let { amount ->
                     Candidate(
                         amount = amount,
-                        currencyCode = currencyPattern.find(match.value)?.value?.uppercase(java.util.Locale.ROOT) ?: if (usdPattern.containsMatchIn(match.value)) "USD" else "MXN",
+                        currencyCode = currencyPattern.find(match.value)?.value?.uppercase(java.util.Locale.ROOT) ?: when {
+                            usdPattern.containsMatchIn(match.value) -> "USD"
+                            eurPattern.containsMatchIn(match.value) -> "EUR"
+                            else -> "MXN"
+                        },
                         start = match.range.first,
-                        balance = balanceContext.containsMatchIn(text.take(match.range.first).takeLast(55).replace(Regex("""(?:MXN|USD|EUR|CAD|US\$|\$)\s*$""", RegexOption.IGNORE_CASE), "")),
+                        balance = balanceContext.containsMatchIn(text.take(match.range.first).takeLast(55).replace(currencyTail, "")),
                     )
                 }
             }.toList()
@@ -70,10 +76,11 @@ object BankAmountParser {
                     value.replace(",", "")
                 }
             }
-            commaCount > 0 && value.substringAfterLast(',').length == 2 ->
+            commaCount > 0 && value.substringAfterLast(',').length <= 2 ->
                 value.replace(".", "").replace(',', '.')
             commaCount > 0 -> value.replace(",", "")
-            dotCount > 1 -> value.replace(".", "")
+            // Ningún importe lleva tres decimales: "1.000" son mil.
+            dotCount > 1 || dotCount == 1 && value.substringAfterLast('.').length == 3 -> value.replace(".", "")
             else -> value
         }
         return normalized.toDoubleOrNull()?.takeIf(Double::isFinite)

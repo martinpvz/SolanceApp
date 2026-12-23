@@ -3,6 +3,7 @@ package com.example.solanceapp.ui.screens
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.FormFooter
 import com.example.solanceapp.ui.components.CardChips
 import com.example.solanceapp.ui.components.SolIcons
@@ -17,13 +18,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +42,7 @@ import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.components.handleKeypad
 import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.SolanceDesign
+import com.example.solanceapp.ui.theme.screenInsets
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.MoneyMath
 import com.example.solanceapp.viewmodel.AddPaymentViewModel
@@ -50,13 +50,13 @@ import com.example.solanceapp.viewmodel.PaymentMode
 
 @Composable
 fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isEdit = viewModel.isEdit
     val pending = if (state.isTransactionPayment) state.transactionRemaining else state.cardOutstandingBalance
     // Se decide antes de guardar: después el saldo ya bajó.
-    var celebrate by remember { mutableStateOf<String?>(null) }
+    val celebrate = remember { arrayOf<String?>(null) }
     val paying = MoneyMath.toMinor(state.amount.toDoubleOrNull() ?: 0.0)
-    if (!state.isSaved) celebrate = when {
+    if (!state.isSaved) celebrate[0] = when {
         isEdit || pending <= 0 || paying < MoneyMath.toMinor(pending) -> null
         state.isTransactionPayment -> "¡Compra liquidada!"
         else -> "¡Tarjeta en ceros!"
@@ -65,7 +65,7 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
     val chips = PaddingValues(horizontal = 20.dp)
 
     Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().screenInsets()) {
             SolTopBar(
                 if (isEdit) "Editar pago" else "Nuevo pago", onNavigateBack,
                 subtitle = if (state.isTransactionPayment) state.transactionDescription else "A toda la tarjeta",
@@ -114,12 +114,12 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
                     Modifier.fillMaxWidth(), enabled = !state.isLoading && !state.isSaved)
             }
         }
-        SavedOverlay(state.isSaved, onNavigateBack, celebrate)
+        SavedOverlay(state.isSaved, onNavigateBack, celebrate[0])
     }
 
     if (state.showExcessPaymentDialog) ConfirmDialog(
         title = "Pagas más de lo que debes",
-        message = "Hay ${FormatUtils.formatCurrency(state.excessAmount)} de más. Quedarán como saldo a favor de la tarjeta.",
+        message = "Hay ${money(state.excessAmount)} de más. Quedarán como saldo a favor de la tarjeta.",
         confirmLabel = "Registrar así",
         onConfirm = viewModel::confirmSavePayment,
         onDismiss = viewModel::dismissExcessDialog,
