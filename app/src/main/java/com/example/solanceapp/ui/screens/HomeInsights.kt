@@ -111,34 +111,32 @@ fun AnalysisScreen(
         viewModel.onResume()
         onPauseOrDispose { }
     }
-    CompositionLocalProvider(LocalHideAmounts provides state.hideAmounts) {
-        Column(
-            Modifier.fillMaxSize().background(SolanceDesign.bg)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-        ) {
-            SolTopBar("Análisis", onBack = null) {
-                if (state.cards.isNotEmpty()) MonthSwitcher(
-                    shortMonth(state.month),
-                    onPrevious = { viewModel.selectMonth(state.month.minusMonths(1)) }.takeIf { state.month > state.oldestMonth },
-                    onNext = { viewModel.selectMonth(state.month.plusMonths(1)) }.takeIf { !state.dashboard.isCurrentMonth },
-                )
-            }
-            var months by rememberSaveable { mutableIntStateOf(6) }
-            when {
-                state.isLoading && state.cards.isEmpty() -> LoadingIndicator()
-                state.cards.isEmpty() -> MessageState(
-                    title = "Aún no hay nada que analizar",
-                    message = "Cuando agregues una tarjeta y registres compras, aquí verás en qué gastas y cuánto debes.",
-                    icon = SolIcons.Analysis,
-                )
-                // El desplazamiento y el rango elegido son de la pantalla: cambiar de mes no regresa al principio.
-                else -> DashboardColumn(Modifier.padding(bottom = SolanceDesign.tabBarSpace).navigationBarsPadding()) { AnimatedContent(
-                    state.dashboard, contentKey = { it.monthLabel },
-                    transitionSpec = { fadeIn(tween(SolMotion.MEDIUM, 40)) togetherWith fadeOut(tween(SolMotion.SHORT)) }, label = "analysisMonth",
-                ) { summary ->
-                    AnalysisContent(summary, onMovements, onCardClick, state.today, onPay, budgets, onOpenBudgets, state.month, months, { months = it }, projection, actions)
-                } }
-            }
+    Column(
+        Modifier.fillMaxSize().background(SolanceDesign.bg)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+    ) {
+        SolTopBar("Análisis", onBack = null) {
+            if (state.cards.isNotEmpty()) MonthSwitcher(
+                shortMonth(state.month),
+                onPrevious = { viewModel.selectMonth(state.month.minusMonths(1)) }.takeIf { state.month > state.oldestMonth },
+                onNext = { viewModel.selectMonth(state.month.plusMonths(1)) }.takeIf { !state.dashboard.isCurrentMonth },
+            )
+        }
+        var months by rememberSaveable { mutableIntStateOf(6) }
+        when {
+            state.isLoading && state.cards.isEmpty() -> LoadingIndicator()
+            state.cards.isEmpty() -> MessageState(
+                title = "Aún no hay nada que analizar",
+                message = "Cuando agregues una tarjeta y registres compras, aquí verás en qué gastas y cuánto debes.",
+                icon = SolIcons.Analysis,
+            )
+            // El desplazamiento y el rango elegido son de la pantalla: cambiar de mes no regresa al principio.
+            else -> DashboardColumn(Modifier.padding(bottom = SolanceDesign.tabBarSpace).navigationBarsPadding()) { AnimatedContent(
+                state.dashboard, contentKey = { it.monthLabel },
+                transitionSpec = { fadeIn(tween(SolMotion.MEDIUM, 40)) togetherWith fadeOut(tween(SolMotion.SHORT)) }, label = "analysisMonth",
+            ) { summary ->
+                AnalysisContent(summary, onMovements, onCardClick, state.today, onPay, budgets, onOpenBudgets, state.month, months, { months = it }, projection, actions)
+            } }
         }
     }
 }
@@ -177,9 +175,9 @@ internal fun ConsumptionSheet(
 }
 
 @Composable
-private fun DashboardColumn(bottom: Modifier, content: @Composable () -> Unit) = Box(
+private fun DashboardColumn(modifier: Modifier, content: @Composable () -> Unit) = Box(
     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("financial-dashboard")
-        .padding(horizontal = 20.dp).padding(top = 8.dp).then(bottom),
+        .padding(horizontal = 20.dp).padding(top = 8.dp).then(modifier),
 ) { content() }
 
 @Composable

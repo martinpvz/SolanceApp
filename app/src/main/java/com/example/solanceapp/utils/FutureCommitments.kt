@@ -56,7 +56,7 @@ object FutureCommitments {
                 val due = FinanceCalculator.dueThroughMinor(card, purchases, paid, period, now)
                 val here = (due - previous).coerceAtLeast(0L)
                 previous = due
-                val msi = minOf(here, FinanceCalculator.installmentsInMinor(card, purchases, period))
+                val msi = minOf(here, FinanceCalculator.installmentsInMinor(card, purchases, paid, period, now))
                 val entry = CardCommitment(card, period.paymentDueDate, MoneyMath.fromMinor(here - msi), MoneyMath.fromMinor(msi), subscriptions[month] ?: 0.0)
                 if (entry.total > 0) byMonth[month]?.add(entry)
                 period = BillingPeriodUtils.getPeriodForTransaction(period.endDate + 1, card.cutoffDay, card.paymentDueDay)
@@ -80,10 +80,10 @@ object FutureCommitments {
         return transactions.filter { it.isInstallment && it.installmentMonths > 0 && it.date <= now }.mapNotNull { purchase ->
             val card = byId[purchase.cardId] ?: return@mapNotNull null
             val allocation = allocations.getValue(purchase.id)
-            val unpaid = InstallmentManager.nextUnpaidMonthAmounts(purchase, allocation.totalPaid)
+            val unpaid = InstallmentManager.nextUnpaidMonthAmounts(purchase, allocation.totalPaid, allocation.refunded)
             if (unpaid.isEmpty()) return@mapNotNull null
             MsiPlan(purchase, card, InstallmentManager.getInstallmentTargetAmount(purchase, 1), allocation.remainingAmount, unpaid.size,
-                installmentMonth(purchase, card, purchase.installmentMonths, zone))
+                installmentMonth(purchase, card, InstallmentManager.lastBilledMonth(purchase, allocation.refunded), zone))
         }.sortedBy { it.lastMonth }
     }
 

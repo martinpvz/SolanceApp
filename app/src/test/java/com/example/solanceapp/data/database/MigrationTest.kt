@@ -21,6 +21,8 @@ class MigrationTest {
 
     @Test fun `version 10 data survives the update`() = migrates(from = 10)
 
+    @Test fun `version 11 data survives the update`() = migrates(from = 11)
+
     private fun migrates(from: Int) {
         val context = RuntimeEnvironment.getApplication()
         val file = context.getDatabasePath("migration.db").apply { parentFile?.mkdirs(); delete() }
@@ -53,7 +55,15 @@ class MigrationTest {
             .allowMainThreadQueries().build()
         try {
             val db = room.openHelper.writableDatabase
-            db.query("SELECT annualFee, cashback FROM credit_cards").use { it.moveToFirst(); assertEquals(0.0, it.getDouble(0), 0.0); assertEquals("", it.getString(1)) }
+            db.query("SELECT annualFee, cashback FROM credit_cards").use { 
+                it.moveToFirst()
+                // La 11 ya tenía estas columnas: se conserva lo guardado. Antes nacen vacías.
+                assertEquals(if (from >= 11) 1.0 else 0.0, it.getDouble(0), 0.0)
+                assertEquals(if (from >= 11) "1234" else "", it.getString(1))
+            }
+            db.query("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'index_detected_purchases_transactionId'").use {
+                it.moveToFirst(); assertEquals(1, it.getInt(0))
+            }
             db.query("SELECT cardNickname FROM credit_cards").use { assertTrue(it.moveToFirst()); assertEquals("Vieja", it.getString(0)) }
             listOf("detected_purchases", "recurring_expenses", "category_budgets", "merchant_rules", "statement_checks").forEach { table ->
                 db.query("SELECT COUNT(*) FROM $table").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }

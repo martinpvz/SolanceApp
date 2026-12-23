@@ -24,7 +24,7 @@ import com.example.solanceapp.data.dao.PlanningDao
 @Database(
     entities = [CreditCard::class, Transaction::class, Payment::class, UserProfile::class, InstallmentPayment::class,
         DetectedPurchase::class, RecurringExpense::class, CategoryBudget::class, MerchantRule::class, StatementCheck::class],
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 @TypeConverters(Converters::class)

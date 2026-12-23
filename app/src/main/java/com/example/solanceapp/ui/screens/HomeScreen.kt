@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.expenseUndoShown
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -134,41 +135,40 @@ fun HomeScreen(
         onPauseOrDispose { }
     }
 
-    CompositionLocalProvider(LocalHideAmounts provides state.hideAmounts) {
-        Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) {
-            when {
-                state.isLoading && state.cards.isEmpty() -> LoadingIndicator()
-                state.error != null && state.cards.isEmpty() -> Box(
-                    Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center,
-                ) {
-                    MessageState(
-                        title = "No pudimos cargar tus tarjetas",
-                        message = state.error.orEmpty(),
-                        icon = SolIcons.Offline,
-                        actionLabel = "Reintentar",
-                        onAction = viewModel::refresh,
-                    )
-                }
-                state.cards.isEmpty() -> EmptyHome(onAddCardClick, onNavigateToSettings)
-                else -> HomeContent(
-                    state = state,
-                    onToggleAmounts = viewModel::toggleHideAmounts,
-                    onSortChange = viewModel::setSortOption,
-                    onCardClick = onCardClick,
-                    onAddCardClick = onAddCardClick,
-                    onAddTransactionClick = onAddTransactionClick,
-                    onAddPaymentClick = onAddPaymentClick,
-                    onNavigateToSettings = onNavigateToSettings,
-                    onNavigateToAllTransactions = onNavigateToAllTransactions,
-                    onViewTransactionDetail = onViewTransactionDetail,
-                    onOpenAnalysis = onOpenAnalysis,
-                    plan = plan,
-                    planActions = planActions,
+    Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) {
+        when {
+            state.isLoading && state.cards.isEmpty() -> LoadingIndicator()
+            state.error != null && state.cards.isEmpty() -> Box(
+                Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center,
+            ) {
+                MessageState(
+                    title = "No pudimos cargar tus tarjetas",
+                    message = state.error.orEmpty(),
+                    icon = SolIcons.Offline,
+                    actionLabel = "Reintentar",
+                    onAction = viewModel::refresh,
                 )
             }
-            UndoBar(plan.undo?.message, planActions.onUndo, { plan.undo?.let(planActions.onUndoTimeout) },
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp), id = plan.undo)
+            state.cards.isEmpty() -> EmptyHome(onAddCardClick, onNavigateToSettings)
+            else -> HomeContent(
+                state = state,
+                onToggleAmounts = viewModel::toggleHideAmounts,
+                onSortChange = viewModel::setSortOption,
+                onCardClick = onCardClick,
+                onAddCardClick = onAddCardClick,
+                onAddTransactionClick = onAddTransactionClick,
+                onAddPaymentClick = onAddPaymentClick,
+                onNavigateToSettings = onNavigateToSettings,
+                onNavigateToAllTransactions = onNavigateToAllTransactions,
+                onViewTransactionDetail = onViewTransactionDetail,
+                onOpenAnalysis = onOpenAnalysis,
+                plan = plan,
+                planActions = planActions,
+            )
         }
+        UndoBar(plan.undo?.message, planActions.onUndo, { plan.undo?.let(planActions.onUndoTimeout) },
+            // Si también se acaba de pagar una compra, este aviso se pone encima del otro.
+            Modifier.align(Alignment.BottomCenter).padding(bottom = if (expenseUndoShown()) 148.dp else 80.dp), id = plan.undo)
     }
 }
 
@@ -239,7 +239,7 @@ private fun HomeContent(
         ),
     ) {
         item(key = "top") {
-            HomeTopBar(state.userName, state.today, state.hideAmounts, onToggleAmounts,
+            HomeTopBar(state.userName, state.today, LocalHideAmounts.current, onToggleAmounts,
                 onSearch = { onNavigateToAllTransactions(true) }, onProfile = onNavigateToSettings)
         }
         item(key = "total") {

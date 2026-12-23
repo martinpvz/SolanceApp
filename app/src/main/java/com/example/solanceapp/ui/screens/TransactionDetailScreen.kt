@@ -118,7 +118,7 @@ fun TransactionDetailScreen(
                         onPay = { onAddPayment(card.id, transaction.id) }, onToggleReserved = viewModel::toggleMarkAsPaid)
                 }
                 if (transaction.isInstallment) item(key = "msi") {
-                    InstallmentTimeline(transaction, state.totalPaid, Modifier.appear(2).padding(top = 12.dp))
+                    InstallmentTimeline(transaction, state.totalPaid, state.refunded, Modifier.appear(2).padding(top = 12.dp))
                 }
                 item(key = "details") { DetailsPanel(transaction, card, onOpenTag, Modifier.appear(3).padding(top = 12.dp)) }
                 item(key = "money-back") {
@@ -166,7 +166,7 @@ private fun Hero(transaction: Transaction, modifier: Modifier) {
         val foreign = transaction.originalAmount
         val code = transaction.originalCurrency
         if (foreign != null && code != null) Text(
-            if (LocalHideAmounts.current) "Cobrada en $code" else "${ForeignCurrency.format(foreign, code)} · ${FormatUtils.formatCurrency(transaction.amount / foreign)} por $code",
+            if (LocalHideAmounts.current || foreign <= 0.0) "Cobrada en $code" else "${ForeignCurrency.format(foreign, code)} · ${FormatUtils.formatCurrency(transaction.amount / foreign)} por $code",
             color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium,
         )
     }
@@ -191,9 +191,10 @@ private fun BalancePanel(
             }
             ProgressBar(if (transaction.amount > 0) (state.totalPaid / transaction.amount).toFloat() else 0f,
                 Modifier.fillMaxWidth(), color = if (paid) SolanceDesign.positive else accentInk)
-            val linked = MoneyMath.normalize(state.linkedPaid - state.refunded)
-            if (linked > 0.0) MetricLine("Pagos a esta compra", money(linked))
+            if (state.linkedPaid > 0.0) MetricLine("Pagos a esta compra", money(state.linkedPaid))
             if (state.refunded > 0.0) MetricLine("Te devolvieron", money(state.refunded), valueColor = SolanceDesign.positive)
+            if (state.overpaid > 0.0) Text("Lo que sobra (${money(state.overpaid)}) queda a favor de tu tarjeta.", color = SolanceDesign.textDim,
+                style = MaterialTheme.typography.bodySmall)
             if (state.generalPaid > 0.0) {
                 MetricLine("Cubierto por pagos generales", money(state.generalPaid))
                 Text("Los pagos a toda la tarjeta cubren primero las compras más antiguas.", color = SolanceDesign.textDim,
@@ -218,39 +219,48 @@ private fun BalancePanel(
 
 /** Una parada por mensualidad, para ver de un vistazo cuáles ya están cubiertas y cuánto falta. */
 @Composable
-private fun InstallmentTimeline(transaction: Transaction, totalPaid: Double, modifier: Modifier) {
-    val applied = remember(transaction, totalPaid) { InstallmentManager.appliedInstallmentAmounts(transaction, totalPaid) }
-    val paidMonths = InstallmentManager.fullyPaidMonths(transaction, totalPaid)
+private fun InstallmentTimeline(transaction: Transaction, totalPaid: Double, refunded: Double, modifier: Modifier) {
+    val applied = remember(transaction, totalPaid, refunded) { InstallmentManager.appliedInstallmentAmounts(transaction, totalPaid, refunded) }
+    // Lo devuelto cancela desde el último mes; esos ya no se van a cobrar.
+    val lastBilled = if (MoneyMath.toMinor(refunded) >= MoneyMath.toMinor(transaction.amount)) 0 else InstallmentManager.lastBilledMonth(transaction, refunded)
+    val paidMonths = applied.take(lastBilled).withIndex().count { (index, amount) ->
+        MoneyMath.toMinor(amount) >= MoneyMath.toMinor(InstallmentManager.getInstallmentTargetAmount(transaction, index + 1))
+    }
     SolSurface(modifier.fillMaxWidth()) {
         Column {
             Text("Meses sin intereses", color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge)
-            Text("$paidMonths de ${transaction.installmentMonths} mensualidades pagadas", Modifier.padding(bottom = 14.dp),
+            Text(when {
+                lastBilled == 0 -> "Se devolvió completa: ya no se cobran mensualidades"
+                lastBilled < transaction.installmentMonths -> "$paidMonths de $lastBilled mensualidades pagadas · la devolución canceló ${transaction.installmentMonths - lastBilled}"
+                else -> "$paidMonths de ${transaction.installmentMonths} mensualidades pagadas"
+            }, Modifier.padding(bottom = 14.dp),
                 color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
             applied.forEachIndexed { index, amount ->
                 val target = InstallmentManager.getInstallmentTargetAmount(transaction, index + 1)
                 val done = MoneyMath.toMinor(amount) >= MoneyMath.toMinor(target)
-                val next = index == paidMonths
+                val cancelled = index >= lastBilled
+                val next = index == paidMonths && !cancelled
                 val accent = accentInk
                 // La línea crece con el texto para no cortarse entre un mes y otro.
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column(Modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.width(2.dp).weight(1f).heightIn(min = 8.dp).background(
-                            if (index == 0) SolanceDesign.surface else if (index <= paidMonths) accent else SolanceDesign.lineStrong))
+                            if (index == 0) SolanceDesign.surface else if (index <= paidMonths && !cancelled) accent else SolanceDesign.lineStrong))
                         Box(
-                            Modifier.size(24.dp).clip(CircleShape).background(if (done) accent else SolanceDesign.surfaceAlt),
+                            Modifier.size(24.dp).clip(CircleShape).background(if (done && !cancelled) accent else SolanceDesign.surfaceAlt),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (done) Icon(SolIcons.Check, "Pagada", Modifier.size(14.dp), tint = SolanceDesign.onColor(accent))
+                            if (done) Icon(if (cancelled) SolIcons.Undo else SolIcons.Check, if (cancelled) "Cancelada" else "Pagada", Modifier.size(14.dp), tint = if (cancelled) SolanceDesign.textDim else SolanceDesign.onColor(accent))
                             else Text("${index + 1}", color = SolanceDesign.text, style = MaterialTheme.typography.labelSmall)
                         }
                         Box(Modifier.width(2.dp).weight(1f).heightIn(min = 8.dp).background(
-                            if (index == applied.lastIndex) SolanceDesign.surface else if (done) accent else SolanceDesign.lineStrong))
+                            if (index == applied.lastIndex) SolanceDesign.surface else if (done && index + 1 < lastBilled) accent else SolanceDesign.lineStrong))
                     }
-                    Text(if (next) "Mes ${index + 1} · sigue" else "Mes ${index + 1}", Modifier.weight(1f),
-                        color = if (done || next) SolanceDesign.text else SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
+                    Text(if (next) "Mes ${index + 1} · sigue" else if (cancelled) "Mes ${index + 1} · cancelado" else "Mes ${index + 1}", Modifier.weight(1f),
+                        color = if ((done && !cancelled) || next) SolanceDesign.text else SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
                     Text(
                         if (!done && MoneyMath.toMinor(amount) > 0L) "${money(amount)} de ${money(target)}" else money(target),
-                        color = if (done || next) SolanceDesign.text else SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall,
+                        color = if ((done && !cancelled) || next) SolanceDesign.text else SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall,
                     )
                 }
             }

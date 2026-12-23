@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui
 
+import com.example.solanceapp.ui.theme.LocalHideAmounts
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
@@ -139,8 +141,10 @@ class HomeRenderTest : ScreenRenderer() {
     }
 
     @Test fun homeHiddenAmounts() {
-        every { preferences.hideAmountsFlow } returns flowOf(true)
-        val vm = viewModel(); show { HomeScreen(vm, {}, {}) }; capture("home_hidden")
+        // La raíz decide si se ocultan: el inicio no lo cambia por su cuenta mientras carga.
+        val vm = viewModel(); show { CompositionLocalProvider(LocalHideAmounts provides true) { HomeScreen(vm, {}, {}) } }; capture("home_hidden")
+        compose.onAllNodesWithText("$1", substring = true).assertCountEquals(0)
+        compose.onNodeWithContentDescription("Mostrar montos").assertExists()
     }
 
     @Test @Config(qualifiers = TALL) fun homeFull() {

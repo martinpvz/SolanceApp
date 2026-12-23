@@ -1,5 +1,13 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.example.solanceapp.ui.theme.LocalHideAmounts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,7 +78,7 @@ fun StatementScreen(viewModel: StatementViewModel, onNavigateBack: () -> Unit, o
             state.isLoading -> LoadingIndicator()
             card == null || review == null -> MessageState("No encontramos este corte", state.error ?: "Es posible que hayas eliminado la tarjeta.",
                 icon = SolIcons.Card, actionLabel = "Volver", onAction = onNavigateBack)
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp + navigationBarInset())) {
+            else -> LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = 40.dp + navigationBarInset())) {
                 item(key = "periods") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(state.periods.take(8), key = { it.endDate }) { period ->
@@ -84,7 +92,11 @@ fun StatementScreen(viewModel: StatementViewModel, onNavigateBack: () -> Unit, o
                             Text("Según Solance, al ${FormatUtils.formatDayMonth(review.period.endDate)} debías", color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
                             MoneyDisplay(review.total, integerSize = 40.sp, decimalSize = 20.sp, countUp = false)
                         }
+                        // Con los montos ocultos solo se lee mientras se escribe.
+                        var editing by remember { mutableStateOf(false) }
                         SolField(state.bankTotal, viewModel::updateBankTotal, "«Pago para no generar intereses» de tu banco",
+                            Modifier.onFocusChanged { editing = it.hasFocus },
+                            visualTransformation = if (LocalHideAmounts.current && !editing) PasswordVisualTransformation() else VisualTransformation.None,
                             placeholder = "0.00", prefix = "$", keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done)
                         Result(state) { onAddPurchase(card.id) }
                     }

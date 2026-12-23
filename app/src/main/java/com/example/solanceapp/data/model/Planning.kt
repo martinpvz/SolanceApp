@@ -14,7 +14,7 @@ enum class DetectionStatus { PENDING, SAVED, DISMISSED }
  * [reports] lista los avisos que hablan de esta compra, uno por renglón (ver [PurchaseReport]).
  * Así el aviso del banco y el de Google Wallet terminan en una sola compra.
  */
-@Entity(tableName = "detected_purchases", indices = [Index("status"), Index("postedAt")])
+@Entity(tableName = "detected_purchases", indices = [Index("status"), Index("postedAt"), Index("transactionId")])
 data class DetectedPurchase(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val amount: Double,

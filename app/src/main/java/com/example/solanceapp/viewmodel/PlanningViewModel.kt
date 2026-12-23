@@ -96,15 +96,16 @@ sealed interface HomeAlert {
         fun find(
             cards: List<CreditCard>, transactions: List<Transaction>, payments: List<Payment>, recurring: List<RecurringExpense>,
             pending: List<DetectedPurchase>, dismissed: Set<String>, lastBackup: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault(),
+            confirmed: Set<Long> = emptySet(),
         ): List<HomeAlert> {
             val byId = cards.associateBy { it.id }
             val purchases = transactions.associateBy { it.id }
             val recent = today.minusDays(DUPLICATE_DAYS).atStartOfDay(zone).toInstant().toEpochMilli()
-            val duplicates = DuplicateCharges.find(transactions).mapNotNull { (id, first) ->
+            val duplicates = DuplicateCharges.find(transactions, payments).mapNotNull { (id, first) ->
                 val purchase = purchases[id]?.takeIf { it.date >= recent } ?: return@mapNotNull null
                 byId[purchase.cardId]?.let { Duplicate(purchase, first, it) }
             }.sortedByDescending { it.purchase.date }
-            val prices = PriceWatch.find(recurring, transactions, pending, dismissed, zone).map { Price(it, byId[it.expense.cardId]) }
+            val prices = PriceWatch.find(recurring, transactions, pending, dismissed, zone, confirmed).map { Price(it, byId[it.expense.cardId]) }
             val fees = cards.mapNotNull { card -> FeeWaiver.progress(card, transactions, payments, today, zone)?.takeIf { FeeWaiver.shouldWarn(it, today) }?.let { Fee(card, it) } }
             val days = lastBackup.takeIf { it > 0 }?.let { ChronoUnit.DAYS.between(Instant.ofEpochMilli(it).atZone(zone).toLocalDate(), today).toInt() }
             val backup = Backup(days, "backup|${YearMonth.from(today)}")
@@ -150,7 +151,8 @@ class PlanningViewModel @Inject constructor(
                         .map { RecurringItem(it, byId[it.cardId]) },
                     monthlyCost = MoneyMath.sumMajor(plan.recurring.filter { it.active }.map { it.monthlyCost }),
                     budgets = BudgetCalculator.statuses(plan.budgets, transactions, month, payments = payments),
-                    alerts = HomeAlert.find(cards, transactions, payments, plan.recurring, plan.pending, plan.seen.second, plan.seen.third, day),
+                    alerts = HomeAlert.find(cards, transactions, payments, plan.recurring, plan.pending, plan.seen.second, plan.seen.third, day,
+                        confirmed = plan.saved.mapNotNullTo(HashSet()) { it.transactionId }),
                     advice = if (cards.size > 1) AdvisorData.of(cards, transactions, payments).rank().filter { it.fits } else emptyList(),
                     projection = FutureCommitments.project(cards, transactions, payments, plan.recurring),
                     spentByCategory = spent.filterValues { it > 0 },

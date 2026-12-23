@@ -1,5 +1,7 @@
 package com.example.solanceapp.viewmodel
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -63,6 +65,8 @@ class StatementViewModel @Inject constructor(
     private val saving = Mutex()
     /** Corte cuyo avance ya está en pantalla: desde ahí manda lo que se escribe, no lo guardado. */
     private var shown: Long? = null
+    /** Lo último que se marcó en cada corte, aunque todavía no termine de guardarse. */
+    private val drafts = mutableMapOf<Long, StatementCheck>()
 
     private class Loaded(val card: CreditCard, val periods: List<BillingPeriod>, val review: StatementReview?, val check: StatementCheck?)
 
@@ -77,13 +81,14 @@ class StatementViewModel @Inject constructor(
                     val cutoff = loaded.review?.period?.endDate
                     val keep = cutoff != null && cutoff == shown
                     shown = cutoff
+                    val check = loaded.review?.period?.let { drafts[it.day()] } ?: loaded.check
                     _uiState.update {
                         it.copy(
                             card = loaded.card, periods = loaded.periods, review = loaded.review, isLoading = false,
-                            bankTotal = if (keep) it.bankTotal else loaded.check?.bankTotal?.let(MoneyMath::formatEditable).orEmpty(),
+                            bankTotal = if (keep) it.bankTotal else check?.bankTotal?.let(MoneyMath::formatEditable).orEmpty(),
                             // Un movimiento borrado deja de contar como revisado.
-                            checked = (if (keep) it.checked else loaded.check?.checkedKeys.orEmpty()).intersect(loaded.review?.lines?.map { line -> line.key }.orEmpty().toSet()),
-                            finished = if (keep) it.finished else loaded.check?.finishedAt != null,
+                            checked = (if (keep) it.checked else check?.checkedKeys.orEmpty()).intersect(loaded.review?.lines?.map { line -> line.key }.orEmpty().toSet()),
+                            finished = if (keep) it.finished else check?.finishedAt != null,
                         )
                     }
                 }
@@ -122,15 +127,15 @@ class StatementViewModel @Inject constructor(
     }
 
     private fun save() {
-        val period = _uiState.value.review?.period ?: return
+        val state = _uiState.value
+        val day = state.review?.period?.day() ?: return
+        // Se toma ahora: cambiar de corte o salir antes de que se escriba no debe perderlo.
+        drafts[day] = StatementCheck(cardId, day, state.bankTotal.toDoubleOrNull(), state.checked.joinToString(" "),
+            if (state.finished) System.currentTimeMillis() else null)
         viewModelScope.launch {
             try {
                 // En orden: la última tecla es la que queda guardada.
-                saving.withLock {
-                    val state = _uiState.value.takeIf { it.review?.period?.endDate == period.endDate } ?: return@withLock
-                    planning.saveStatementCheck(StatementCheck(cardId, period.day(), state.bankTotal.toDoubleOrNull(), state.checked.joinToString(" "),
-                        if (state.finished) System.currentTimeMillis() else null))
-                }
+                withContext(NonCancellable) { saving.withLock { planning.saveStatementCheck(drafts.getValue(day)) } }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

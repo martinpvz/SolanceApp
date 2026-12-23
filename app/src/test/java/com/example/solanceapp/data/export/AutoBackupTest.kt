@@ -1,5 +1,6 @@
 package com.example.solanceapp.data.export
 
+import io.mockk.coVerify
 import android.net.Uri
 import com.example.solanceapp.data.model.BankType
 import com.example.solanceapp.data.model.CardType
@@ -43,10 +44,14 @@ class AutoBackupTest {
     private var written = 0
     private var broken = false
     private lateinit var last: ByteArray
+    private var reachable = true
+    private var sameAddress = false
+    private val schedule = mockk<BackupSchedule>(relaxed = true)
     private val folder = mockk<BackupFolder>(relaxed = true) {
-        every { write(any(), any(), any()) } answers { check(!broken) { "sin acceso" }; last = thirdArg(); Uri.parse("content://copia/${++written}") }
+        every { hasAccess(any()) } answers { reachable }
+        every { write(any(), any(), any()) } answers { check(!broken) { "sin acceso" }; last = thirdArg(); Uri.parse("content://copia/${++written}".let { if (sameAddress) "content://copia/unica" else it }) }
     }
-    private val backup = AutoBackup(RuntimeEnvironment.getApplication(), finance, preferences, folder, passwords)
+    private val backup = AutoBackup(RuntimeEnvironment.getApplication(), finance, preferences, folder, passwords, schedule)
     private val week = 7 * 86_400_000L
 
     @Test fun `it saves weekly, keeps four and deletes only its own files`() = runBlocking {
@@ -88,5 +93,31 @@ class AutoBackupTest {
         assertNull(settings.value.folder)
         assertNull(secret)
         verify(exactly = 0) { folder.delete(any()) }
+    }
+
+    @Test fun `a provider that reuses the address never loses the newest copy`() = runBlocking {
+        sameAddress = true
+        backup.enable(tree, "contraseña")
+        var now = settings.value.lastAt
+        repeat(6) { now += week; backup.runIfDue(now) }
+        assertEquals(listOf("content://copia/unica"), settings.value.files)
+        verify(exactly = 0) { folder.delete(any()) }
+    }
+
+    @Test fun `without permission nothing is encrypted and it recovers by itself`() = runBlocking {
+        backup.enable(tree, "contraseña")
+        verify(exactly = 1) { schedule.start() }
+        val first = settings.value.lastAt
+        reachable = false
+        backup.runIfDue(first + week)
+        backup.runIfDue(first + week + 1)
+        assertTrue(settings.value.failed)
+        coVerify(exactly = 1) { finance.createBackupSnapshot() }
+        reachable = true
+        backup.runIfDue(first + week + 2)
+        assertEquals(false, settings.value.failed)
+        assertEquals(2, written)
+        backup.disable()
+        verify(exactly = 1) { schedule.stop() }
     }
 }

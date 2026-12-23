@@ -1,5 +1,6 @@
 package com.example.solanceapp.viewmodel
 
+import kotlinx.coroutines.flow.first
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.solanceapp.data.model.CreditCard
@@ -51,7 +52,6 @@ data class CardsUiState(
     val sortOption: CardSortOption = CardSortOption.ADDED,
     val dashboard: DashboardSummary = DashboardSummary(),
     val userName: String = "",
-    val hideAmounts: Boolean = false,
     val today: LocalDate = LocalDate.now(),
     val week: WeekActivity = WeekActivity(),
     /** Mes que muestra Análisis y el más antiguo con compras. */
@@ -208,9 +208,7 @@ class CardsViewModel @Inject constructor(
     }
 
     fun toggleHideAmounts() {
-        val hidden = !_uiState.value.hideAmounts
-        _uiState.update { it.copy(hideAmounts = hidden) }
-        viewModelScope.launch { preferencesRepository.setHideAmounts(hidden) }
+        viewModelScope.launch { preferencesRepository.setHideAmounts(!preferencesRepository.hideAmountsFlow.first()) }
     }
 
     private fun sortCards(cards: List<CardWithStats>, option: CardSortOption): List<CardWithStats> =
@@ -225,11 +223,6 @@ class CardsViewModel @Inject constructor(
         viewModelScope.launch {
             preferencesRepository.cardSortOptionFlow.collect { option ->
                 _uiState.update { it.copy(sortOption = option, cards = sortCards(cachedCards, option)) }
-            }
-        }
-        viewModelScope.launch {
-            preferencesRepository.hideAmountsFlow.collect { hidden ->
-                _uiState.update { it.copy(hideAmounts = hidden) }
             }
         }
     }

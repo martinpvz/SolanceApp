@@ -167,10 +167,6 @@ class CardDetailViewModel @Inject constructor(
         val allocations = PaymentAllocationCalculator.allocate(transactions, payments)
         val financials = FinanceCalculator.calculate(card, transactions, payments)
         val statement = financials.nextStatement
-        val now = System.currentTimeMillis()
-        val refunds = MoneyMath.sumMajor(payments.filter {
-            !it.isPayment && it.date <= now && it.date in financials.openCycle.startDate..financials.openCycle.endDate
-        }.map { it.amount })
         return CardDetailUiState(
             card = card,
             transactionDetails = transactions.map { transaction ->
@@ -181,7 +177,7 @@ class CardDetailViewModel @Inject constructor(
                     linkedPaid = allocation.linkedPaid,
                     generalPaid = allocation.generalPaid,
                     remainingAmount = allocation.remainingAmount,
-                    paidInstallments = InstallmentManager.fullyPaidMonths(transaction, allocation.totalPaid),
+                    paidInstallments = InstallmentManager.fullyPaidMonths(transaction, allocation.totalPaid, allocation.refunded),
                     payments = paymentsByTransaction[transaction.id]?.sortedByDescending { it.date }.orEmpty(),
                 )
             },
@@ -195,11 +191,11 @@ class CardDetailViewModel @Inject constructor(
             availablePeriods = BillingPeriodUtils.getAvailablePeriods(card.cutoffDay, card.paymentDueDay)
                 .sortedByDescending { it.endDate },
             currentPeriodPurchases = financials.openCycleCharges,
-            currentPeriodPayments = MoneyMath.normalize(financials.openCyclePayments - refunds),
-            currentPeriodRefunds = refunds,
+            currentPeriodPayments = financials.openCyclePayments,
+            currentPeriodRefunds = financials.openCycleRefunds,
             waiver = FeeWaiver.progress(card, transactions, payments),
             nextFee = FeeWaiver.nextFee(card),
-            duplicates = DuplicateCharges.find(transactions).keys,
+            duplicates = DuplicateCharges.find(transactions, payments).keys,
             currentPeriodBalance = statement.amountToAvoidInterest,
             statementIsClosed = statement.isClosed,
             statementClosingBalance = statement.closingBalance,

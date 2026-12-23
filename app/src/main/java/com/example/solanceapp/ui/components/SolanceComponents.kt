@@ -546,6 +546,7 @@ fun SolSettingRow(
     onClick: (() -> Unit)? = null,
     labelColor: Color = SolanceDesign.text,
     last: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val iconTint = SolanceDesign.ink(iconBg)
     Column(modifier) {
@@ -555,7 +556,7 @@ fun SolSettingRow(
                 .then(
                     when {
                         toggle != null && onToggleChange != null ->
-                            Modifier.toggleable(toggle, role = Role.Switch, onValueChange = onToggleChange)
+                            Modifier.toggleable(toggle, enabled, role = Role.Switch, onValueChange = onToggleChange)
                         onClick != null -> Modifier.springTap(onClick = onClick)
                         else -> Modifier
                     }

@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.layout.imePadding
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.ExpenseSwipe
 import com.example.solanceapp.ui.components.RefundsNote
@@ -99,7 +100,7 @@ fun AllTransactionsScreen(
 
     Column(
         Modifier.fillMaxSize().background(SolanceDesign.bg)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding(),
     ) {
         SolTopBar("Movimientos", onBack = if (showBack) onNavigateBack else null)
         SegmentedControl(MovementKind.entries, state.kind, viewModel::selectKind, { it.label },
@@ -234,7 +235,7 @@ private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long)
                         cardAccent = cardAccent(item.card.customGradientId), cardLast4 = item.card.lastFourDigits,
                         remainingAmount = item.allocation.remainingAmount,
                         isMsi = tx.isInstallment,
-                        msiPaid = InstallmentManager.fullyPaidMonths(tx, item.allocation.totalPaid),
+                        msiPaid = InstallmentManager.fullyPaidMonths(tx, item.allocation.totalPaid, item.allocation.refunded),
                         msiMonths = tx.installmentMonths,
                         isPaid = item.allocation.remainingAmount <= 0.0,
                         isReserved = tx.markedAsPaid && item.allocation.remainingAmount > 0.0,
@@ -242,8 +243,10 @@ private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long)
                         duplicate = tx.id in state.duplicates,
                         modifier = actions,
                         onClick = { onClick(item.card.id, tx.id) },
-                    ) } }
-                    if (index > 0) SolDivider(Modifier.padding(start = 74.dp, end = 16.dp))
+                    ) }
+                        // Dentro de la fila: así se desliza con ella.
+                        if (index > 0) SolDivider(Modifier.padding(start = 74.dp, end = 16.dp))
+                    }
                 }
             }
         }

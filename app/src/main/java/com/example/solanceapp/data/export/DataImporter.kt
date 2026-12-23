@@ -1,5 +1,6 @@
 package com.example.solanceapp.data.export
 
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.net.Uri
 import com.example.solanceapp.data.model.CreditCard
@@ -34,11 +35,10 @@ class DataImporter(
         return withContext(Dispatchers.IO) {
             try {
                 // Leer archivo
-                val payload = readPayload(uri)
-                val jsonString = decodePayload(payload, password)
+                val json = BackupCrypto.decryptOrReadLegacy(readPayload(uri), password)
 
                 // Parse JSON
-                val exportData = gson.fromJson(withNewFields(jsonString), ExportData::class.java)
+                val exportData = gson.fromJson(withNewFields(json), ExportData::class.java)
                     ?: throw Exception("Formato de archivo inválido")
 
                 if (exportData.version !in SUPPORTED_VERSIONS) {
@@ -114,6 +114,8 @@ class DataImporter(
                 }
 
                 Result.success(stats)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 Result.failure(e)
             } finally {
@@ -147,10 +149,16 @@ class DataImporter(
     }
 
     /** Los respaldos anteriores a 1.4 no traen estos campos, y Gson los dejaría en null aunque la clase no lo admita. */
-    private fun withNewFields(json: String): JsonElement? {
-        val root = JsonParser.parseString(json)
+    private fun withNewFields(json: ByteArray): JsonElement? {
+        // Directo de los bytes: un respaldo grande no se copia otra vez como texto.
+        val root = json.inputStream().reader(Charsets.UTF_8).use(JsonParser::parseReader)
         fun JsonElement?.objects(name: String) = (this as? JsonObject)?.get(name)?.takeIf { it.isJsonArray }?.asJsonArray?.filterIsInstance<JsonObject>().orEmpty()
         fun JsonObject.missingText(name: String, value: String) { if (!has(name)) addProperty(name, value) }
+        ((root as? JsonObject)?.get("userProfile") as? JsonObject)?.apply {
+            listOf("nombre", "apellidos", "email", "telefono").forEach { missingText(it, "") }
+            missingText("monedaPreferida", "MXN")
+            missingText("formatoFecha", "dd/MM/yyyy")
+        }
         root.objects("cards").forEach { data ->
             (data.get("card") as? JsonObject)?.missingText("cashback", "")
             data.objects("transactions").forEach { it.missingText("tags", "") }
@@ -164,6 +172,9 @@ class DataImporter(
 
     private fun validateExportData(exportData: ExportData) {
         require(!missing(exportData.cards)) { "El respaldo no contiene tarjetas" }
+        exportData.userProfile?.let {
+            require(!missing(it.nombre, it.apellidos, it.email, it.telefono, it.monedaPreferida, it.formatoFecha)) { "Perfil incompleto" }
+        }
         exportData.cards.forEach { data ->
             val card: CreditCard? = data?.card
             require(!missing(data, card, card?.cardNickname, card?.lastFourDigits, card?.cardType, card?.bankType, card?.cashback, data?.transactions, data?.payments)) { "Tarjeta incompleta" }
@@ -190,6 +201,14 @@ class DataImporter(
                 require(!transaction.isInstallment || transaction.installmentMonths > 0) {
                     "Plan MSI inválido"
                 }
+                val foreign = transaction.originalAmount
+                require(foreign == null || (foreign.isFinite() && foreign > 0 && !transaction.originalCurrency.isNullOrBlank())) {
+                    "Importe en otra divisa inválido"
+                }
+            }
+            cardData.payments.filter { !it.isPayment && it.transactionId != null }.groupBy { it.transactionId }.forEach { (id, refunds) ->
+                val amount = transactionsById[id]?.amount ?: return@forEach
+                require(MoneyMath.sumMinor(refunds.map { it.amount }) <= MoneyMath.toMinor(amount)) { "Una devolución supera el importe de su compra" }
             }
             cardData.payments.forEach { payment ->
                 require(MoneyMath.isValidPositiveMajor(payment.amount)) { "Monto de pago inválido" }
@@ -226,11 +245,6 @@ class DataImporter(
             require(!missing(it, it?.category)) { "Presupuesto incompleto" }
             require(it.category.isNotBlank() && MoneyMath.isValidPositiveMajor(it.monthlyLimit)) { "Presupuesto inválido" }
         }
-    }
-
-    private fun decodePayload(payload: ByteArray, password: CharArray): String {
-        val jsonBytes = BackupCrypto.decryptOrReadLegacy(payload, password)
-        return jsonBytes.toString(Charsets.UTF_8)
     }
 }
 

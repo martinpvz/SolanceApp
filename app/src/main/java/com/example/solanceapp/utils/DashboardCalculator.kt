@@ -12,7 +12,7 @@ import java.time.temporal.ChronoUnit
 data class ConsumptionBucket(val label: String, val amount: Double)
 data class MonthlyActivity(val label: String, val purchases: Double, val payments: Double)
 data class DashboardCard(val card: CreditCard, val financials: CardFinancialSnapshot)
-data class ActiveExpense(val transaction: Transaction, val remaining: Double)
+data class ActiveExpense(val transaction: Transaction, val remaining: Double, val refunded: Double = 0.0)
 data class DashboardSummary(
     val active: List<ActiveExpense> = emptyList(),
     val recent: List<Transaction> = emptyList(),
@@ -76,7 +76,7 @@ object DashboardCalculator {
         val priorStart = current.minusMonths(1).atDay(1)
         val bought = monthPurchases.filter { it.transaction != null && it.amount > 0 }
         val sortedAmounts = bought.map { it.amount }.sorted()
-        val active = purchases.map { ActiveExpense(it, allocations.getValue(it.id).remainingAmount) }
+        val active = purchases.map { ActiveExpense(it, allocations.getValue(it.id).remainingAmount, allocations.getValue(it.id).refunded) }
             .filter { it.remaining > 0.005 }.sortedByDescending { it.remaining }
         val daily = monthPurchases.groupBy { Instant.ofEpochMilli(it.date).atZone(zone).dayOfMonth }
         fun cumulative(byDay: Map<Int, List<Spend>>, days: Int): List<ConsumptionBucket> {

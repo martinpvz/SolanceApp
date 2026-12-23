@@ -47,6 +47,9 @@ class NotificationHelper @Inject constructor(
         const val NOTIFICATION_TYPE_CUTOFF = "cutoff"
         const val NOTIFICATION_TYPE_PAYMENT = "payment"
         
+        /** Desde cuándo buscar el aviso siguiente al que está sonando. */
+        internal fun afterThis(now: Long): Long = now + 60 * 60_000L
+
         const val EXTRA_CARD_ID = "card_id"
         const val EXTRA_NOTIFICATION_TYPE = "notification_type"
 
@@ -135,8 +138,21 @@ class NotificationHelper @Inject constructor(
         }
     }
 
-    private fun scheduleCutoffNotification(card: CreditCard) {
-        val notificationTime = calculateNotificationTime(card.cutoffDay, card.daysBeforeCutoff)
+    /**
+     * Programa el siguiente aviso del mismo tipo que acaba de sonar. Si el reloj despertó unos segundos antes
+     * de las 9:00, esa misma hora ya no cuenta como la siguiente. El otro aviso de la tarjeta no se toca:
+     * puede tocar a la misma hora y aún no haber sonado.
+     */
+    fun scheduleNext(card: CreditCard, notificationType: String, now: Long = System.currentTimeMillis()) {
+        val from = afterThis(now)
+        when (notificationType) {
+            NOTIFICATION_TYPE_CUTOFF -> if (card.notifyBeforeCutoff) scheduleCutoffNotification(card, from) else cancelCutoffNotification(card.id)
+            NOTIFICATION_TYPE_PAYMENT -> if (card.notifyBeforePayment) schedulePaymentNotification(card, from) else cancelPaymentNotification(card.id)
+        }
+    }
+
+    private fun scheduleCutoffNotification(card: CreditCard, from: Long = System.currentTimeMillis()) {
+        val notificationTime = calculateNotificationTimeAt(card.cutoffDay, card.daysBeforeCutoff, from)
         val requestCode = getCutoffRequestCode(card.id)
         
         scheduleAlarm(
@@ -147,8 +163,8 @@ class NotificationHelper @Inject constructor(
         )
     }
 
-    private fun schedulePaymentNotification(card: CreditCard) {
-        val notificationTime = calculateNotificationTime(card.paymentDueDay, card.daysBeforePayment)
+    private fun schedulePaymentNotification(card: CreditCard, from: Long = System.currentTimeMillis()) {
+        val notificationTime = calculateNotificationTimeAt(card.paymentDueDay, card.daysBeforePayment, from)
         val requestCode = getPaymentRequestCode(card.id)
         
         scheduleAlarm(
@@ -188,9 +204,6 @@ class NotificationHelper @Inject constructor(
             Log.e("NotificationHelper", "No fue posible programar el recordatorio", e)
         }
     }
-
-    private fun calculateNotificationTime(targetDay: Int, daysBefore: Int): Long =
-        calculateNotificationTimeAt(targetDay, daysBefore, System.currentTimeMillis())
 
     /** Aviso con la fecha exacta y, para pagos, el importe que evita intereses. */
     fun showReminder(card: CreditCard, notificationType: String, financials: CardFinancialSnapshot, hideAmounts: Boolean) {

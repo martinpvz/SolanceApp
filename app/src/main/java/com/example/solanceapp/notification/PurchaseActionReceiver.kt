@@ -38,9 +38,9 @@ class PurchaseActionReceiver : BroadcastReceiver() {
                     val saved = planning.get().savePending(id)
                     notifier.cancelPurchase(id)
                     if (saved != null) {
-                        val left = if (preferences.hidesAmounts()) null
-                        else finance.get().calculateCardFinancialSnapshot(saved.card.id).creditLeft
-                        notifier.showSaved(id, saved, left)
+                        val hidden = preferences.hidesAmounts()
+                        val left = if (hidden) null else finance.get().calculateCardFinancialSnapshot(saved.card.id).creditLeft
+                        notifier.showSaved(id, saved, left, hidden)
                     }
                 }
                 DISMISS -> { planning.get().dismiss(id); notifier.cancelPurchase(id) }

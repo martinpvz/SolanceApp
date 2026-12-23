@@ -3,6 +3,7 @@
 package com.example.solanceapp.security
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.core.content.edit
@@ -40,12 +41,19 @@ object KeyStoreHelper {
     }
 
     /** Contraseña que eligió la persona para sus respaldos automáticos. */
+    @Synchronized
     fun backupPassword(context: Context): String? = encryptedPrefs(context).getString(KEY_BACKUP_PASSWORD, null)
 
+    @Synchronized
     fun setBackupPassword(context: Context, password: String?) =
         encryptedPrefs(context).edit(commit = true) { if (password == null) remove(KEY_BACKUP_PASSWORD) else putString(KEY_BACKUP_PASSWORD, password) }
 
-    private fun encryptedPrefs(context: Context) = EncryptedSharedPreferences.create(
+    /** Abrirlo descifra sus llaves cada vez: se hace una sola. Siempre se llama con el candado de este objeto. */
+    private fun encryptedPrefs(context: Context): SharedPreferences = opened ?: open(context.applicationContext).also { opened = it }
+
+    private var opened: SharedPreferences? = null
+
+    private fun open(context: Context): SharedPreferences = EncryptedSharedPreferences.create(
         context,
         ENCRYPTED_PREFS_NAME,
         MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),

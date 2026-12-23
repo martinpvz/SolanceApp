@@ -16,7 +16,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
+import kotlinx.coroutines.NonCancellable
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,6 +32,9 @@ class BackupPasswords @Inject constructor(@ApplicationContext private val contex
 /** La carpeta que eligió la persona, a través del selector de archivos de Android. */
 class BackupFolder @Inject constructor(@ApplicationContext private val context: Context) {
     fun keepAccess(tree: Uri) = context.contentResolver.takePersistableUriPermission(tree, ACCESS)
+
+    /** Falso si la persona quitó el permiso desde el teléfono o borró la carpeta. */
+    fun hasAccess(tree: Uri): Boolean = context.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isWritePermission }
 
     fun releaseAccess(tree: Uri) {
         // Si ya se había revocado desde el teléfono no queda nada que soltar.
@@ -63,6 +69,7 @@ class AutoBackup @Inject constructor(
     private val preferences: UserPreferencesRepository,
     private val folder: BackupFolder,
     private val passwords: BackupPasswords,
+    private val schedule: BackupSchedule,
 ) {
     private val turn = Mutex()
 
@@ -79,17 +86,21 @@ class AutoBackup @Inject constructor(
                 if (previous.folder != tree.toString()) folder.releaseAccess(tree)
                 throw error
             }
-            passwords.set(password)
-            previous.folder?.takeIf { it != tree.toString() }?.let { folder.releaseAccess(Uri.parse(it)) }
-            // Las copias de otra carpeta se quedan donde están: ya no le toca a la app borrarlas.
-            val files = if (previous.folder == tree.toString()) previous.files else emptyList()
-            finish(tree, files + file.toString(), System.currentTimeMillis())
+            // La copia ya existe: salir de la pantalla ahora no debe dejarlo encendido a medias.
+            withContext(NonCancellable) {
+                passwords.set(password)
+                previous.folder?.takeIf { it != tree.toString() }?.let { folder.releaseAccess(Uri.parse(it)) }
+                // Las copias de otra carpeta se quedan donde están: ya no le toca a la app borrarlas.
+                finish(tree, if (previous.folder == tree.toString()) previous.files else emptyList(), file.toString(), System.currentTimeMillis())
+                schedule.start()
+            }
         }
     }
 
     /** Las copias ya guardadas se conservan. */
     suspend fun disable() = withContext(Dispatchers.IO) {
         turn.withLock {
+            schedule.stop()
             preferences.autoBackupFlow.first().folder?.let { folder.releaseAccess(Uri.parse(it)) }
             passwords.set(null)
             preferences.setAutoBackup(AutoBackupSettings())
@@ -103,9 +114,14 @@ class AutoBackup @Inject constructor(
             if (!current.failed && now - current.lastAt < EVERY_MILLIS) return@withLock
             // Una app vacía no debe desplazar a las copias que sí tienen datos.
             if (finance.getAllCards().first().isEmpty()) return@withLock
+            // Cifrar toda la base para luego no poder escribirla sería trabajo perdido.
+            if (!folder.hasAccess(tree)) {
+                if (!current.failed) preferences.setAutoBackup(current.copy(failed = true))
+                return@withLock
+            }
             try {
                 val password = checkNotNull(passwords.get()) { "falta la contraseña" }
-                finish(tree, current.files + save(tree, password).toString(), now)
+                finish(tree, current.files, save(tree, password).toString(), now)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -116,17 +132,24 @@ class AutoBackup @Inject constructor(
     }
 
     private suspend fun save(tree: Uri, password: String): Uri =
-        folder.write(tree, "solance_auto_${LocalDate.now()}.solance", DataExporter(context, finance).encryptedBackup(password.toCharArray()))
+        folder.write(tree, "solance_auto_${LocalDateTime.now().format(STAMP)}.solance", DataExporter(context, finance).encryptedBackup(password.toCharArray()))
 
-    /** Solo se borran archivos que creó la app, y nunca antes de tener el nuevo. */
-    private suspend fun finish(tree: Uri, files: List<String>, now: Long) {
-        files.dropLast(KEEP).forEach { folder.delete(Uri.parse(it)) }
-        preferences.setAutoBackup(AutoBackupSettings(tree.toString(), files.takeLast(KEEP), now, failed = false))
+    /**
+     * Solo se borran archivos que creó la app, y nunca antes de tener anotado el nuevo. Algunos proveedores
+     * reutilizan la dirección de un archivo con el mismo nombre: así la copia nueva nunca cuenta como vieja.
+     */
+    private suspend fun finish(tree: Uri, previous: List<String>, new: String, now: Long) {
+        val files = (previous - new).distinct() + new
+        val kept = files.takeLast(KEEP)
+        preferences.setAutoBackup(AutoBackupSettings(tree.toString(), kept, now, failed = false))
         preferences.setLastBackup(now)
+        if (preferences.autoBackupFlow.first().files == kept) files.dropLast(KEEP).forEach { folder.delete(Uri.parse(it)) }
     }
 
     companion object {
         const val KEEP = 4
+        /** Con la hora: dos copias del mismo día son dos archivos. */
+        private val STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmmss", Locale.ROOT)
         private const val EVERY_MILLIS = 7 * 86_400_000L
 
         /** Nombre legible de la carpeta: «Documentos» y no su dirección interna. */

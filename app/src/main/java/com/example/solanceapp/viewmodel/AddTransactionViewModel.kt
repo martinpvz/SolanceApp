@@ -37,7 +37,10 @@ data class AddTransactionUiState(
     val outstandingBalance: Double = 0.0,
     val creditBalance: Double = 0.0,
     val availableCredit: Double = 0.0,
+    /** Lo que esta compra ya suma al saldo de hoy; nulo si es nueva o tiene fecha futura. */
     val originalAmount: Double? = null,
+    /** El importe guardado de la compra que se edita. */
+    val savedAmount: Double? = null,
     val availablePeriods: List<BillingPeriod> = emptyList(),
     val selectedPeriod: BillingPeriod? = null,
     val isLoading: Boolean = false,
@@ -61,6 +64,8 @@ data class AddTransactionUiState(
     val rememberMerchant: Boolean = true,
     val tags: List<String> = emptyList(),
     val knownTags: List<String> = emptyList(),
+    /** Etiqueta a medio escribir: se conserva al girar y se agrega al guardar. */
+    val tagDraft: String = "",
     val reimbursable: Boolean = false,
     /** Importe en la moneda en que se cobró. Es solo informativo: [amount] siempre son pesos. */
     val foreignAmount: String = "",
@@ -169,7 +174,7 @@ class AddTransactionViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         availableCards = cards,
-                        needsCardSelection = true,
+                        needsCardSelection = it.selectedCardId == null,
                         isLoading = false
                     )
                 }
@@ -197,7 +202,6 @@ class AddTransactionViewModel @Inject constructor(
                 refreshPeriods(
                     cutoffDay = card.cutoffDay,
                     paymentDueDay = card.paymentDueDay,
-                    targetDate = _uiState.value.transactionDate
                 )
                 _uiState.update {
                     it.copy(
@@ -239,6 +243,7 @@ class AddTransactionViewModel @Inject constructor(
                         originalAmount = transaction.amount.takeIf {
                             transaction.date <= System.currentTimeMillis()
                         },
+                        savedAmount = transaction.amount,
                         isLoading = false,
                         // Cargar campos MSI
                         isInstallment = transaction.isInstallment,
@@ -254,7 +259,6 @@ class AddTransactionViewModel @Inject constructor(
                 refreshPeriods(
                     cutoffDay = _uiState.value.cutoffDay,
                     paymentDueDay = _uiState.value.paymentDueDay,
-                    targetDate = transaction.date
                 )
             } else {
                 _uiState.update {
@@ -312,7 +316,14 @@ class AddTransactionViewModel @Inject constructor(
 
     fun setRememberMerchant(remember: Boolean) = _uiState.update { it.copy(rememberMerchant = remember) }
 
-    fun addTag(raw: String) = _uiState.update { it.copy(tags = Tags.parse(Tags.join(it.tags + raw.split(' ', ',')))) }
+    /** Un espacio o una coma cierran la etiqueta. */
+    fun updateTagDraft(text: String) {
+        if (text.endsWith(' ') || text.endsWith(',')) addTag(text) else _uiState.update { it.copy(tagDraft = text) }
+    }
+
+    fun addTag(raw: String) = _uiState.update { it.copy(tags = withTag(it.tags, raw), tagDraft = "") }
+
+    private fun withTag(tags: List<String>, raw: String): List<String> = Tags.parse(Tags.join(tags + raw.split(' ', ',')))
 
     fun removeTag(tag: String) = _uiState.update { it.copy(tags = it.tags - tag) }
 
@@ -337,11 +348,12 @@ class AddTransactionViewModel @Inject constructor(
         val foreign = state.foreignAmount.toDoubleOrNull()?.takeIf { it > 0 }
         val rate = state.foreignCurrency?.let { ForeignCurrency.lastRate(history, it) }
         if (foreign == null || rate == null) {
-            if (state.amountIsEstimate) { setAmount(""); _uiState.update { it.copy(amountIsEstimate = false) } }
+            if (state.amountIsEstimate) { setAmount(""); _uiState.update { it.copy(amountIsEstimate = false) }; refreshAdvice() }
             return
         }
         setAmount(MoneyMath.formatInput(foreign * rate))
         _uiState.update { it.copy(amountIsEstimate = true) }
+        refreshAdvice()
     }
 
     fun updateNotes(value: String) {
@@ -428,8 +440,12 @@ class AddTransactionViewModel @Inject constructor(
         val balanceWithoutCurrentMinor = signedBalanceMinor -
             MoneyMath.toMinor(state.originalAmount ?: 0.0)
         val newSignedBalanceMinor = balanceWithoutCurrentMinor + MoneyMath.toMinor(amount)
+        val counts = state.transactionDate <= System.currentTimeMillis()
+        // Corregir una nota o bajar el importe no gasta crédito: solo se revisa si la compra pesa más que antes.
+        val spendsMore = state.savedAmount == null || MoneyMath.toMinor(amount) > MoneyMath.toMinor(state.savedAmount) ||
+            (counts && MoneyMath.toMinor(amount) > MoneyMath.toMinor(state.originalAmount ?: 0.0))
         // Una compra detectada ya ocurrió: si no cabe en el límite, lo que falta son pagos por registrar.
-        if (!state.isDetected && state.creditLimit > 0 && newSignedBalanceMinor > MoneyMath.toMinor(state.creditLimit)) {
+        if (!state.isDetected && spendsMore && state.creditLimit > 0 && newSignedBalanceMinor > MoneyMath.toMinor(state.creditLimit)) {
             val available = MoneyMath.fromMinor(
                 (MoneyMath.toMinor(state.creditLimit) - balanceWithoutCurrentMinor).coerceAtLeast(0L)
             )
@@ -467,7 +483,7 @@ class AddTransactionViewModel @Inject constructor(
                     amount = if (financialFieldsLocked) existingTransaction!!.amount else normalizedAmount,
                     category = state.category,
                     notes = state.notes.trim(),
-                    tags = Tags.join(state.tags),
+                    tags = Tags.join(withTag(state.tags, state.tagDraft)),
                     reimbursable = state.reimbursable,
                     originalAmount = foreignAmount,
                     originalCurrency = state.foreignCurrency.takeIf { foreignAmount != null },
@@ -544,7 +560,6 @@ class AddTransactionViewModel @Inject constructor(
     private fun refreshPeriods(
         cutoffDay: Int,
         paymentDueDay: Int,
-        targetDate: Long
     ) {
         val periods = BillingPeriodUtils
             .getAvailablePeriods(cutoffDay, paymentDueDay)
@@ -555,8 +570,8 @@ class AddTransactionViewModel @Inject constructor(
                 cutoffDay = cutoffDay,
                 paymentDueDay = paymentDueDay,
                 availablePeriods = periods,
-                selectedPeriod = periodFor(targetDate, periods, cutoffDay, paymentDueDay),
-                transactionDate = targetDate
+                // La fecha es la que tenga el formulario en este momento: la tarjeta y la compra se cargan a la vez.
+                selectedPeriod = periodFor(state.transactionDate, periods, cutoffDay, paymentDueDay),
             )
         }
     }
@@ -604,15 +619,14 @@ class AddTransactionViewModel @Inject constructor(
         }
     }
 
+    /** Negativo si ya se rebasó el límite: así se sabe por cuánto. */
     private fun availableForReplacement(state: AddTransactionUiState): Double {
         if (state.creditLimit <= 0.0) return 0.0
         val signedBalanceMinor = MoneyMath.toMinor(state.outstandingBalance) -
             MoneyMath.toMinor(state.creditBalance)
         val balanceWithoutCurrentMinor = signedBalanceMinor -
             MoneyMath.toMinor(state.originalAmount ?: 0.0)
-        return MoneyMath.fromMinor(
-            (MoneyMath.toMinor(state.creditLimit) - balanceWithoutCurrentMinor).coerceAtLeast(0L)
-        )
+        return MoneyMath.fromMinor(MoneyMath.toMinor(state.creditLimit) - balanceWithoutCurrentMinor)
     }
 }
 

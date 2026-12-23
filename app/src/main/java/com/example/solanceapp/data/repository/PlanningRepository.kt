@@ -112,9 +112,10 @@ class PlanningRepository @Inject constructor(
     private suspend fun autoRegistered(purchase: DetectedPurchase): Transaction? {
         if (!purchase.isMxn) return null
         val day = Instant.ofEpochMilli(purchase.postedAt).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
-        return dao.recurringOnce().firstNotNullOfOrNull { expense ->
-            expense.lastTransactionId?.takeIf { purchase.cardId == null || purchase.cardId == expense.cardId }
-                ?.let { database.transactionDao().getTransactionByIdOnce(it) }
+        val expenses = dao.recurringOnce().filter { it.lastTransactionId != null && (purchase.cardId == null || purchase.cardId == it.cardId) }
+        val charges = database.transactionDao().getTransactionsByIdsOnce(expenses.mapNotNull { it.lastTransactionId }).associateBy { it.id }
+        return expenses.firstNotNullOfOrNull { expense ->
+            charges[expense.lastTransactionId]
                 ?.takeIf { PurchaseMatcher.isRecurringCharge(expense.cardId, purchase.merchant, purchase.amount, day, it) }
         }
     }
@@ -225,8 +226,14 @@ class PlanningRepository @Inject constructor(
     }
 
     /** La suscripción que ahora cobra más, si [purchase] es su cargo. */
-    suspend fun priceRise(purchase: DetectedPurchase): PriceRise? =
-        PriceWatch.find(dao.recurringOnce(), emptyList(), listOf(purchase)).firstOrNull()
+    suspend fun priceRise(purchase: DetectedPurchase): PriceRise? {
+        val around = (PurchaseMatcher.RECURRING_WINDOW_DAYS + 1) * 2 * DAY
+        val transactions = database.transactionDao().getTransactionsBetweenOnce(purchase.postedAt - around, purchase.postedAt + around)
+        return PriceWatch.find(dao.recurringOnce(), transactions, listOf(purchase), confirmed = confirmed()).firstOrNull { it.detected != null }
+    }
+
+    /** Compras que ya tienen su aviso del banco. */
+    private suspend fun confirmed(): Set<Long> = dao.savedDetectionsOnce().mapNotNullTo(HashSet()) { it.transactionId }
 
     suspend fun deleteRecurring(expense: RecurringExpense) = dao.deleteRecurring(expense)
 
@@ -239,6 +246,7 @@ class PlanningRepository @Inject constructor(
             val registered = mutableListOf<SavedPurchase>()
             val toReview = mutableListOf<DetectedPurchase>()
             val all = dao.recurringOnce()
+            val confirmed = confirmed()
             dao.recurringDue(today.toEpochDay()).forEach { expense ->
                 val card = database.creditCardDao().getCardByIdOnce(expense.cardId) ?: return@forEach
                 val transactions = database.transactionDao().getTransactionsByCardOnce(expense.cardId)
@@ -263,7 +271,7 @@ class PlanningRepository @Inject constructor(
                     when {
                         existing != null -> lastTransaction = existing.id
                         // Ya llegó, pero más caro: se avisa del aumento en vez de anotar otro cargo con el precio viejo.
-                        PriceWatch.charge(expense, all, transactions, candidates.filter { it.status == DetectionStatus.PENDING }, date) != null -> Unit
+                        PriceWatch.charge(expense, all, transactions, candidates.filter { it.status == DetectionStatus.PENDING }, date, confirmed = confirmed) != null -> Unit
                         waiting -> Unit
                         expense.autoRegister -> {
                             val transaction = Transaction(cardId = card.id, description = expense.description,

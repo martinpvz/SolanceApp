@@ -128,6 +128,7 @@ private fun amountCaption(state: AddTransactionUiState): String {
     val foreign = state.foreignLabel
     return when {
         foreign != null && state.amount.isBlank() -> "$foreign · escribe cuánto fue en pesos"
+        foreign != null && left != null && left < 0 -> "$foreign · supera tu crédito por ${money(-left)}"
         foreign != null && state.amountIsEstimate -> "$foreign · estimado, corrígelo si el banco cobró otra cosa"
         state.selectedCardId == null -> "Elige la tarjeta con la que pagaste"
         left == null -> "Pesos mexicanos"

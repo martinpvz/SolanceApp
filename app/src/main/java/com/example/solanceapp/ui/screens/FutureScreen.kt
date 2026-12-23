@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -80,7 +81,7 @@ import java.time.format.TextStyle
 @Composable
 fun FutureScreen(viewModel: FutureViewModel, onNavigateBack: () -> Unit, onCardClick: (Long) -> Unit, onPurchaseClick: (Long, Long) -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().background(SolanceDesign.bg).screenInsets()) {
+    Column(Modifier.fillMaxSize().background(SolanceDesign.bg).screenInsets().imePadding()) {
         SolTopBar("Próximos meses", onNavigateBack, subtitle = "Lo que ya tienes comprometido")
         when {
             state.isLoading -> LoadingIndicator()
@@ -183,9 +184,12 @@ private fun MonthBars(months: List<MonthCommitment>, simulated: List<MonthCommit
                 Canvas(Modifier.weight(1f).widthIn(max = 24.dp).fillMaxWidth()) {
                     val gap = 2.dp.toPx()
                     val radius = CornerRadius(4.dp.toPx())
-                    val height = if (month.total > 0) (size.height * (month.total / max).toFloat() * progress.value).coerceAtLeast(3.dp.toPx()) else 0f
+                    val thin = 3.dp.toPx()
+                    var height = if (month.total > 0) (size.height * (month.total / max).toFloat() * progress.value).coerceAtLeast(thin) else 0f
+                    // Lo que agrega la compra siempre se nota, aunque sea poco, y la suma nunca se sale de la gráfica.
+                    var top = if (added > 0) (size.height * (added / max).toFloat() * progress.value).coerceAtLeast(gap + thin) else 0f
+                    if (height + top > size.height) { if (top > height) top = size.height - height else height = size.height - top }
                     if (height > 0) drawRoundRect(base.copy(alpha = if (active) 1f else .72f), Offset(0f, size.height - height), Size(size.width, height), radius)
-                    val top = size.height * (added / max).toFloat() * progress.value
                     if (top > gap) drawRoundRect(extra, Offset(0f, size.height - height - top), Size(size.width, top - if (height > 0) gap else 0f), radius)
                     if (height <= 0f && added <= 0) drawRoundRect(track, Offset(0f, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx()), radius)
                 }

@@ -24,17 +24,23 @@ data class TransactionDetailUiState(
     val card: CreditCard? = null,
     val payments: List<Payment> = emptyList(),
     val totalPaid: Double = 0.0,
-    val linkedPaid: Double = 0.0,
     val generalPaid: Double = 0.0,
     val remainingAmount: Double = 0.0,
     val isLoading: Boolean = true,
     val error: String? = null,
     /** Se borró desde aquí: la pantalla se está cerrando. */
     val isDeleted: Boolean = false,
+    /** Ya devuelto. Una devolución con fecha futura todavía no cuenta. */
+    val refunded: Double = 0.0,
+    val now: Long = System.currentTimeMillis(),
     /** Compra anterior con la que podría estar repetida. */
     val duplicateOf: Transaction? = null,
 ) {
-    val refunded: Double get() = MoneyMath.sumMajor(payments.filterNot { it.isPayment }.map { it.amount })
+    /** Pagos ligados que ya se hicieron, completos: son los mismos que se listan abajo. */
+    val linkedPaid: Double get() = MoneyMath.sumMajor(payments.filter { it.isPayment && it.date <= now }.map { it.amount })
+    /** Pagado de más por esta compra, casi siempre porque después la devolvieron. Cubre otras de la tarjeta. */
+    val overpaid: Double
+        get() = MoneyMath.normalize(linkedPaid + refunded - (transaction?.amount ?: 0.0)).coerceAtLeast(0.0)
 }
 
 @HiltViewModel
@@ -78,11 +84,11 @@ class TransactionDetailViewModel @Inject constructor(
                     card = card,
                     payments = linkedPayments,
                     totalPaid = allocation.totalPaid,
-                    linkedPaid = allocation.linkedPaid,
+                    refunded = allocation.refunded,
                     generalPaid = allocation.generalPaid,
                     remainingAmount = allocation.remainingAmount,
                     isLoading = false,
-                    duplicateOf = DuplicateCharges.find(cardTransactions)[transaction.id],
+                    duplicateOf = DuplicateCharges.find(cardTransactions, cardPayments)[transaction.id],
                 )
             }
                 .filterNotNull()

@@ -145,14 +145,13 @@ internal fun LazyListScope.weekSection(
             Modifier.animateItem().appear(5, list).padding(horizontal = 20.dp)
                 .clip(groupShape(first = index == 0 && week.days.isEmpty(), last = index == items.lastIndex)).background(SolanceDesign.surface),
         ) {
-            RecentRow(item, showDate = day == null) { onTxClick(item.card.id, item.transaction.id) }
-            SolDivider(Modifier.padding(start = if (index == 0) 16.dp else 74.dp, end = 16.dp))
+            RecentRow(item, showDate = day == null, dividerStart = if (index == 0) 16.dp else 74.dp) { onTxClick(item.card.id, item.transaction.id) }
         }
     }
 }
 
 @Composable
-private fun RecentRow(item: RecentTx, showDate: Boolean, onClick: () -> Unit) {
+private fun RecentRow(item: RecentTx, showDate: Boolean, dividerStart: Dp, onClick: () -> Unit) {
     val tx = item.transaction
     ExpenseSwipe(tx, item.allocation.remainingAmount) { actions ->
         Box(Modifier.padding(horizontal = 16.dp)) {
@@ -162,7 +161,7 @@ private fun RecentRow(item: RecentTx, showDate: Boolean, onClick: () -> Unit) {
                 modifier = actions,
                 remainingAmount = item.allocation.remainingAmount,
                 isMsi = tx.isInstallment,
-                msiPaid = InstallmentManager.fullyPaidMonths(tx, item.allocation.totalPaid),
+                msiPaid = InstallmentManager.fullyPaidMonths(tx, item.allocation.totalPaid, item.allocation.refunded),
                 msiMonths = tx.installmentMonths,
                 isPaid = item.allocation.remainingAmount <= 0.0,
                 isReserved = tx.markedAsPaid && item.allocation.remainingAmount > 0.0,
@@ -170,6 +169,7 @@ private fun RecentRow(item: RecentTx, showDate: Boolean, onClick: () -> Unit) {
                 onClick = onClick,
             )
         }
+        SolDivider(Modifier.padding(start = dividerStart, end = 16.dp))
     }
 }
 
@@ -328,7 +328,7 @@ internal fun AlertSection(alerts: List<HomeAlert>, modifier: Modifier, title: St
         SectionTitle(title)
         RowGroup(alerts.take(3)) { alert ->
             val (icon, title, detail, action) = when (alert) {
-                is HomeAlert.Price -> AlertText(SolIcons.TrendUp, "${alert.rise.expense.description} subió ${alert.rise.percent}%",
+                is HomeAlert.Price -> AlertText(SolIcons.TrendUp, "${alert.rise.expense.description} ${alert.rise.change}",
                     "De ${money(alert.rise.expense.amount)} a ${money(alert.rise.newAmount)}", "Actualizar")
                 is HomeAlert.Duplicate -> AlertText(SolIcons.Warning, "¿Cobro doble en ${alert.purchase.description}?",
                     "Dos veces ${money(alert.purchase.amount)} · ${alert.card.lastFourDigits}", "Ver")

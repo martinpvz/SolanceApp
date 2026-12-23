@@ -110,10 +110,10 @@ class PurchaseNotifier @Inject constructor(
         notify(TAG_PURCHASE, purchase.id.toInt(), buildDetected(purchase, card, creditAfter, duplicateOf, silent))
 
     /** El cargo de una suscripción que llegó más caro. Ocupa el lugar del aviso de esa compra. */
-    fun buildPriceRise(purchase: DetectedPurchase, card: CreditCard?, rise: PriceRise, silent: Boolean = false): Notification =
+    fun buildPriceRise(purchase: DetectedPurchase, card: CreditCard?, rise: PriceRise, silent: Boolean = false, hideAmounts: Boolean = false): Notification =
         base(NotificationHelper.CHANNEL_DETECTED_TRANSACTIONS)
-            .setContentTitle("${rise.expense.description} subió ${rise.percent}%")
-            .setContentText("Tu cobro pasó de ${FormatUtils.formatCurrency(rise.expense.amount)} a ${FormatUtils.formatCurrency(rise.newAmount)}")
+            .setContentTitle("${rise.expense.description} ${rise.change}")
+            .setContentText(if (hideAmounts) "Abre la app para ver el precio nuevo." else "Tu cobro pasó de ${FormatUtils.formatCurrency(rise.expense.amount)} a ${FormatUtils.formatCurrency(rise.newAmount)}")
             .setLargeIcon(NotificationArt.merchant(purchase.merchant, purchase.category))
             .setColor(NotificationArt.cardColor(card?.customGradientId))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -127,8 +127,8 @@ class PurchaseNotifier @Inject constructor(
             }
             .build()
 
-    fun showPriceRise(purchase: DetectedPurchase, card: CreditCard?, rise: PriceRise, silent: Boolean) =
-        notify(TAG_PURCHASE, purchase.id.toInt(), buildPriceRise(purchase, card, rise, silent))
+    fun showPriceRise(purchase: DetectedPurchase, card: CreditCard?, rise: PriceRise, silent: Boolean, hideAmounts: Boolean) =
+        notify(TAG_PURCHASE, purchase.id.toInt(), buildPriceRise(purchase, card, rise, silent, hideAmounts))
 
     /** Falta gasto para no pagar la comisión de la tarjeta. */
     fun buildFee(card: CreditCard, progress: WaiverProgress, hideAmounts: Boolean): Notification {
@@ -155,15 +155,17 @@ class PurchaseNotifier @Inject constructor(
     )
 
     /** Confirmación breve tras Guardar, con salida para arrepentirse. */
-    fun buildSaved(detectedId: Long, saved: SavedPurchase, creditLeft: Double?): Notification =
+    fun buildSaved(detectedId: Long, saved: SavedPurchase, creditLeft: Double?, hideAmounts: Boolean = false): Notification =
         base(NotificationHelper.CHANNEL_CONFIRMATIONS)
             .setContentTitle("Compra guardada")
-            .setContentText("${FormatUtils.formatCurrency(saved.transaction.amount)} en ${saved.transaction.description}. " +
-                when {
+            .setContentText(
+                if (hideAmounts) "${saved.transaction.description}, con ${saved.card.cardNickname}."
+                else "${FormatUtils.formatCurrency(saved.transaction.amount)} en ${saved.transaction.description}." + when {
                     creditLeft == null -> ""
-                    creditLeft >= 0 -> "Te quedan ${FormatUtils.formatCurrency(creditLeft)}."
-                    else -> "Rebasaste tu límite."
-                }.trim())
+                    creditLeft >= 0 -> " Te quedan ${FormatUtils.formatCurrency(creditLeft)}."
+                    else -> " Rebasaste tu límite."
+                }
+            )
             .setLargeIcon(NotificationArt.badge(Color(0xFF0B7A3E), SolIcons.Check))
             .setColor(NotificationArt.cardColor(saved.card.customGradientId))
             .setSilent(true)
@@ -173,8 +175,8 @@ class PurchaseNotifier @Inject constructor(
             .addAction(action("Deshacer", PurchaseActionReceiver.UNDO, detectedId, secure = true))
             .build()
 
-    fun showSaved(detectedId: Long, saved: SavedPurchase, creditLeft: Double?) =
-        notify(TAG_SAVED, detectedId.toInt(), buildSaved(detectedId, saved, creditLeft))
+    fun showSaved(detectedId: Long, saved: SavedPurchase, creditLeft: Double?, hideAmounts: Boolean) =
+        notify(TAG_SAVED, detectedId.toInt(), buildSaved(detectedId, saved, creditLeft, hideAmounts))
 
     fun isShowing(detectedId: Long): Boolean = NotificationManagerCompat.from(context).activeNotifications
         .any { it.tag == TAG_PURCHASE && it.id == detectedId.toInt() }
@@ -184,24 +186,28 @@ class PurchaseNotifier @Inject constructor(
     fun cancelSaved(detectedId: Long) = NotificationManagerCompat.from(context).cancel(TAG_SAVED, detectedId.toInt())
 
     /** Cargo recurrente que se registró solo. */
-    fun showRecurring(saved: SavedPurchase) = notify(
-        TAG_RECURRING, saved.transaction.id.toInt(),
-        base(NotificationHelper.CHANNEL_PLANNING)
+    fun buildRecurring(saved: SavedPurchase, hideAmounts: Boolean): Notification {
+        val card = "${saved.card.cardNickname} ··${saved.card.lastFourDigits}"
+        return base(NotificationHelper.CHANNEL_PLANNING)
             .setContentTitle("Se registró ${saved.transaction.description}")
-            .setContentText("${FormatUtils.formatCurrency(saved.transaction.amount)} en ${saved.card.cardNickname} ··${saved.card.lastFourDigits}")
+            .setContentText(if (hideAmounts) "En $card" else "${FormatUtils.formatCurrency(saved.transaction.amount)} en $card")
             .setLargeIcon(NotificationArt.merchant(saved.transaction.description, saved.transaction.category))
             .setColor(NotificationArt.cardColor(saved.card.customGradientId))
             .setContentIntent(AppLink.pendingIntent(context, AppLink.TRANSACTION, saved.transaction.id, saved.card.id))
             .hiddenOnLockScreen("Se registró una suscripción", null)
-            .build(),
-    )
+            .build()
+    }
 
-    fun buildBudget(status: BudgetStatus): Notification {
+    fun showRecurring(saved: SavedPurchase, hideAmounts: Boolean) = notify(TAG_RECURRING, saved.transaction.id.toInt(), buildRecurring(saved, hideAmounts))
+
+    fun buildBudget(status: BudgetStatus, hideAmounts: Boolean = false): Notification {
         val percent = (status.progress * 100).toInt()
         return base(NotificationHelper.CHANNEL_PLANNING)
             .setContentTitle(if (status.level >= 100) "Llegaste al tope de ${status.category}" else "Vas en $percent% de ${status.category}")
             .setContentText(
-                if (MoneyMath.toMinor(status.remaining) > 0) {
+                if (hideAmounts) {
+                    "Abre la app para ver cuánto llevas este mes."
+                } else if (MoneyMath.toMinor(status.remaining) > 0) {
                     "Te quedan ${FormatUtils.formatCurrency(status.remaining)} de ${FormatUtils.formatCurrency(status.limit)} este mes."
                 } else {
                     "Llevas ${FormatUtils.formatCurrency(status.spent)} de ${FormatUtils.formatCurrency(status.limit)} este mes."
@@ -215,7 +221,7 @@ class PurchaseNotifier @Inject constructor(
             .build()
     }
 
-    fun showBudget(status: BudgetStatus) = notify(TAG_BUDGET, status.category.hashCode(), buildBudget(status))
+    fun showBudget(status: BudgetStatus, hideAmounts: Boolean) = notify(TAG_BUDGET, status.category.hashCode(), buildBudget(status, hideAmounts))
 
     /** Compra inventada para ver cómo lucen los avisos. No guarda nada. */
     fun showSample(card: CreditCard?) {

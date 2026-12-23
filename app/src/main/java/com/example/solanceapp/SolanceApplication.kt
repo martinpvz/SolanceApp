@@ -3,7 +3,8 @@ package com.example.solanceapp
 import android.app.Application
 import android.util.Log
 import com.example.solanceapp.data.database.AppDatabase
-import com.example.solanceapp.data.export.AutoBackup
+import com.example.solanceapp.data.export.BackupSchedule
+import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.notification.PlanningScheduler
 import com.example.solanceapp.widget.WidgetUpdater
 import dagger.Lazy
@@ -11,6 +12,9 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -26,7 +30,8 @@ class SolanceApplication : Application() {
     @Inject lateinit var database: Lazy<AppDatabase>
     @Inject lateinit var planning: Lazy<PlanningScheduler>
     @Inject lateinit var widget: Lazy<WidgetUpdater>
-    @Inject lateinit var backup: Lazy<AutoBackup>
+    @Inject lateinit var preferences: UserPreferencesRepository
+    @Inject lateinit var backup: BackupSchedule
 
     override fun onCreate() {
         super.onCreate()
@@ -37,14 +42,31 @@ class SolanceApplication : Application() {
                 .onFailure { Log.e("SolanceApplication", "No fue posible preparar la base de datos", it); return@launch }
             val scheduler = planning.get()
             launchSafely("programar los gastos recurrentes") { scheduler.schedule(); scheduler.processDue() }
-            launchSafely("vigilar los presupuestos") { scheduler.watchBudgets() }
-            launchSafely("actualizar el widget") { widget.get().watch() }
-            launchSafely("guardar el respaldo automático") { backup.get().runIfDue() }
-            launchSafely("retirar avisos revisados") { scheduler.clearReviewed() }
+            keepWatching("vigilar los presupuestos") { scheduler.watchBudgets() }
+            keepWatching("actualizar el widget") { widget.get().watch() }
+            launchSafely("programar el respaldo automático") { if (preferences.autoBackupFlow.first().folder != null) backup.start() }
+            keepWatching("retirar avisos revisados") { scheduler.clearReviewed() }
         }
     }
 
-    private fun CoroutineScope.launchSafely(task: String, block: suspend () -> Unit) = launch {
-        runCatching { block() }.onFailure { Log.e("SolanceApplication", "No fue posible $task", it) }
+    private fun CoroutineScope.launchSafely(task: String, block: suspend () -> Unit) = launch { attempt(task, block) }
+
+    /** Vigila mientras la app viva: un tropiezo se reintenta, cada vez con más espera, en lugar de apagarlo. */
+    private fun CoroutineScope.keepWatching(task: String, block: suspend () -> Unit) = launch {
+        var wait = 2_000L
+        while (!attempt(task, block)) {
+            delay(wait)
+            wait = (wait * 2).coerceAtMost(15 * 60_000L)
+        }
+    }
+
+    private suspend fun attempt(task: String, block: suspend () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Log.e("SolanceApplication", "No fue posible $task", error)
+        false
     }
 }

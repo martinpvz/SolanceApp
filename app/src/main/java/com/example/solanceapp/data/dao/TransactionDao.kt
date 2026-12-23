@@ -18,6 +18,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE id = :transactionId")
     fun getTransactionById(transactionId: Long): Flow<Transaction?>
 
+    @Query("SELECT * FROM transactions WHERE id IN (:ids)")
+    suspend fun getTransactionsByIdsOnce(ids: List<Long>): List<Transaction>
+
     @Query("SELECT * FROM transactions WHERE id = :transactionId")
     suspend fun getTransactionByIdOnce(transactionId: Long): Transaction?
 

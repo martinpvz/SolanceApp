@@ -1,5 +1,36 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.3.1 (23 de diciembre, 2026)
+
+### Cálculos
+- Una devolución ligada a una compra solo baja lo que esa compra ya cobró; en meses sin intereses cancela primero las últimas mensualidades. Saldo, estado de cuenta, próximos meses y resumen mensual usan la misma regla.
+- La meta para no pagar comisión solo aplica si la tarjeta cobra comisión.
+
+### Privacidad
+- «Ocultar montos» también vale para los avisos de precio, compra guardada, suscripción y presupuesto, y para la conciliación con el banco. El inicio ya no enseña los importes un instante al abrir.
+
+### Compras y pagos
+- Con la tarjeta sobre el límite se pueden corregir notas, etiquetas o bajar el importe; solo se bloquea subirlo. El aviso dice por cuánto se rebasa.
+- La etiqueta a medio escribir se conserva al girar y se guarda con la compra.
+- Las compras con fecha futura ya no ofrecen «Pagar» al deslizar.
+- Los avisos para deshacer ya no se enciman y las líneas entre compras se mueven con su fila.
+- El teclado ya no tapa Movimientos, Próximos meses ni Estado de cuenta.
+
+### Detección y alertas
+- Se reconocen libras, yenes, pesos colombianos y reales. «$50,000 COP» ya no se toma como pesos mexicanos.
+- Las promociones con centavos («compra de $500.00, obtén…») ya no parecen compras.
+- Un cobro doble se detecta aunque haya otra compra igual en medio, y deja de avisarse si ya se devolvió.
+- No se avisa que una suscripción subió si el banco ya cobró lo de siempre.
+
+### Segundo plano
+- El respaldo automático usa WorkManager, avisa si perdió el permiso de la carpeta y guarda su registro antes de borrar copias viejas.
+- El widget se actualiza a medianoche y los recordatorios no se repiten la misma mañana.
+
+### Datos y rendimiento
+- La base pasa a la versión 12, con un índice nuevo. No cambia ningún dato.
+- Al importar se rechazan devoluciones mayores que su compra e importes en otra divisa incompletos, y se completan los perfiles antiguos.
+- Inicio, Análisis, Por revisar, Suscripciones y Presupuestos comparten un solo cálculo, que se renueva al cambiar el día.
+
 ## Versión 2.3.0 (23 de diciembre, 2026)
 
 ### Próximos meses y simulador

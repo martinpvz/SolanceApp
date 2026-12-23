@@ -16,8 +16,9 @@ fun SolanceAppTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    val palette = if (darkTheme) SolDarkPalette else SolLightPalette
-    if (SolanceDesign.palette !== palette) SolanceDesign.palette = palette
+    // La app ya eligió la paleta antes de dibujar (ver MainActivity): aquí solo cambia algo en pruebas y vistas previas.
+    SolanceDesign.use(darkTheme)
+    val palette = SolanceDesign.palette
 
     val accent = LocalAccent.current
     // En claro, el acento puro no se lee sobre blanco: Material usa su versión legible.

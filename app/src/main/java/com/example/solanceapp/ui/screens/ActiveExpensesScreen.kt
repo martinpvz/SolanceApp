@@ -94,8 +94,9 @@ internal fun LazyListScope.activeExpenses(
         ) {
             ExpenseSwipe(expense.transaction, expense.remaining) { actions ->
                 ActiveExpensePreviewRow(expense, cardById[expense.transaction.cardId], actions, onTxClick)
+                // Dentro de la fila: así se desliza con ella y no cruza por encima del color de la acción.
+                if (index > 0) SolDivider(Modifier.padding(start = 74.dp, end = 16.dp))
             }
-            if (index > 0) SolDivider(Modifier.padding(start = 74.dp, end = 16.dp))
         }
     }
     if (preview.isNotEmpty()) item(key = "active-hint") { ExpenseSwipeHint(Modifier.padding(horizontal = 24.dp).padding(top = 10.dp)) }
@@ -175,7 +176,7 @@ private fun ExpenseRow(expense: ActiveExpense, card: CreditCard?, modifier: Modi
         amount = tx.amount, remainingAmount = expense.remaining,
         cardAccent = cardAccent(card?.customGradientId), cardLast4 = card?.lastFourDigits.orEmpty(),
         isMsi = tx.isInstallment,
-        msiPaid = InstallmentManager.fullyPaidMonths(tx, (tx.amount - expense.remaining).coerceAtLeast(0.0)),
+        msiPaid = InstallmentManager.fullyPaidMonths(tx, (tx.amount - expense.remaining).coerceAtLeast(0.0), expense.refunded),
         msiMonths = tx.installmentMonths, showCard = false, isReserved = tx.markedAsPaid,
         modifier = modifier, onClick = { onClick(tx.cardId, tx.id) },
     )
@@ -184,11 +185,13 @@ private fun ExpenseRow(expense: ActiveExpense, card: CreditCard?, modifier: Modi
 @Composable
 private fun ActiveExpensesPage(
     groups: List<ExpenseGroup>,
-    selectedCard: Long?,
+    chosenCard: Long?,
     onSelect: (Long?) -> Unit,
     onBack: () -> Unit,
     onTxClick: (Long, Long) -> Unit,
 ) {
+    // Al pagar la última compra de una tarjeta, su filtro desaparece: se vuelve a ver todo.
+    val selectedCard = chosenCard?.takeIf { id -> groups.any { it.id == id } }
     val visible = groups.filter { selectedCard == null || it.id == selectedCard }
     Dialog(onDismissRequest = onBack, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         DialogSystemBars()
@@ -234,8 +237,8 @@ private fun ActiveExpensesPage(
                         ) {
                             ExpenseSwipe(expense.transaction, expense.remaining) { actions ->
                                 Box(Modifier.padding(horizontal = 16.dp)) { ExpenseRow(expense, group.card, actions, onTxClick) }
+                                SolDivider(Modifier.padding(horizontal = 16.dp))
                             }
-                            SolDivider(Modifier.padding(horizontal = 16.dp))
                         }
                     }
                     item(key = "end-${group.id}") { Spacer(Modifier.height(16.dp)) }

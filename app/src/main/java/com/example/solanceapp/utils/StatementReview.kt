@@ -23,18 +23,19 @@ data class StatementReview(val period: BillingPeriod, val previousBalance: Doubl
 object StatementReviewer {
     fun build(card: CreditCard, transactions: List<Transaction>, payments: List<Payment>, period: BillingPeriod): StatementReview {
         val names = transactions.associate { it.id to it.description }
+        val movements = FinanceCalculator.movementsIn(card, transactions, payments, period)
         val charges = transactions.mapNotNull { purchase ->
-            if (purchase.isInstallment) {
-                val month = InstallmentManager.getInstallmentMonthForPeriod(purchase, period, card.cutoffDay, card.paymentDueDay) ?: return@mapNotNull null
-                StatementLine("t${purchase.id}", purchase.description, "Mensualidad $month de ${purchase.installmentMonths}", purchase.date,
-                    InstallmentManager.getInstallmentTargetAmount(purchase, month), purchase.category)
-            } else if (BillingPeriodUtils.isWithinBillingWindow(purchase.date, period)) {
-                StatementLine("t${purchase.id}", purchase.description, FormatUtils.formatDayMonth(purchase.date), purchase.date, purchase.amount, purchase.category)
-            } else null
+            val charge = MoneyMath.fromMinor(movements.charges[purchase.id] ?: return@mapNotNull null)
+            val month = InstallmentManager.getInstallmentMonthForPeriod(purchase, period, card.cutoffDay, card.paymentDueDay)
+            StatementLine("t${purchase.id}", purchase.description,
+                if (month != null) "Mensualidad $month de ${purchase.installmentMonths}" else FormatUtils.formatDayMonth(purchase.date), purchase.date, charge, purchase.category)
         }
-        val credits = payments.filter { it.date in period.startDate..period.endDate }.map {
+        val credits = payments.filter { it.date in period.startDate..period.endDate }.mapNotNull {
+            // De lo devuelto en una compra a meses, en este corte solo baja lo que ya se había cobrado.
+            val amount = if (it.isPayment || it.transactionId !in names) it.amount
+            else MoneyMath.fromMinor(movements.refunds[it.id] ?: return@mapNotNull null)
             StatementLine("p${it.id}", it.transactionId?.let(names::get)?.let { name -> "${it.kind.label}: $name" } ?: it.kind.label,
-                FormatUtils.formatDayMonth(it.date), it.date, -it.amount)
+                FormatUtils.formatDayMonth(it.date) + if (amount < it.amount) " · el resto canceló mensualidades" else "", it.date, -amount)
         }
         // Se cuenta con signo: un saldo a favor del corte anterior también baja lo que se debe.
         val before = MoneyMath.toMinor(FinanceCalculator.signedBalanceAt(card, transactions, payments, period))

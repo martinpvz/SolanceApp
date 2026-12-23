@@ -9,14 +9,17 @@ import android.service.quicksettings.TileService
 import com.example.solanceapp.R
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.navigation.AppLink
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /** Acceso rápido para registrar una compra desde la barra de ajustes. */
@@ -40,12 +43,13 @@ class NewPurchaseTile : TileService() {
 @AndroidEntryPoint
 class HideAmountsTile : TileService() {
     @Inject lateinit var preferences: UserPreferencesRepository
+    @Inject lateinit var widget: Lazy<WidgetUpdater>
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var watching: Job? = null
 
     override fun onStartListening() {
         watching?.cancel()
-        watching = scope.launch { preferences.hideAmountsFlow.collect(::show) }
+        watching = scope.launch { combine(preferences.hideAmountsFlow, preferences.biometricEnabledFlow, ::Pair).collect { (hidden, locked) -> show(hidden, locked) } }
     }
 
     override fun onStopListening() { watching?.cancel() }
@@ -58,17 +62,24 @@ class HideAmountsTile : TileService() {
     override fun onClick() {
         scope.launch {
             val hidden = preferences.hideAmountsFlow.first()
-            val toggle: () -> Unit = { scope.launch { preferences.setHideAmounts(!hidden) } }
+            val toggle: () -> Unit = { 
+                scope.launch {
+                    preferences.setHideAmounts(!hidden)
+                    // Abrir la base cifrada tarda: fuera del hilo principal.
+                    withContext(Dispatchers.IO) { runCatching { widget.get().refresh() } }
+                }
+            }
             // Ocultar se puede siempre; mostrar pide desbloquear el teléfono.
             if (hidden && isLocked) unlockAndRun(toggle) else toggle()
         }
     }
 
-    private fun show(hidden: Boolean) {
+    /** Con el bloqueo de la app, el widget sigue tapado aunque los montos estén visibles dentro. */
+    private fun show(hidden: Boolean, locked: Boolean) {
         qsTile?.apply {
             state = if (hidden) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             icon = Icon.createWithResource(this@HideAmountsTile, if (hidden) R.drawable.ic_eye_off else R.drawable.ic_eye)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) subtitle = if (hidden) "Ocultos" else "Visibles"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) subtitle = if (hidden) "Ocultos" else if (locked) "Solo en la app" else "Visibles"
             updateTile()
         }
     }

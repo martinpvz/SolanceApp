@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.example.solanceapp.data.export.AutoBackup
 import com.example.solanceapp.data.model.DetectedPurchase
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.data.repository.FinanceRepository
@@ -36,7 +35,6 @@ class PlanningScheduler @Inject constructor(
     private val notifier: PurchaseNotifier,
     private val detector: PurchaseDetector,
     private val preferences: UserPreferencesRepository,
-    private val backup: AutoBackup,
     private val widget: WidgetUpdater,
 ) {
     /** Una vez al día basta: los cargos son por fecha, no por hora. */
@@ -55,7 +53,7 @@ class PlanningScheduler @Inject constructor(
 
     suspend fun processDue() {
         val result = planning.processDue()
-        result.registered.forEach(notifier::showRecurring)
+        if (result.registered.isNotEmpty()) preferences.hidesAmounts().let { hidden -> result.registered.forEach { notifier.showRecurring(it, hidden) } }
         result.toReview.forEach { detector.show(it.id, silent = false) }
     }
 
@@ -77,7 +75,6 @@ class PlanningScheduler @Inject constructor(
     /** Todo lo de cada mañana. Un fallo en una parte no detiene a las demás. */
     suspend fun daily() {
         attempt("registrar los gastos recurrentes") { processDue() }
-        attempt("guardar el respaldo automático") { backup.runIfDue() }
         attempt("recordar los pendientes") { remind() }
         attempt("actualizar el widget") { widget.refresh() }
     }
@@ -98,7 +95,7 @@ class PlanningScheduler @Inject constructor(
         BudgetCalculator.pendingAlerts(budgets, BudgetCalculator.statuses(budgets, transactions, payments = payments)).forEach { status ->
             // Primero se anota: si el aviso fallara, es mejor perder uno que repetirlo sin fin.
             planning.markAlerted(status)
-            notifier.showBudget(status)
+            notifier.showBudget(status, preferences.hidesAmounts())
         }
     }
 

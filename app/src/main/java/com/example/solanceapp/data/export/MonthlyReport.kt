@@ -11,16 +11,18 @@ import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.ForeignCurrency
 import com.example.solanceapp.utils.MoneyMath
-import com.example.solanceapp.utils.NetSpending
 import java.io.OutputStream
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** Un mes completo para llevarlo fuera de la app: en hoja de cálculo o para imprimir. */
+/**
+ * Un mes completo para llevarlo fuera de la app: en hoja de cálculo o para imprimir.
+ * Los totales salen de los mismos renglones que se listan: sumarlos da siempre lo que dice arriba.
+ */
 class MonthlyReport private constructor(
-    val month: YearMonth, val rows: List<Row>, val spent: Double, val refunded: Double, val paid: Double,
+    val month: YearMonth, val rows: List<Row>, val bought: Double, val refunded: Double, val paid: Double,
     val categories: List<Pair<String, Double>>,
 ) {
     /** [amount] es negativo cuando el dinero regresa. */
@@ -90,11 +92,11 @@ class MonthlyReport private constructor(
             space(120f)
             y += 18f; left("Resumen de ${report.title.lowercase()}", MARGIN, 500f, big)
             y += 30f
-            listOf("Gastaste" to report.spent, "Te devolvieron" to report.refunded, "Pagaste a tus tarjetas" to report.paid).forEachIndexed { index, (label, amount) ->
+            listOf("Compraste" to report.bought, "Te devolvieron" to report.refunded, "Pagaste a tus tarjetas" to report.paid).forEachIndexed { index, (label, amount) ->
                 page.drawText(label, MARGIN + index * 175f, y, soft)
-                page.drawText(FormatUtils.formatCurrency(amount), MARGIN + index * 175f, y + 17f, heading)
+                y += 17f; left(FormatUtils.formatCurrency(amount), MARGIN + index * 175f, 165f, heading); y -= 17f
             }
-            y += 46f; left("En qué gastaste", MARGIN, 400f, heading); y += 8f
+            y += 46f; left("En qué compraste", MARGIN, 400f, heading); y += 8f
             report.categories.forEach { (name, amount) ->
                 space(18f); y += 16f
                 left(name, MARGIN, 300f, normal); right(FormatUtils.formatCurrency(amount), end, normal)
@@ -103,8 +105,12 @@ class MonthlyReport private constructor(
             report.rows.forEach { row ->
                 space(30f); y += 16f
                 left(row.date, MARGIN, 58f, soft)
-                left(row.concept, MARGIN + 64f, 250f, bold); left(row.card, MARGIN + 320f, 120f, soft)
-                right(FormatUtils.formatCurrency(row.amount), end, if (row.amount < 0) soft else bold)
+                val amount = FormatUtils.formatCurrency(row.amount)
+                val paint = if (row.amount < 0) soft else bold
+                right(amount, end, paint)
+                left(row.concept, MARGIN + 64f, 230f, bold)
+                // La tarjeta usa lo que deje libre el importe.
+                left(row.card, MARGIN + 300f, end - paint.measureText(amount) - 10f - (MARGIN + 300f), soft)
                 y += 11f
                 left(listOf(row.type, row.category, if (row.months > 0) "${row.months} meses" else "", row.original, row.tags).filter { it.isNotBlank() }.joinToString(" · "),
                     MARGIN + 64f, 400f, soft)
@@ -127,33 +133,36 @@ class MonthlyReport private constructor(
         internal const val PAGE_WIDTH = 612
         internal const val PAGE_HEIGHT = 792
 
-        fun build(month: YearMonth, cards: List<CreditCard>, transactions: List<Transaction>, payments: List<Payment>, zone: ZoneId = ZoneId.systemDefault()): MonthlyReport {
+        fun build(month: YearMonth, cards: List<CreditCard>, transactions: List<Transaction>, payments: List<Payment>, zone: ZoneId = ZoneId.systemDefault(),
+            now: Long = System.currentTimeMillis()): MonthlyReport {
             fun day(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
-            fun here(millis: Long) = YearMonth.from(day(millis)) == month
+            // Lo que tiene fecha futura todavía no pasa.
+            fun here(millis: Long) = millis <= now && YearMonth.from(day(millis)) == month
             val names = cards.associate { it.id to "${it.cardNickname} ${it.lastFourDigits}" }
             val byId = transactions.associateBy { it.id }
-            val purchases = transactions.filter { here(it.date) }.map {
+            val bought = transactions.filter { here(it.date) }
+            val received = payments.filter { here(it.date) }
+            val purchases = bought.map {
                 it.date to Row(day(it.date).toString(), "Compra", it.description, it.category, names[it.cardId].orEmpty(), it.amount, it.installmentMonths,
                     it.originalCurrency?.let { code -> it.originalAmount?.let { amount -> ForeignCurrency.format(amount, code) } }.orEmpty(),
                     it.tagList.joinToString(" ") { tag -> "#$tag" }, it.notes)
             }
-            val credits = payments.filter { here(it.date) }.map {
+            val credits = received.map {
                 val purchase = it.transactionId?.let(byId::get)
                 it.date to Row(day(it.date).toString(), it.kind.label, purchase?.description ?: if (it.isPayment) "Pago a la tarjeta" else it.kind.label,
                     if (it.isPayment) "" else purchase?.category ?: it.category.orEmpty(), names[it.cardId].orEmpty(), -it.amount, notes = it.notes)
             }
-            val spending = NetSpending.entries(transactions, payments).filter { here(it.date) }
             return MonthlyReport(
                 month, (purchases + credits).sortedBy { it.first }.map { it.second },
-                MoneyMath.sumMajor(spending.map { it.amount }), MoneyMath.sumMajor(spending.map { it.refunded }),
-                MoneyMath.sumMajor(payments.filter { it.isPayment && here(it.date) }.map { it.amount }),
-                spending.groupBy { it.category }.map { (name, items) -> name to MoneyMath.sumMajor(items.map { it.amount }) }.filter { it.second != 0.0 }.sortedByDescending { it.second },
+                MoneyMath.sumMajor(bought.map { it.amount }), MoneyMath.sumMajor(received.filterNot { it.isPayment }.map { it.amount }),
+                MoneyMath.sumMajor(received.filter { it.isPayment }.map { it.amount }),
+                bought.groupBy { it.category }.map { (name, items) -> name to MoneyMath.sumMajor(items.map { it.amount }) }.sortedByDescending { it.second },
             )
         }
 
         /** Un texto que empieza como fórmula se abriría como fórmula: el apóstrofo lo deja en texto. */
         internal fun text(value: String): String {
-            val safe = if (value.firstOrNull()?.let { it in "=+-@\t\r" } == true) "'$value" else value
+            val safe = if (value.firstOrNull()?.let { it in "\t\r" } == true || value.trimStart().firstOrNull()?.let { it in "=+-@" } == true) "'$value" else value
             return if (safe.any { it in ",\"\n\r" }) "\"${safe.replace("\"", "\"\"")}\"" else safe
         }
     }

@@ -98,8 +98,9 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
                 if (pending > 0) LazyRow(contentPadding = chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(4L to "25%", 2L to "50%", 1L to "Todo").forEach { (divisor, label) ->
                         item {
-                            val value = MoneyMath.formatEditable(MoneyMath.fromMinor(MoneyMath.toMinor(pending) / divisor))
-                            SolChip(label, state.amount == value, { viewModel.updateAmount(value) })
+                            // Se comparan centavos: "500" y "500.00" son lo mismo.
+                            val value = MoneyMath.toMinor(pending) / divisor
+                            SolChip(label, paying > 0 && paying == value, { viewModel.updateAmount(MoneyMath.formatEditable(MoneyMath.fromMinor(value))) })
                         }
                     }
                 }

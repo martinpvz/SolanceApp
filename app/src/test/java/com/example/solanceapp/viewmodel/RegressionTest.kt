@@ -218,4 +218,32 @@ class RegressionTest {
         assertFalse(NotificationHelper.cutoffText("Oro", due, null, days = 3).second.contains("$"))
         assertTrue(BillingPeriodUtils.daysUntil(System.currentTimeMillis()) == 0)
     }
+
+    @Test fun `una tarjeta rebasada deja corregir la compra pero no subirla`() = runTest(dispatcher) {
+        val purchase = Transaction(9, 1, "Hotel", 4_000.0, date = daysAgo(2))
+        stub(listOf(Transaction(1, 1, "Muebles", 7_000.0, date = daysAgo(3)), purchase))
+        val vm = AddTransactionViewModel(repository, handle("cardId" to 1L, "transactionId" to 9L))
+        advanceUntilIdle()
+        assertEquals("Le caben 3,000 y pesa 4,000", 3_000.0, vm.uiState.value.availableCredit, 0.0)
+        vm.updateAmount("4100")
+        vm.saveTransaction()
+        advanceUntilIdle()
+        assertNotNull(vm.uiState.value.error)
+        vm.clearError()
+        vm.updateAmount("4000")
+        vm.updateNotes("Factura pedida")
+        vm.updateTagDraft("viaje")
+        vm.saveTransaction()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isSaved)
+        // La etiqueta a medio escribir también se guarda.
+        coVerify { repository.updateTransaction(match { it.notes == "Factura pedida" && it.tags == "viaje" && it.amount == 4_000.0 }) }
+    }
+
+    @Test fun `el limite rebasado dice por cuanto`() = runTest(dispatcher) {
+        stub(listOf(Transaction(1, 1, "Muebles", 12_000.0, date = daysAgo(3))))
+        val vm = AddTransactionViewModel(repository, handle("cardId" to 1L))
+        advanceUntilIdle()
+        assertEquals(-2_000.0, vm.uiState.value.availableCredit, 0.0)
+    }
 }

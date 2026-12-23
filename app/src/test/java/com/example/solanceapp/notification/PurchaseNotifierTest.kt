@@ -95,4 +95,16 @@ class PurchaseNotifierTest {
         assertTrue(text(false).contains("4,000.00"))
         assertFalse(text(true).contains("4,000"))
     }
+
+    @Test fun `hidden amounts stay out of every notice that only informs`() {
+        val rise = PriceRise(RecurringExpense(4, 1, "Spotify", 129.0, "Suscripciones", RecurringFrequency.MONTHLY, 0), 149.0, purchase)
+        val saved = SavedPurchase(Transaction(3, 1, "Starbucks", 89.0), card)
+        fun all(hide: Boolean) = listOf(
+            notifier.buildPriceRise(purchase, card, rise, hideAmounts = hide), notifier.buildSaved(7, saved, 100.0.takeUnless { hide }, hide),
+            notifier.buildRecurring(saved, hide), notifier.buildBudget(BudgetStatus("Salud", 100.0, 80.0), hide),
+        ).map { it.title() + " " + it.extras.getCharSequence(Notification.EXTRA_TEXT) }
+        all(false).forEach { assertTrue(it, it.contains('$')) }
+        all(true).forEach { assertFalse(it, it.contains('$')) }
+        assertTrue(all(false)[1].endsWith("$89.00 en Starbucks. Te quedan $100.00."))
+    }
 }

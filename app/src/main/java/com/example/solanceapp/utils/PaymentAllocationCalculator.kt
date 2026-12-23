@@ -21,6 +21,8 @@ data class TransactionPaymentAllocation(
     val generalPaid: Double,
     val totalPaid: Double,
     val remainingAmount: Double,
+    /** Parte de [linkedPaid] que no pagaste: te la devolvieron. */
+    val refunded: Double = 0.0,
 )
 
 object PaymentAllocationCalculator {
@@ -59,12 +61,14 @@ object PaymentAllocationCalculator {
             transaction.id to MoneyMath.toMinor(transaction.amount)
         }.toMutableMap()
         val linkedMinor = transactions.associate { it.id to 0L }.toMutableMap()
+        val refundedMinor = HashMap<Long, Long>()
         val generalMinor = transactions.associate { it.id to 0L }.toMutableMap()
 
         var generalPoolMinor = 0L
         payments.asSequence()
             .filter { it.date <= asOfMillis && MoneyMath.isValidPositiveMajor(it.amount) }
-            .sortedWith(compareBy<Payment> { it.date }.thenBy { it.id })
+            // Lo devuelto va primero: es lo que la compra dejó de costar, y lo pagado de más cubre otras.
+            .sortedWith(compareBy<Payment> { it.isPayment }.thenBy { it.date }.thenBy { it.id })
             .forEach { payment ->
                 var paymentMinor = MoneyMath.toMinor(payment.amount)
                 val target = payment.transactionId?.let(effectiveById::get)
@@ -73,6 +77,7 @@ object PaymentAllocationCalculator {
                     val applied = minOf(paymentMinor, remainingMinor.getValue(target.id))
                     remainingMinor[target.id] = remainingMinor.getValue(target.id) - applied
                     linkedMinor[target.id] = linkedMinor.getValue(target.id) + applied
+                    if (!payment.isPayment) refundedMinor[target.id] = (refundedMinor[target.id] ?: 0L) + applied
                     paymentMinor -= applied
                 }
                 generalPoolMinor += paymentMinor
@@ -100,6 +105,7 @@ object PaymentAllocationCalculator {
                 remainingAmount = MoneyMath.fromMinor(
                     (purchaseMinor - total).coerceAtLeast(0L)
                 ),
+                refunded = MoneyMath.fromMinor(refundedMinor[transaction.id] ?: 0L),
             )
         }
     }

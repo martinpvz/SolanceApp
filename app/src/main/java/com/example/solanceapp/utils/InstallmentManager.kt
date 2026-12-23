@@ -37,39 +37,41 @@ object InstallmentManager {
      * Distribuye el total conciliado contra las mensualidades en orden. Esta es
      * la vista correcta cuando parte del pago fue general y no tiene registros
      * [InstallmentPayment] asociados directamente a la compra.
+     * Lo devuelto ([refunded], ya incluido en [totalPaid]) cancela desde la última hacia atrás.
      */
-    fun appliedInstallmentAmounts(transaction: Transaction, totalPaid: Double): List<Double> {
+    fun appliedInstallmentAmounts(transaction: Transaction, totalPaid: Double, refunded: Double = 0.0): List<Double> {
         if (!transaction.isInstallment || transaction.installmentMonths <= 0) return emptyList()
-        var remainingPaidMinor = minOf(
-            MoneyMath.toMinor(totalPaid),
-            MoneyMath.toMinor(transaction.amount),
-        ).coerceAtLeast(0L)
+        val covered = MoneyMath.toMinor(totalPaid).coerceIn(0L, MoneyMath.toMinor(transaction.amount))
+        var back = MoneyMath.toMinor(refunded).coerceIn(0L, covered)
+        var front = covered - back
+        val targets = targetsMinor(transaction)
+        val applied = LongArray(targets.size)
+        for (index in targets.indices.reversed()) applied[index] = minOf(back, targets[index]).also { back -= it }
+        for (index in targets.indices) minOf(front, targets[index] - applied[index]).let { applied[index] += it; front -= it }
+        return applied.map(MoneyMath::fromMinor)
+    }
 
-        return (1..transaction.installmentMonths).map { month ->
-            val targetMinor = MoneyMath.toMinor(getInstallmentTargetAmount(transaction, month))
-            val appliedMinor = minOf(remainingPaidMinor, targetMinor)
-            remainingPaidMinor -= appliedMinor
-            MoneyMath.fromMinor(appliedMinor)
+    fun nextUnpaidMonthAmounts(transaction: Transaction, totalPaid: Double, refunded: Double = 0.0): List<Double> {
+        val targets = targetsMinor(transaction)
+        return appliedInstallmentAmounts(transaction, totalPaid, refunded).mapIndexedNotNull { index, paid ->
+            (targets[index] - MoneyMath.toMinor(paid)).takeIf { it > 0L }?.let(MoneyMath::fromMinor)
         }
     }
 
-    fun nextUnpaidMonthAmounts(transaction: Transaction, totalPaid: Double): List<Double> {
-        val applied = appliedInstallmentAmounts(transaction, totalPaid)
-        return applied.mapIndexedNotNull { index, paid ->
-            val targetMinor = MoneyMath.toMinor(getInstallmentTargetAmount(transaction, index + 1))
-            val pendingMinor = (targetMinor - MoneyMath.toMinor(paid)).coerceAtLeast(0L)
-            pendingMinor.takeIf { it > 0L }?.let(MoneyMath::fromMinor)
-        }
+    fun fullyPaidMonths(transaction: Transaction, totalPaid: Double, refunded: Double = 0.0): Int {
+        val targets = targetsMinor(transaction)
+        return appliedInstallmentAmounts(transaction, totalPaid, refunded)
+            .withIndex().count { (index, paid) -> MoneyMath.toMinor(paid) >= targets[index] }
     }
 
-    fun fullyPaidMonths(transaction: Transaction, totalPaid: Double): Int =
-        appliedInstallmentAmounts(transaction, totalPaid)
-            .mapIndexed { index, paid ->
-                MoneyMath.toMinor(paid) >= MoneyMath.toMinor(
-                    getInstallmentTargetAmount(transaction, index + 1)
-                )
-            }
-            .count { it }
+    /** Última mensualidad que se cobrará; las siguientes ya las canceló una devolución. */
+    fun lastBilledMonth(transaction: Transaction, refunded: Double): Int {
+        var left = MoneyMath.toMinor(transaction.amount) - MoneyMath.toMinor(refunded)
+        return targetsMinor(transaction).indexOfFirst { target -> left -= target; left <= 0L }.let { if (it < 0) transaction.installmentMonths else it + 1 }
+    }
+
+    private fun targetsMinor(transaction: Transaction): List<Long> =
+        (1..transaction.installmentMonths).map { MoneyMath.toMinor(getInstallmentTargetAmount(transaction, it)) }
 
     private fun monthsBetweenPeriods(from: BillingPeriod, to: BillingPeriod): Int {
         val fromCalendar = java.util.Calendar.getInstance().apply { timeInMillis = from.endDate }

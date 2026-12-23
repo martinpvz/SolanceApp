@@ -27,7 +27,7 @@ class NotificationReceiver : BroadcastReceiver() {
             val card = finance.getCardById(cardId).firstOrNull()?.takeIf { it.notificationsEnabled } ?: return@inBackground
             // Primero se programa el siguiente aviso: un fallo al mostrar este
             // no debe dejar a la tarjeta sin recordatorios.
-            notificationHelper.scheduleNotification(card)
+            notificationHelper.scheduleNext(card, type)
             val wanted = if (type == NotificationHelper.NOTIFICATION_TYPE_CUTOFF) card.notifyBeforeCutoff else card.notifyBeforePayment
             if (wanted) notificationHelper.showReminder(card, type, finance.calculateCardFinancialSnapshot(card.id), preferences.hidesAmounts())
         }

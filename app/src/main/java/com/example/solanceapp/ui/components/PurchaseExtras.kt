@@ -60,7 +60,7 @@ fun AdviceHint(best: CardAdvice, selected: Boolean, category: String, modifier: 
 /** Etiquetas, reembolso y divisa: útiles a veces, así que esperan plegadas hasta que alguna se usa. */
 @Composable
 fun MoreDetails(state: AddTransactionUiState, viewModel: AddTransactionViewModel, modifier: Modifier) {
-    val used = state.tags.isNotEmpty() || state.reimbursable || state.foreignCurrency != null
+    val used = state.tags.isNotEmpty() || state.reimbursable || state.foreignCurrency != null || state.tagDraft.isNotEmpty()
     var open by rememberSaveable { mutableStateOf(false) }
     if (!open && !used) {
         FormRow("Etiquetas, reembolso u otra divisa", "Más detalles", modifier, "Mostrar más detalles",
@@ -68,7 +68,7 @@ fun MoreDetails(state: AddTransactionUiState, viewModel: AddTransactionViewModel
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TagsField(state.tags, state.knownTags, viewModel::addTag, viewModel::removeTag, modifier)
+        TagsField(state.tags, state.knownTags, state.tagDraft, viewModel::updateTagDraft, viewModel::addTag, viewModel::removeTag, modifier)
         FormSwitch("Me lo van a pagar", state.reimbursable, viewModel::setReimbursable, SolIcons.User, modifier,
             detail = "Queda en «Por cobrar» hasta que te lo paguen")
         FormSwitch("Pagué en otra divisa", state.foreignCurrency != null, { viewModel.updateForeignCurrency(if (it) "USD" else null) }, SolIcons.Travel, modifier,
@@ -90,20 +90,17 @@ fun MoreDetails(state: AddTransactionUiState, viewModel: AddTransactionViewModel
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TagsField(tags: List<String>, known: List<String>, onAdd: (String) -> Unit, onRemove: (String) -> Unit, modifier: Modifier) {
-    var draft by remember { mutableStateOf("") }
+private fun TagsField(tags: List<String>, known: List<String>, draft: String, onDraft: (String) -> Unit, onAdd: (String) -> Unit, onRemove: (String) -> Unit, modifier: Modifier) {
     val suggestions = known.filter { it !in tags && (draft.isBlank() || it.startsWith(draft.trim().trimStart('#').lowercase())) }.take(6)
-    fun commit(text: String) { onAdd(text); draft = "" }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Un espacio o una coma cierran la etiqueta; también guardar el teclado.
-        SolField(draft, { if (it.endsWith(' ') || it.endsWith(',')) commit(it) else draft = it }, "Etiquetas", placeholder = "Ej. viaje-oaxaca",
-            icon = SolIcons.General, imeAction = ImeAction.Done, onDone = { if (draft.isNotBlank()) commit(draft) })
+        SolField(draft, onDraft, "Etiquetas", placeholder = "Ej. viaje-oaxaca",
+            icon = SolIcons.General, imeAction = ImeAction.Done, onDone = { if (draft.isNotBlank()) onAdd(draft) })
         if (tags.isNotEmpty() || suggestions.isNotEmpty() || draft.isNotBlank()) FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             tags.forEach { SolChip("#$it", true, { onRemove(it) }, icon = SolIcons.Close) }
-            if (draft.isNotBlank()) SolChip("Agregar", false, { commit(draft) }, icon = SolIcons.Add)
-            suggestions.forEach { SolChip("#$it", false, { commit(it) }) }
+            if (draft.isNotBlank()) SolChip("Agregar", false, { onAdd(draft) }, icon = SolIcons.Add)
+            suggestions.forEach { SolChip("#$it", false, { onAdd(it) }) }
         }
     }
 }

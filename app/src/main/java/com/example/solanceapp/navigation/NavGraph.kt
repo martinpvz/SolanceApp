@@ -107,6 +107,28 @@ private fun NavHostController.switchTab(tab: MainTab) {
     }
 }
 
+/** Pantallas para consultar: abrir otra igual desde un aviso o el widget reemplaza a la que ya está al frente. */
+private val replaceable = setOf(Screen.CardDetail.route, Screen.TransactionDetail.route, Screen.Inbox.route, Screen.Budgets.route, Screen.Subscriptions.route)
+
+/** La ruta de esta pantalla con sus datos puestos, como "card_detail/5". */
+private fun NavBackStackEntry.filledRoute(): String = destination.route.orEmpty().replace(Regex("\\{(\\w+)\\}")) { match ->
+    @Suppress("DEPRECATION") arguments?.get(match.groupValues[1])?.toString().orEmpty()
+}
+
+/** Abre el destino de un aviso o del widget sin apilar pantallas repetidas. */
+fun NavHostController.openLink(route: String) {
+    val top = currentBackStackEntry
+    when {
+        route == Screen.Settings.route -> switchTab(MainTab.SETTINGS)
+        top?.filledRoute() == route -> Unit
+        else -> navigate(route) {
+            // Un formulario a medias nunca se cierra solo: encima de él sí se apila.
+            val pattern = top?.destination?.route
+            if (pattern in replaceable && pattern?.substringBefore('/') == route.substringBefore('/')) popUpTo(top!!.destination.id) { inclusive = true }
+        }
+    }
+}
+
 private fun longArgs(vararg names: String): List<NamedNavArgument> =
     names.map { navArgument(it) { type = NavType.LongType } }
 
@@ -158,6 +180,11 @@ fun SolanceNavGraph(
     // Varias pantallas comparten destino para pagar: sin tarjeta elegida, se escoge en el formulario.
     fun pay(cardId: Long) = nav.go(if (cardId > 0) Screen.AddPayment.createRoute(cardId) else Screen.AddPaymentFromHome.createRoute())
 
+    // Inicio, Análisis, Por revisar, Suscripciones y Presupuestos muestran los mismos datos: se calculan una sola vez.
+    val planning = hiltViewModel<PlanningViewModel>()
+    // También al cambiar de pantalla: la app puede seguir abierta pasada la medianoche.
+    LifecycleResumeEffect(planning, entry?.id) { planning.onResume(); onPauseOrDispose { } }
+
     ExpenseActionsHost(hiltViewModel<ExpenseActionsViewModel>()) { Box {
     MainScaffold(
         currentTab = currentTab,
@@ -183,9 +210,7 @@ fun SolanceNavGraph(
                     popExitTransition = { exit(forward = false) },
                 ) {
                     screen(Screen.Home.route) {
-                        val planning = hiltViewModel<PlanningViewModel>()
                         val plan by planning.uiState.collectAsStateWithLifecycle()
-                        LifecycleResumeEffect(planning) { planning.onResume(); onPauseOrDispose { } }
                         HomeScreen(
                             viewModel = hiltViewModel<CardsViewModel>(),
                             onCardClick = { nav.go(Screen.CardDetail.createRoute(it)) },
@@ -227,7 +252,7 @@ fun SolanceNavGraph(
 
                     screen(Screen.Analysis.route) {
                         var exporting by remember { mutableStateOf<YearMonth?>(null) }
-                        val plan by hiltViewModel<PlanningViewModel>().uiState.collectAsStateWithLifecycle()
+                        val plan by planning.uiState.collectAsStateWithLifecycle()
                         AnalysisScreen(
                             viewModel = hiltViewModel<CardsViewModel>(),
                             onMovements = { nav.switchTab(MainTab.MOVEMENTS) },
@@ -255,20 +280,20 @@ fun SolanceNavGraph(
                     }
 
                     screen(Screen.Inbox.route) {
-                        InboxScreen(hiltViewModel<PlanningViewModel>(), nav::back,
+                        InboxScreen(planning, nav::back,
                             onReview = { nav.go(Screen.AddTransactionFromHome.createRoute(it)) },
                             // Si se llegó desde Ajustes, basta con volver: cambiar de pestaña restauraría esta misma pantalla.
                             onOpenSettings = { if (!nav.popBackStack(Screen.Settings.route, false)) nav.switchTab(MainTab.SETTINGS) })
                     }
                     screen(Screen.Subscriptions.route) {
-                        SubscriptionsScreen(hiltViewModel<PlanningViewModel>(), nav::back,
+                        SubscriptionsScreen(planning, nav::back,
                             onAdd = { nav.go(Screen.EditSubscription.createRoute()) },
                             onEdit = { nav.go(Screen.EditSubscription.createRoute(it)) })
                     }
                     screen(Screen.EditSubscription.route, listOf(navArgument("id") { type = NavType.LongType; defaultValue = 0L })) {
                         SubscriptionFormScreen(hiltViewModel<SubscriptionViewModel>(), nav::back)
                     }
-                    screen(Screen.Budgets.route) { BudgetsScreen(hiltViewModel<PlanningViewModel>(), nav::back) }
+                    screen(Screen.Budgets.route) { BudgetsScreen(planning, nav::back) }
 
                     screen(
                         Screen.AllTransactions.route,

@@ -135,7 +135,7 @@ class AllTransactionsViewModel @Inject constructor(
                     payments.mapNotNull { payment ->
                         PaymentWithCard(payment, cardMap[payment.cardId] ?: return@mapNotNull null, payment.transactionId?.let(purchases::get))
                     },
-                    DuplicateCharges.find(transactions).keys,
+                    DuplicateCharges.find(transactions, payments).keys,
                 )
             }
                 .conflate()

@@ -116,7 +116,7 @@ class UserPreferencesRepository(private val context: Context) {
         prefs[HIDE_AMOUNTS_KEY] ?: false
     }
 
-    /** Con los montos ocultos o el bloqueo encendido, un aviso no dice cuánto crédito queda. */
+    /** Con los montos ocultos o el bloqueo encendido, un aviso solo dice el monto de la compra que pide confirmar. */
     suspend fun hidesAmounts(): Boolean = hideAmountsFlow.first() || biometricEnabledFlow.first()
 
     suspend fun setHideAmounts(hidden: Boolean) {

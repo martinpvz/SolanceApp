@@ -4,6 +4,7 @@ import com.example.solanceapp.data.model.BankType
 import com.example.solanceapp.data.model.CardType
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.PaymentKind
 import com.example.solanceapp.data.model.Transaction
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -227,5 +228,86 @@ class FinanceCalculatorTest {
         assertEquals(0.01, result.currentBalance, 0.0)
         assertEquals(999.99, result.availableCredit, 0.0)
         assertEquals(0.0, result.creditBalance, 0.0)
+    }
+
+    // --- Devoluciones ligadas (corte 2, pago 15)
+
+    private fun refund(id: Long, of: Long, amount: Double, date: Long) =
+        Payment(id = id, cardId = 1, transactionId = of, amount = amount, date = date, kind = PaymentKind.REFUND)
+    private val msi = Transaction(id = 1, cardId = 1, description = "Laptop", amount = 12_000.0, date = timestamp(2024, 9, 10), isInstallment = true, installmentMonths = 12)
+    private val groceries = Transaction(id = 2, cardId = 1, description = "Súper", amount = 2_000.0, date = timestamp(2024, 9, 12))
+
+    @Test
+    fun `returning an installment purchase never pays for the rest of the statement`() {
+        val payments = listOf(refund(1, 1, 12_000.0, timestamp(2024, 9, 11)))
+        val now = timestamp(2024, 10, 5)
+        val result = FinanceCalculator.calculate(card, listOf(msi, groceries), payments, now)
+        assertEquals(2_000.0, result.nextStatement.amountToAvoidInterest, 0.0)
+        assertEquals(2_000.0, result.currentBalance, 0.0)
+
+        val review = StatementReviewer.build(card, listOf(msi, groceries), payments, result.nextStatement.period)
+        assertEquals(2_000.0, review.total, 0.0)
+        assertEquals("No queda nada sin explicar", 0.0, review.previousBalance, 0.0)
+        assertEquals(listOf(2_000.0, 1_000.0, -1_000.0), review.lines.map { it.amount }.sortedDescending())
+
+        val projection = FutureCommitments.project(listOf(card), listOf(msi, groceries), payments, emptyList(), 6, now)
+        assertEquals(2_000.0, MoneyMath.sumMajor(projection.months.map { it.total }), 0.0)
+        assertEquals(0.0, MoneyMath.sumMajor(projection.months.map { it.msi }), 0.0)
+        assertEquals(emptyList<MsiPlan>(), projection.plans)
+    }
+
+    @Test
+    fun `a partial return cancels the last installments and leaves the next ones`() {
+        val payments = listOf(refund(1, 1, 3_000.0, timestamp(2024, 9, 20)))
+        val now = timestamp(2024, 10, 5)
+        assertEquals(1_000.0, FinanceCalculator.calculate(card, listOf(msi), payments, now).nextStatement.amountToAvoidInterest, 0.0)
+        val projection = FutureCommitments.project(listOf(card), listOf(msi), payments, emptyList(), 13, now)
+        assertEquals(List(9) { 1_000.0 } + List(4) { 0.0 }, projection.months.map { it.total })
+        assertEquals(9, projection.plans.single().monthsLeft)
+        assertEquals(java.time.YearMonth.of(2025, 6), projection.plans.single().lastMonth)
+        assertEquals(9 * 1_000.0, projection.plans.single().remaining, 0.0)
+    }
+
+    @Test
+    fun `returning after several installments gives back what was already billed`() {
+        // Tres cortes cobrados y pagados; la devolución completa deja esos tres a favor.
+        val payments = listOf(
+            Payment(id = 1, cardId = 1, amount = 3_000.0, date = timestamp(2024, 12, 1)),
+            refund(2, 1, 12_000.0, timestamp(2024, 12, 20)),
+        )
+        val period = BillingPeriodUtils.getPeriodForTransaction(timestamp(2024, 12, 20), 2, 15)
+        assertEquals(-3_000.0, FinanceCalculator.signedBalanceAt(card, listOf(msi), payments, period), 0.0)
+        assertEquals(3_000.0, FinanceCalculator.calculate(card, listOf(msi), payments, timestamp(2025, 1, 5)).creditBalance, 0.0)
+        val review = StatementReviewer.build(card, listOf(msi), payments, period)
+        assertEquals(0.0, review.previousBalance, 0.0)
+        assertEquals(listOf(1_000.0, -4_000.0), review.lines.map { it.amount }.sortedDescending())
+    }
+
+    @Test
+    fun `returning a purchase of the new cycle does not lower the closed statement`() {
+        val later = Transaction(id = 3, cardId = 1, description = "Zapatos", amount = 1_000.0, date = timestamp(2024, 10, 4))
+        val back = refund(1, 3, 1_000.0, timestamp(2024, 10, 5))
+        val closed = FinanceCalculator.calculate(card, listOf(groceries, later), listOf(back), timestamp(2024, 10, 6))
+        assertEquals(2_000.0, closed.nextStatement.amountToAvoidInterest, 0.0)
+        assertEquals(0.0, closed.nextStatement.paymentsAfterClose, 0.0)
+        assertEquals(1_000.0, closed.openCycleCharges, 0.0)
+        assertEquals(1_000.0, closed.openCycleRefunds, 0.0)
+
+        // Devolver algo que sí estaba en el corte lo baja, igual que un pago.
+        val same = FinanceCalculator.calculate(card, listOf(groceries), listOf(refund(1, 2, 500.0, timestamp(2024, 10, 5)),
+            Payment(id = 2, cardId = 1, amount = 300.0, date = timestamp(2024, 10, 5))), timestamp(2024, 10, 6))
+        assertEquals(1_200.0, same.nextStatement.amountToAvoidInterest, 0.0)
+        assertEquals(800.0, same.nextStatement.paymentsAfterClose, 0.0)
+        assertEquals(300.0, same.openCyclePayments, 0.0)
+        assertEquals(500.0, same.openCycleRefunds, 0.0)
+    }
+
+    @Test
+    fun `what was paid over a returned purchase covers others`() {
+        val allocation = PaymentAllocationCalculator.allocate(listOf(groceries, Transaction(id = 5, cardId = 1, description = "Otra", amount = 900.0, date = timestamp(2024, 9, 13))),
+            listOf(Payment(id = 1, cardId = 1, transactionId = 2, amount = 2_000.0, date = timestamp(2024, 9, 20)), refund(2, 2, 700.0, timestamp(2024, 9, 25))), timestamp(2024, 10, 1))
+        assertEquals(700.0, allocation.getValue(2).refunded, 0.0)
+        assertEquals(0.0, allocation.getValue(2).remainingAmount, 0.0)
+        assertEquals(200.0, allocation.getValue(5).remainingAmount, 0.0)
     }
 }

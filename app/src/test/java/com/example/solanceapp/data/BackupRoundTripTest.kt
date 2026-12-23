@@ -140,4 +140,15 @@ class BackupRoundTripTest {
         restore(old.toString()).getOrThrow()
         assertEquals(PaymentKind.PAYMENT, finance.getAllPayments().first().single().kind)
     }
+
+    @Test fun `a refund larger than its purchase or a foreign amount without currency is refused`() = runBlocking {
+        val day = System.currentTimeMillis()
+        val spent = Transaction(4, 8, "Hotel", 100.0, category = "Viajes", date = day)
+        val refunds = listOf(60.0, 50.0).mapIndexed { i, value -> Payment(i + 1L, 8, transactionId = 4, amount = value, date = day, kind = PaymentKind.REFUND) }
+        fun file(purchase: Transaction, payments: List<Payment>) = Gson().toJson(backup.copy(cards = listOf(CardData(card, listOf(purchase), payments)), recurring = null))
+        assertEquals("Una devolución supera el importe de su compra", restore(file(spent, refunds)).exceptionOrNull()?.message)
+        assertEquals("Importe en otra divisa inválido", restore(file(spent.copy(originalAmount = 5.0), emptyList())).exceptionOrNull()?.message)
+        restore(file(spent, refunds.take(1))).getOrThrow()
+        Unit
+    }
 }

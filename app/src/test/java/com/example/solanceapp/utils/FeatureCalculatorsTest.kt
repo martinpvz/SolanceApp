@@ -181,4 +181,34 @@ class FeatureCalculatorsTest {
         assertEquals(listOf("viaje" to 150.0, "trabajo" to 50.0), summary.tags.map { it.label to it.amount })
         assertEquals(50.0, summary.receivable, 0.0)
     }
+
+    @Test fun `a different store in between does not hide a repeated charge and a refund solves it`() {
+        val first = buy(1, 850.0, "2026-12-10", "Liverpool")
+        val other = buy(2, 850.0, "2026-12-10", "Amazon")
+        val second = buy(3, 850.0, "2026-12-11", "Liverpool")
+        assertEquals(mapOf(3L to first), DuplicateCharges.find(listOf(first, other, second)))
+        fun refund(purchase: Long, amount: Double) = listOf(Payment(1, 1, transactionId = purchase, amount = amount, date = at("2026-12-12"), kind = PaymentKind.REFUND))
+        assertTrue(DuplicateCharges.find(listOf(first, second), refund(3, 850.0)).isEmpty())
+        assertTrue(DuplicateCharges.find(listOf(first, second), refund(1, 850.0)).isEmpty())
+        assertEquals("Una devolución parcial no lo resuelve", 1, DuplicateCharges.find(listOf(first, second), refund(3, 100.0)).size)
+    }
+
+    @Test fun `a subscription already charged as usual did not go up`() {
+        val spotify = RecurringExpense(1, 1, "Spotify", 129.0, nextDate = LocalDate.parse("2027-01-14").toEpochDay(), lastTransactionId = 5)
+        val usual = buy(5, 129.0, "2026-12-14", "Spotify")
+        val dearer = DetectedPurchase(id = 9, amount = 149.0, merchant = "Spotify", cardId = 1, bankName = "BBVA", postedAt = at("2026-12-15"))
+        fun rises(purchase: Transaction, confirmed: Set<Long> = emptySet(), recurring: List<RecurringExpense> = listOf(spotify), notice: DetectedPurchase = dearer) =
+            PriceWatch.find(recurring, listOf(purchase), listOf(notice), zone = zone, confirmed = confirmed)
+        assertEquals("La que anotó la app sola puede estar mal", 1, rises(usual).size)
+        assertTrue("El banco ya la confirmó", rises(usual, setOf(5)).isEmpty())
+        assertTrue("La anotó la persona", rises(usual.copy(id = 6)).isEmpty())
+        assertEquals("Un plan apagado no cuenta", 1, rises(usual, recurring = listOf(spotify, spotify.copy(id = 2, amount = 149.0, active = false))).size)
+        assertEquals("subió un poco", rises(usual, notice = dearer.copy(amount = 129.5)).single().change)
+    }
+
+    @Test fun `a card without a fee has nothing to waive and one day is singular`() {
+        val free = card.copy(annualFee = 0.0, waiverPeriod = WaiverPeriod.MONTHLY, waiverSpend = 200.0)
+        assertNull(FeeWaiver.progress(free, emptyList(), emptyList(), LocalDate.parse("2026-12-22"), zone))
+        assertEquals("1 día para pagar", CardAdvice(card, 1, 0, 0.0, null, true).reason(null))
+    }
 }

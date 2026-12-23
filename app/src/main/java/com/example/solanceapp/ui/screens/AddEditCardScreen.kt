@@ -166,15 +166,15 @@ private fun ColorPicker(selected: String?, onSelect: (String?) -> Unit) {
 
 /** Anualidad o comisión, y cuánto hay que gastar para que no la cobren. */
 @Composable
-private fun FeeFields(state: AddEditCardUiState, viewModel: AddEditCardViewModel, gutter: Modifier, chips: PaddingValues) {
-    FormSwitch("Cobra anualidad o comisión", state.hasFee, viewModel::setHasFee, SolIcons.Calendar, gutter,
+private fun FeeFields(state: AddEditCardUiState, viewModel: AddEditCardViewModel, modifier: Modifier, chips: PaddingValues) {
+    FormSwitch("Cobra anualidad o comisión", state.hasFee, viewModel::setHasFee, SolIcons.Calendar, modifier,
         detail = "Te decimos cuándo toca y si puedes evitarla")
     AnimatedVisibility(state.hasFee) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SegmentedControl(listOf(true, false), state.feeMonth != null,
                 { yearly -> viewModel.updateFeeMonth(if (yearly) state.feeMonth ?: LocalDate.now().monthValue else null) },
-                { if (it) "Una vez al año" else "Cada mes" }, gutter)
-            SolField(state.fee, viewModel::updateFee, "Cuánto cobra", gutter, placeholder = "0.00", keyboardType = KeyboardType.Decimal, prefix = "$",
+                { if (it) "Una vez al año" else "Cada mes" }, modifier)
+            SolField(state.fee, viewModel::updateFee, "Cuánto cobra", modifier, placeholder = "0.00", keyboardType = KeyboardType.Decimal, prefix = "$",
                 imeAction = ImeAction.Done)
             if (state.feeMonth != null) LazyRow(contentPadding = chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(Month.entries) { month ->
@@ -182,11 +182,11 @@ private fun FeeFields(state: AddEditCardUiState, viewModel: AddEditCardViewModel
                         state.feeMonth == month.value, { viewModel.updateFeeMonth(month.value) })
                 }
             }
-            FormSwitch("No la cobra si gastas cierto monto", state.hasWaiver, viewModel::setHasWaiver, SolIcons.Budget, gutter)
+            FormSwitch("No la cobra si gastas cierto monto", state.hasWaiver, viewModel::setHasWaiver, SolIcons.Budget, modifier)
             AnimatedVisibility(state.hasWaiver) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SegmentedControl(WaiverPeriod.entries, state.waiverPeriod, viewModel::updateWaiverPeriod, { it.label }, gutter)
-                    SolField(state.waiverSpend, viewModel::updateWaiverSpend, "Gasto mínimo", gutter, placeholder = "200.00",
+                    SegmentedControl(WaiverPeriod.entries, state.waiverPeriod, viewModel::updateWaiverPeriod, { it.label }, modifier)
+                    SolField(state.waiverSpend, viewModel::updateWaiverSpend, "Gasto mínimo", modifier, placeholder = "200.00",
                         keyboardType = KeyboardType.Decimal, prefix = "$", imeAction = ImeAction.Done)
                 }
             }
@@ -196,17 +196,17 @@ private fun FeeFields(state: AddEditCardUiState, viewModel: AddEditCardViewModel
 
 /** Cashback general y por categoría. Sirve para recomendar la tarjeta que más te regresa. */
 @Composable
-private fun CashbackFields(rules: Map<String, String>, viewModel: AddEditCardViewModel, gutter: Modifier) {
+private fun CashbackFields(rules: Map<String, String>, viewModel: AddEditCardViewModel, modifier: Modifier) {
     var picking by rememberSaveable { mutableStateOf(false) }
     if (picking) CategorySheet("¿En qué categoría?", null, { picking = false; if (it !in rules) viewModel.updateCashback(it, "") }, { picking = false })
-    SolField(rules[Cashback.BASE].orEmpty(), { viewModel.updateCashback(Cashback.BASE, it) }, "Cashback en todas tus compras, en % (opcional)", gutter,
+    SolField(rules[Cashback.BASE].orEmpty(), { viewModel.updateCashback(Cashback.BASE, it) }, "Cashback en todas tus compras, en % (opcional)", modifier,
         placeholder = "0", keyboardType = KeyboardType.Decimal, icon = SolIcons.Gift, imeAction = ImeAction.Done)
     rules.filterKeys { it != Cashback.BASE }.forEach { (category, percent) ->
-        Row(gutter, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SolField(percent, { viewModel.updateCashback(category, it) }, "$category, en %", Modifier.weight(1f), placeholder = "5",
                 keyboardType = KeyboardType.Decimal, icon = categoryIcon(category), imeAction = ImeAction.Done)
             IconBtn(SolIcons.Close, "Quitar cashback de $category", { viewModel.removeCashback(category) }, filled = false)
         }
     }
-    TextLink("Agregar cashback por categoría", { picking = true }, gutter)
+    TextLink("Agregar cashback por categoría", { picking = true }, modifier)
 }

@@ -173,4 +173,26 @@ class FeatureViewModelsTest {
         assertEquals(18.0, ForeignCurrency.lastRate(listOf(old.copy(id = 2, date = 2, amount = 180.0), old), "USD")!!, 0.0)
         assertNull(ForeignCurrency.lastRate(listOf(old), "EUR"))
     }
+
+    @Test fun `changing the period right after typing keeps what was typed`() = runTest(dispatcher) {
+        stub(listOf(card), emptyList())
+        val vm = StatementViewModel(finance, planning, handle("cardId" to 1L), dispatcher)
+        advanceUntilIdle()
+        val (latest, older) = vm.uiState.value.periods
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val saved = mutableListOf<StatementCheck>()
+        coEvery { planning.saveStatementCheck(capture(saved)) } coAnswers { release.await() }
+        vm.updateBankTotal("5")
+        vm.updateBankTotal("50")
+        vm.selectPeriod(older)
+        advanceUntilIdle()
+        assertEquals("", vm.uiState.value.bankTotal)
+        vm.selectPeriod(latest)
+        advanceUntilIdle()
+        assertEquals("Aún no termina de guardarse y ya se ve", "50", vm.uiState.value.bankTotal)
+        release.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(50.0, saved.last().bankTotal!!, 0.0)
+        assertEquals(1, saved.map { it.cutoffDate }.distinct().size)
+    }
 }

@@ -1,5 +1,6 @@
 package com.example.solanceapp.utils
 
+import org.junit.Assert.assertNotNull
 import com.example.solanceapp.data.model.BankApps
 import org.junit.Assert.*
 import org.junit.Test
@@ -75,4 +76,18 @@ class BankPurchaseParserTest {
         assertEquals(listOf("1234","5678"),inbox.map { it.cardLastDigits })
     }
 
+    @Test fun `purchases in other currencies keep their store`() {
+        val wallet = BankPurchaseParser.parseWallet("Harrods", "£50.00 con Visa ••1234")!!
+        assertEquals(listOf(50.0, "GBP", "Harrods", "1234"), listOf(wallet.amount, wallet.currencyCode, wallet.merchant, wallet.cardLastDigits))
+        assertEquals("JPY", BankPurchaseParser.parseWallet("Lawson", "5,000 JPY con Visa ••1234")!!.currencyCode)
+        assertEquals("Spotify", BankPurchaseParser.parse("Compra", "Pagaste £9.99 GBP a Spotify con tu tarjeta 1234")!!.merchant)
+        assertEquals("Lawson", BankPurchaseParser.parse("Compra", "Compra en Lawson ¥5,000 tarjeta *1234")!!.merchant)
+    }
+
+    @Test fun `an offer after the cents is still an offer`() {
+        listOf("En tu próxima compra de $500.00 obtén 10% de descuento", "Con tu compra de $500.00 recibes un regalo").forEach {
+            assertNull(it, BankPurchaseParser.parse("Aviso", it))
+        }
+        assertNotNull(BankPurchaseParser.parse("Compra aprobada", "Compra por $500.00 en OXXO tarjeta *1234, puedes diferirla a 6 MSI"))
+    }
 }

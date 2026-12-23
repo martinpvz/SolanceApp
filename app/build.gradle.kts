@@ -39,8 +39,8 @@ android {
         applicationId = "com.nodo.solance"
         minSdk = 28
         targetSdk = 36
-        versionCode = 45
-        versionName = "2.3.0"
+        versionCode = 46
+        versionName = "2.3.1"
 
         testInstrumentationRunner = "com.example.solanceapp.HiltTestRunner"
 
@@ -141,6 +141,9 @@ dependencies {
     
     // DataStore
     implementation(libs.androidx.datastore.preferences)
+
+    // Respaldo automático en segundo plano
+    implementation(libs.androidx.work.runtime)
 
     // Gson for JSON serialization
     implementation(libs.gson)

@@ -1,5 +1,9 @@
 package com.example.solanceapp
 
+import com.example.solanceapp.ui.theme.SolanceDesign
+import com.example.solanceapp.biometric.getUserMessage
+import com.example.solanceapp.biometric.BiometricAvailability
+import com.example.solanceapp.navigation.openLink
 import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
@@ -22,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,12 +77,8 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             // Hasta conocer las preferencias se ve el fondo de la ventana, sin parpadeo de tema.
-            val startup = rememberStartup(preferencesRepository) ?: return@setContent
-            val dark = when (startup.theme) {
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-            }
+            val startup = rememberStartup(preferencesRepository, isSystemInDarkTheme()) ?: return@setContent
+            val dark = startup.theme.isDark(isSystemInDarkTheme())
             LaunchedEffect(startup.biometrics) { hideFromRecents(startup.biometrics) }
             CompositionLocalProvider(
                 LocalAccent provides accentColorFromName(startup.accent),
@@ -118,14 +119,24 @@ data class StartupPreferences(
     val onboardingSeen: Boolean,
 )
 
+private fun ThemeMode.isDark(systemDark: Boolean) = when (this) {
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+    ThemeMode.SYSTEM -> systemDark
+}
+
 @Composable
-private fun rememberStartup(preferences: UserPreferencesRepository): StartupPreferences? {
-    val startup by produceState<StartupPreferences?>(null, preferences) {
+private fun rememberStartup(preferences: UserPreferencesRepository, systemDark: Boolean): StartupPreferences? {
+    val startup by produceState<StartupPreferences?>(null, preferences, systemDark) {
         val flow: Flow<StartupPreferences> = combine(
             preferences.themeModeFlow, preferences.accentColorFlow, preferences.hideAmountsFlow,
             preferences.biometricEnabledFlow, preferences.onboardingSeenFlow, ::StartupPreferences,
         )
-        flow.collect { value = it }
+        flow.collect {
+            // Los colores cambian aquí y no mientras se dibuja: así todo cambia en el mismo cuadro.
+            SolanceDesign.use(it.theme.isDark(systemDark))
+            value = it
+        }
     }
     return startup
 }
@@ -147,7 +158,13 @@ fun SolanceApp(
     // Con el bloqueo apagado siempre se está dentro: encenderlo después no expulsa a nadie.
     LaunchedEffect(startup.biometrics) { if (!startup.biometrics) unlocked = true }
     var prompted by rememberSaveable { mutableStateOf(false) }
-    var authenticating by remember { mutableStateOf(false) }
+    var authenticating by rememberSaveable { mutableStateOf(false) }
+    // La pregunta quedó abierta cuando Android cerró o recreó la pantalla: su respuesta ya no llega aquí, así que se repite.
+    // Va antes que el efecto que pregunta al reanudar: los dos corren en este orden.
+    DisposableEffect(Unit) {
+        if (authenticating) { authenticating = false; prompted = false }
+        onDispose { }
+    }
     var noScreenLock by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val biometrics = remember { BiometricAuthManager(activity) }
@@ -156,10 +173,16 @@ fun SolanceApp(
     fun authenticate() {
         prompted = true
         error = null
-        noScreenLock = activity.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == false
+        val availability = biometrics.canAuthenticate()
+        noScreenLock = availability is BiometricAvailability.NoneEnrolled || activity.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == false
         if (noScreenLock) {
             // Sin huella ni PIN no hay con qué comprobar quién es: se pide poner uno.
             error = "Tu teléfono ya no tiene bloqueo de pantalla. Actívalo para abrir Solance."
+            return
+        }
+        // «Desconocido» puede funcionar: solo se sabe preguntando.
+        if (availability !is BiometricAvailability.Available && availability !is BiometricAvailability.Unknown) {
+            error = availability.getUserMessage()
             return
         }
         authenticating = true
@@ -184,8 +207,7 @@ fun SolanceApp(
     LifecycleStartEffect(startup.biometrics) {
         onStopOrDispose {
             if (activity.isChangingConfigurations) {
-                // Tras girar hay que volver a conectarse a una pregunta abierta; una que se canceló no se repite.
-                if (authenticating) prompted = false
+                // Una pregunta abierta se repite al recrear la pantalla; una que se canceló, no.
             } else if (startup.biometrics) {
                 unlocked = false
                 // Pedir el PIN también detiene la app en Android 9 y 10: esa pregunta sigue abierta.
@@ -206,7 +228,7 @@ fun SolanceApp(
     }
     LaunchedEffect(linkedRoute, gate) {
         if (linkedRoute != null && gate == Gate.OPEN) {
-            navController.navigate(linkedRoute) { launchSingleTop = true }
+            navController.openLink(linkedRoute)
             onLinkOpened()
         }
     }

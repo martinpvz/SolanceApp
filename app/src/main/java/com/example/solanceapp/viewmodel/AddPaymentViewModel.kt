@@ -206,15 +206,17 @@ class AddPaymentViewModel @Inject constructor(
         )[transaction.id]
         val paidForTransaction = allocation?.totalPaid ?: 0.0
         val remaining = allocation?.remainingAmount ?: transaction.amount
+        // También cuentan las que tienen fecha futura: entre todas no pueden pasar del precio.
         val refunded = MoneyMath.sumMajor(paymentsWithoutCurrent.filter { !it.isPayment && it.transactionId == transaction.id }.map { it.amount })
         val unpaidAmounts = if (transaction.isInstallment) {
-            InstallmentManager.nextUnpaidMonthAmounts(transaction, paidForTransaction)
+            InstallmentManager.nextUnpaidMonthAmounts(transaction, paidForTransaction, allocation?.refunded ?: 0.0)
         } else {
             emptyList()
         }
         val paidByMonth = InstallmentManager.appliedInstallmentAmounts(
             transaction,
             paidForTransaction,
+            allocation?.refunded ?: 0.0,
         )
         val firstUnpaidMonth = (1..transaction.installmentMonths).firstOrNull { month ->
             val target = MoneyMath.toMinor(

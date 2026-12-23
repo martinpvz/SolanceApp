@@ -31,7 +31,7 @@ object FeeWaiver {
         card: CreditCard, transactions: List<Transaction>, payments: List<Payment>,
         today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault(),
     ): WaiverProgress? {
-        val rule = card.waiverPeriod?.takeIf { card.waiverSpend > 0 } ?: return null
+        val rule = card.waiverPeriod?.takeIf { card.waiverSpend > 0 && card.annualFee > 0 } ?: return null
         fun day(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
         val (start, end) = when (rule) {
             WaiverPeriod.MONTHLY -> BillingPeriodUtils.getOpenBillingPeriodAt(card.cutoffDay, card.paymentDueDay,
@@ -39,7 +39,8 @@ object FeeWaiver {
             // El año corre de aniversario a aniversario; sin mes elegido, es el año natural.
             WaiverPeriod.YEARLY -> (nextFee(card, today) ?: LocalDate.of(today.year + 1, 1, 1)).let { it.minusYears(1) to it.minusDays(1) }
         }
-        val spent = NetSpending.entries(transactions.filter { it.cardId == card.id }, payments.filter { it.cardId == card.id })
+        val spent = NetSpending.entries(transactions.filter { it.cardId == card.id }, payments.filter { it.cardId == card.id },
+            now = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1)
             .filter { it.transaction != null && day(it.date) in start..end }.map { it.amount }
         return WaiverProgress(MoneyMath.sumMajor(spent), card.waiverSpend, card.annualFee, end, rule)
     }
@@ -51,7 +52,7 @@ object FeeWaiver {
 /** Qué se gana al pagar hoy con una tarjeta. */
 data class CardAdvice(val card: CreditCard, val days: Int, val dueDate: Long, val cashbackPercent: Double, val waiver: WaiverProgress?, val fits: Boolean) {
     fun reason(category: String?): String = listOfNotNull(
-        "$days días para pagar",
+        if (days == 1) "1 día para pagar" else "$days días para pagar",
         cashbackPercent.takeIf { it > 0 }?.let { "${percentText(it)} de cashback" + if (category != null && category in Cashback.parse(card.cashback)) " en $category" else "" },
         waiver?.takeIf { it.missing > 0 }?.let { "te ayuda a no pagar comisión" },
     ).joinToString(" · ")

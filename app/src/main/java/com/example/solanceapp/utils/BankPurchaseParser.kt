@@ -1,5 +1,8 @@
 package com.example.solanceapp.utils
 
+import com.example.solanceapp.utils.BankAmountParser.CODES
+import com.example.solanceapp.utils.BankAmountParser.PREFIX
+import com.example.solanceapp.utils.BankAmountParser.SYMBOLS
 import java.text.Normalizer
 import java.util.Locale
 
@@ -18,6 +21,8 @@ object BankPurchaseParser {
     private val promotional = Regex("""\b(?:podras|puedes|podrias|gana|gana?r?\s+cashback|obt[eé]n|recibe\s+(?:hasta|un)|aprovecha|promocion|descuento|bonificacion|compra\s+(?:y|ahora)|si\s+compras|por\s+cada\s+compra|hasta\s+\$|codigo\s+de\s+(?:seguridad|verificacion)|otp)\b""")
     /** Anuncios que se descubren después del importe: "Compra desde $500.00 y gana cashback". */
     private val conditional = Regex("""\bcompras?\s+(?:desde|minimas?|mayor(?:es)?|de\s+mas\s+de|superior(?:es)?)\b|\by\s+(?:gana|obten|recibe|llevate|participa|acumula|aprovecha|ahorra)\b|\$\s*[0-9.,]*[0-9]\s+o\s+mas\b""")
+    /** El punto de los centavos corta la primera revisión: estas palabras se buscan también después del importe. */
+    private val offer = Regex("""\b(?:obten|aprovecha|gana|recibes?\s+(?:hasta|un|el|\d)|si\s+compras|por\s+cada\s+compra|(?:proxima|siguiente)s?\s+compras?)\b""")
     private val sentenceEnd = Regex("""\.(?=\s|$)|\n""")
     // American Express muestra cinco cifras; en la app se guardan las últimas cuatro.
     private val cardPatterns = listOf(
@@ -30,15 +35,15 @@ object BankPurchaseParser {
         // Se miran todos los "en": "en tu Tarjeta American Express terminación 71234 en METROBUS".
         Regex("""(?:\ben\b|\bat\b)\s+(?=([^\n;]+))""", RegexOption.IGNORE_CASE),
         // "Pagaste $200.00 MXN a Spotify"
-        Regex("""\$\s*[0-9.,]+\s*(?:MXN|USD|EUR)?\s+(?:a|to)\s+([^\n;]+)""", RegexOption.IGNORE_CASE),
+        Regex("""(?:$PREFIX[0-9.,]+\s*(?:$CODES)?|[0-9]\s*(?:$CODES))\s+(?:a|to)\s+([^\n;]+)""", RegexOption.IGNORE_CASE),
     )
-    private val notMerchant = Regex("""^(?:tu\s+)?(?:tarjeta|cuenta|linea|efectivo)\b|^(?:tu|su|mi|la|el|your)$|^\d|^\$""", RegexOption.IGNORE_CASE)
-    private val merchantEnd = Regex("""\s+(?:con\s+(?:tu\s+)?tarjeta|tarjeta|card|TDC|TDD|terminaci[oó]n|el\s+\d|on\s+\d|por\s+\$|\$\s*\d|por\s+MXN|saldo|disponible|fecha|autorizaci[oó]n|referencia|\*\d|MXN\b|USD\b)|[.;]\s*(?:saldo|disponible|tarjeta|fecha)""", RegexOption.IGNORE_CASE)
+    private val notMerchant = Regex("""^(?:tu\s+)?(?:tarjeta|cuenta|linea|efectivo)\b|^(?:tu|su|mi|la|el|your)$|^\d|^(?:$SYMBOLS)""", RegexOption.IGNORE_CASE)
+    private val merchantEnd = Regex("""\s+(?:con\s+(?:tu\s+)?tarjeta|tarjeta|card|TDC|TDD|terminaci[oó]n|el\s+\d|on\s+\d|por\s+(?:$SYMBOLS|(?:$CODES)\b)|(?:$SYMBOLS)\s*\d|saldo|disponible|fecha|autorizaci[oó]n|referencia|\*\d|(?:$CODES)\b)|[.;]\s*(?:saldo|disponible|tarjeta|fecha)""", RegexOption.IGNORE_CASE)
 
     /** "a 6 MSI" describe la compra; "difiérela a 6 MSI" solo es una oferta. */
     private val installments = Regex("""\b(\d{1,2})\s*(?:msi\b|(?:meses|mensualidades|pagos)\s+sin\s+(?:intereses|interes)\b)""")
     private val installmentOffer = Regex("""\b(?:difier\w*|diferir\w*|puedes|podras|hasta|cambia\w*|convierte\w*|convertir\w*|pasala|aprovecha|disponible|elige)\b""")
-    private val walletAmount = Regex("""^\s*(?:MXN|MX\$|USD|US\$|EUR|CAD|\$|€)\s*[0-9]""", RegexOption.IGNORE_CASE)
+    private val walletAmount = Regex("""^\s*(?:$PREFIX[0-9]|[0-9][0-9.,]*\s*(?:$CODES)\b)""", RegexOption.IGNORE_CASE)
 
     private fun installmentMonths(text: String): Int = installments.findAll(text).firstOrNull { match ->
         !installmentOffer.containsMatchIn(text.substring((match.range.first - 45).coerceAtLeast(0), match.range.first))
@@ -67,7 +72,7 @@ object BankPurchaseParser {
         // Informational/promotional footers are common; evaluate promotional intent before the purchase body.
         val firstClause = normalized(title + " " + body.substringBefore('.').substringBefore('\n'))
         val firstSentence = normalized(body.split(sentenceEnd, limit = 2).first())
-        if (promotional.containsMatchIn(firstClause) || conditional.containsMatchIn(firstSentence)) return null
+        if (promotional.containsMatchIn(firstClause) || offer.containsMatchIn(firstSentence) || conditional.containsMatchIn(firstSentence)) return null
         val amount = BankAmountParser.parse(full) ?: return null
         val digits = cardDigits(full)
         val description = sequenceOf(body, title).flatMap { source -> merchant.asSequence().flatMap { it.findAll(source) } }.map { match ->

@@ -34,6 +34,11 @@ object SolanceDesign {
     var palette by mutableStateOf(SolDarkPalette)
         internal set
 
+    fun use(dark: Boolean) {
+        val wanted = if (dark) SolDarkPalette else SolLightPalette
+        if (palette !== wanted) palette = wanted
+    }
+
     val isDark get() = palette.isDark
     val bg get() = palette.bg
     val bgElev get() = palette.bgElev

@@ -40,4 +40,12 @@ class NotificationHelperTest {
         assertEquals(2, actual.monthValue)
         assertEquals(28, actual.dayOfMonth)
     }
+
+    /** El reloj puede despertar unos segundos antes de las 9:00: ese mismo día ya no se repite. */
+    @Test
+    fun `an alarm that wakes early is not scheduled again for the same morning`() {
+        val woke = ZonedDateTime.of(2026, 5, 12, 8, 59, 50, 0, zone)
+        val next = NotificationHelper.calculateNotificationTimeAt(12, 0, NotificationHelper.afterThis(woke.toInstant().toEpochMilli()), zone)
+        assertEquals(6, ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(next), zone).monthValue)
+    }
 }

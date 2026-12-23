@@ -214,7 +214,7 @@ fun SettingsScreen(
                             auto.failed -> "No se pudo guardar. Apágalo y elige la carpeta otra vez."
                             else -> "Cada semana en ${AutoBackup.folderName(auto.folder.orEmpty())}. Se conservan ${AutoBackup.KEEP}."
                         },
-                        toggle = auto.folder != null || state.isSettingUpAuto, onToggleChange = { enable ->
+                        toggle = auto.folder != null || state.isSettingUpAuto, enabled = !state.isSettingUpAuto, onToggleChange = { enable ->
                             if (!enable) viewModel.disableAuto()
                             else try {
                                 pickFolder.launch(null)
@@ -223,7 +223,13 @@ fun SettingsScreen(
                             }
                         })
                     SolSettingRow(SolIcons.Import, categoryAccent("Deporte"), if (state.isImporting) "Importando…" else "Importar datos",
-                        detail = "Reemplaza lo que hay en la app", onClick = { if (!state.isImporting) pickBackup.launch("*/*") }, last = true)
+                        detail = "Reemplaza lo que hay en la app", onClick = {
+                            if (!state.isImporting) try {
+                                pickBackup.launch("*/*")
+                            } catch (_: ActivityNotFoundException) {
+                                scope.launch { snackbar.showSnackbar("Tu teléfono no tiene una app para elegir archivos") }
+                            }
+                        }, last = true)
                 }
                 SolSettingsGroup("Acerca de") {
                     SolSettingRow(SolIcons.Shield, categoryAccent("Salud"), "Política de privacidad", onClick = {

@@ -1,5 +1,6 @@
 package com.example.solanceapp.widget
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -88,7 +89,18 @@ class WidgetUpdater @Inject constructor(
 
     suspend fun refresh() { if (ids().isNotEmpty()) show(data.first().state()) }
 
-    private fun show(state: WidgetState) = ids().forEach { id -> manager.updateAppWidget(id, views(state, rowsFor(manager.getAppWidgetOptions(id)))) }
+    private fun show(state: WidgetState) {
+        ids().forEach { id -> manager.updateAppWidget(id, views(state, rowsFor(manager.getAppWidgetOptions(id)))) }
+        refreshAtMidnight()
+    }
+
+    /** «Mañana» deja de ser cierto a medianoche. No despierta al teléfono: se pone al día al encender la pantalla. */
+    private fun refreshAtMidnight() {
+        val midnight = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).plusSeconds(5).toInstant().toEpochMilli()
+        val intent = PendingIntent.getBroadcast(context, 0, Intent(context, SolanceWidget::class.java).setAction(SolanceWidget.NEW_DAY),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        context.getSystemService(AlarmManager::class.java).set(AlarmManager.RTC, midnight, intent)
+    }
 
     /** Renglones que caben según el alto que tiene el widget. El de «por revisar» ocupa uno. */
     internal fun rowsFor(options: Bundle?): Int {
@@ -161,12 +173,13 @@ class SolanceWidget : AppWidgetProvider() {
                 if (!preferences.biometricEnabledFlow.first()) preferences.setHideAmounts(!preferences.hideAmountsFlow.first())
                 updater.get().refresh()
             }
-            AppWidgetManager.ACTION_APPWIDGET_UPDATE, AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED ->
+            NEW_DAY, AppWidgetManager.ACTION_APPWIDGET_UPDATE, AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED ->
                 inBackground("actualizar el widget") { updater.get().refresh() }
         }
     }
 
     companion object {
+        const val NEW_DAY = "com.example.solanceapp.widget.NEW_DAY"
         const val TOGGLE_AMOUNTS = "com.example.solanceapp.widget.TOGGLE_AMOUNTS"
     }
 }

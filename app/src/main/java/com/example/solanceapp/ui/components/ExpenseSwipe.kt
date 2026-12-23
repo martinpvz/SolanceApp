@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.components
 
+import com.example.solanceapp.utils.BillingPeriodUtils
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
@@ -77,6 +78,13 @@ fun ExpenseActionsHost(viewModel: ExpenseActionsViewModel, content: @Composable 
     state.error?.let { MessageDialog("No se completó la operación", it, viewModel::clearError) }
 }
 
+/** Si en este momento se ofrece deshacer un pago. */
+@Composable
+fun expenseUndoShown(): Boolean {
+    val state = LocalExpenseActions.current?.uiState?.collectAsStateWithLifecycle() ?: return false
+    return state.value.undo != null
+}
+
 /** "Pagaste Starbucks", con Deshacer. */
 @Composable
 fun ExpenseUndoBar(modifier: Modifier = Modifier) {
@@ -109,7 +117,8 @@ fun ExpenseSwipe(transaction: Transaction, remaining: Double, content: @Composab
         content(Modifier)
         return
     }
-    val canPay = MoneyMath.toMinor(remaining) > 0L
+    // Un pago no puede ser anterior a su compra: las de fecha futura todavía no se pagan.
+    val canPay = MoneyMath.toMinor(remaining) > 0L && !BillingPeriodUtils.isBeforeCalendarDay(System.currentTimeMillis(), transaction.date)
     val pay by rememberUpdatedState { actions.pay(transaction, remaining) }
     val delete by rememberUpdatedState { actions.delete(transaction) }
     val haptics = LocalHapticFeedback.current
