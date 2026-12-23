@@ -182,6 +182,7 @@ class HomePlanActions(
     val onOpenSubscriptions: () -> Unit = {},
     val onOpenBudgets: () -> Unit = {},
     val onOpenFuture: () -> Unit = {},
+    val onOpenActiveExpenses: () -> Unit = {},
     val onBuyWith: (Long) -> Unit = {},
     val onAlert: (HomeAlert) -> Unit = {},
     val onDismissAlert: (HomeAlert) -> Unit = {},
@@ -224,9 +225,7 @@ private fun HomeContent(
     val list = rememberLazyListState()
     val cardById = remember(cards) { cards.associate { it.card.id to it.card } }
     val upcoming = remember(state.dashboard) { state.dashboard.upcomingPayments() }
-    var showActive by rememberSaveable { mutableStateOf(false) }
     var weekDay by rememberSaveable { mutableStateOf<Long?>(null) }
-    if (showActive) ActiveExpensesDialog(state.dashboard, cards, { showActive = false }, onViewTransactionDetail)
 
     LazyColumn(
         state = list,
@@ -274,7 +273,7 @@ private fun HomeContent(
                 }
             }
         }
-        activeExpenses(state.dashboard, cardById, list, onSeeAll = { showActive = true }, onTxClick = onViewTransactionDetail)
+        activeExpenses(state.dashboard, cardById, list, onSeeAll = planActions.onOpenActiveExpenses, onTxClick = onViewTransactionDetail)
         if (state.recentTransactions.isNotEmpty()) weekSection(
             state.week, state.recentTransactions, state.today, weekDay, list, onSelect = { weekDay = it },
             onSeeAll = { onNavigateToAllTransactions(false) }, onTxClick = onViewTransactionDetail,

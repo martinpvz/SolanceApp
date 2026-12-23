@@ -240,6 +240,7 @@ fun SolanceNavGraph(
                                 onOpenSubscriptions = { nav.go(Screen.Subscriptions.route) },
                                 onOpenBudgets = { nav.go(Screen.Budgets.route) },
                                 onOpenFuture = { nav.go(Screen.Future.route) },
+                                onOpenActiveExpenses = { nav.go(Screen.ActiveExpenses.route) },
                                 onBuyWith = { nav.go(Screen.AddTransaction.createRoute(it)) },
                                 onAlert = { alert ->
                                     when (alert) {
@@ -277,6 +278,13 @@ fun SolanceNavGraph(
                             ),
                         )
                         ReportSheet(hiltViewModel<ReportViewModel>(), exporting) { exporting = null }
+                    }
+                    screen(Screen.ActiveExpenses.route) { entry ->
+                        // Con los datos que Inicio ya calculó, abre al instante.
+                        val home = remember(entry) { nav.getBackStackEntry(Screen.Home.route) }
+                        ActiveExpensesScreen(hiltViewModel<CardsViewModel>(home), nav::back) { cardId, txId ->
+                            nav.go(Screen.TransactionDetail.createRoute(cardId, txId))
+                        }
                     }
                     screen(Screen.Future.route) {
                         FutureScreen(hiltViewModel<FutureViewModel>(), nav::back,

@@ -148,6 +148,10 @@ class HomeRenderTest : ScreenRenderer() {
         compose.onNodeWithText("Ya no se detectan tus compras").assertExists()
     }
 
+    @Test fun activeExpenses() {
+        val vm = viewModel(); show { ActiveExpensesScreen(vm, {}, { _, _ -> }) }; capture("active_expenses")
+    }
+
     @Test fun homeHiddenAmounts() {
         // La raíz decide si se ocultan: el inicio no lo cambia por su cuenta mientras carga.
         val vm = viewModel(); show { CompositionLocalProvider(LocalHideAmounts provides true) { HomeScreen(vm, {}, {}) } }; capture("home_hidden")

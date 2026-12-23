@@ -1,5 +1,12 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.3.3 (23 de diciembre, 2026)
+
+### Gastos activos
+- «Todos tus gastos activos» ahora es una pantalla y no una ventana encima de Inicio.
+- Al volver de una compra se regresa a la lista, con el mismo filtro y en el mismo lugar.
+- El aviso para deshacer se ve completo y ya no se asoma Inicio detrás de la barra de estado.
+
 ## Versión 2.3.2 (23 de diciembre, 2026)
 
 ### Detección de compras

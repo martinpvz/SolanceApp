@@ -40,8 +40,8 @@ class ActiveExpensesNavigationTest {
                 LazyColumn(state=list) {
                     activeExpenses(summary, listOf(first,second).associateBy { it.id }, list, { showAll=true }) { _, tx -> selectedTx=tx }
                 }
-                if (showAll) ActiveExpensesDialog(summary,
-                    listOf(CardWithStats(first,4704.0,20296.0,18f),CardWithStats(second,1200.0,23800.0,5f)), { showAll=false }) { _, tx -> selectedTx=tx }
+                if (showAll) ActiveExpensesContent(summary,
+                    listOf(CardWithStats(first,4704.0,20296.0,18f),CardWithStats(second,1200.0,23800.0,5f)), { showAll=false }, { _, tx -> selectedTx=tx })
             }
         }
         compose.onNodeWithText("Hotel").assertDoesNotExist()
@@ -69,7 +69,7 @@ class ActiveExpensesNavigationTest {
         compose.onNodeWithText("Viajes · 5678").assertIsSelected()
         compose.onNode(hasText("Hotel") and hasAnyAncestor(hasTestTag("active-expenses-list"))).assertIsDisplayed()
         compose.onNode(hasText("Computadora") and hasAnyAncestor(hasTestTag("active-expenses-list"))).assertDoesNotExist()
-        compose.onNodeWithContentDescription("Volver a inicio").performClick()
+        compose.onNodeWithContentDescription("Volver").performClick()
         compose.onNodeWithText("Todos tus gastos activos").assertDoesNotExist()
         compose.onNodeWithText("Hotel").assertDoesNotExist()
         compose.onNodeWithText("Ver todos").performClick()
@@ -77,6 +77,7 @@ class ActiveExpensesNavigationTest {
         compose.onNodeWithText("Diaria · 1234").assertIsSelected()
         compose.onNode(hasText("Computadora") and hasAnyAncestor(hasTestTag("active-expenses-list"))).performClick()
         compose.runOnIdle { assertEquals(1L,selectedTx) }
-        compose.onNodeWithText("Todos tus gastos activos").assertDoesNotExist()
+        // Abrir una compra ya no cierra la lista: al volver se regresa a ella.
+        compose.onNodeWithText("Todos tus gastos activos").assertIsDisplayed()
     }
 }

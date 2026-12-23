@@ -23,6 +23,7 @@ sealed class Screen(val route: String) {
         fun createRoute(refund: Boolean = false) = "add_payment_from_home?refund=$refund"
     }
     object Future : Screen("future")
+    object ActiveExpenses : Screen("active_expenses")
     object Merchants : Screen("merchants")
     object Statement : Screen("statement/{cardId}") {
         fun createRoute(cardId: Long) = "statement/$cardId"

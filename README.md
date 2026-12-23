@@ -1,6 +1,6 @@
 # 💳 Solance - App de Finanzas Mexicana
 
-Versión actual: **2.3.2 (47)** · Android 9 o posterior.
+Versión actual: **2.3.3 (48)** · Android 9 o posterior.
 
 Esta versión conserva el diseño avanzado de Solance, la conciliación de pagos generales y específicos, los cálculos MSI y la base local cifrada con SQLCipher. La 2.1 agrega suscripciones, presupuestos, meses anteriores e historial de pagos, y une los avisos repetidos de una misma compra. La 2.3 agrega la proyección de los próximos meses con simulador a meses, la recomendación de tarjeta, devoluciones y bonificaciones, anualidades, etiquetas, compras en otra divisa, conciliación del estado de cuenta, respaldo automático, resúmenes en PDF y CSV, un widget y botones de ajustes rápidos. La navegación es Inicio, Movimientos, Análisis y Ajustes, con un «+» central para agregar; los cambios están en [CHANGELOG.md](./CHANGELOG.md). Los meses usan la zona horaria del dispositivo y los importes se calculan en centavos.
 
@@ -21,7 +21,7 @@ Los respaldos nuevos se cifran con contraseña; se mantiene la importación de J
 
 Para generar una versión de distribución necesitas tu propia configuración local de firma, siguiendo keystore.properties.example. Las claves, contraseñas, respaldos personales y binarios de distribución no se incluyen en este repositorio.
 
-Validación de 2.3.2: 300 pruebas en la JVM aprobadas, incluidas las que dibujan cada pantalla y recorren la app completa. El widget y el PDF se dibujan en esas pruebas, pero el widget en un lanzador real, los ajustes rápidos y la carpeta del respaldo automático no se han probado en un teléfono. Las pruebas Android de `androidTest` compilan, pero no se han ejecutado en un dispositivo para esta versión; la última validación en dispositivo fue la de 1.6.0.
+Validación de 2.3.3: 302 pruebas en la JVM aprobadas, incluidas las que dibujan cada pantalla y recorren la app completa. El widget y el PDF se dibujan en esas pruebas, pero el widget en un lanzador real, los ajustes rápidos y la carpeta del respaldo automático no se han probado en un teléfono. Las pruebas Android de `androidTest` compilan, pero no se han ejecutado en un dispositivo para esta versión; la última validación en dispositivo fue la de 1.6.0.
 
 
 Una aplicación moderna y minimalista para gestionar tus tarjetas de crédito mexicanas, diseñada con Material Design 3 y Jetpack Compose.

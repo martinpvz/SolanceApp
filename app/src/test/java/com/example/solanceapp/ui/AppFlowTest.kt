@@ -1,5 +1,11 @@
 package com.example.solanceapp.ui
 
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
@@ -159,6 +165,41 @@ class AppFlowTest {
         assertEquals(500.0, runBlocking { repository.getAllPayments().first() }.single().amount, 0.0)
         compose.onNodeWithContentDescription("Volver").performClick()
         waitFor("Saldo total · 1 tarjeta")
+    }
+
+    @Test fun aPurchaseOpenedFromActiveExpensesReturnsThere() {
+        addCard()
+        val cardId = runBlocking { repository.getAllCards().first() }.single().id
+        runBlocking {
+            listOf("Vuelos", "Playeras").forEach { repository.insertTransaction(Transaction(cardId = cardId, description = it, amount = 80.0, category = "Viajes")) }
+        }
+        val list = hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        waitFor("Gastos activos")
+        compose.onNode(list).performScrollToNode(hasText("Gastos activos"))
+        waitFor("Ver todos")
+        compose.onNodeWithText("Ver todos").performClick()
+        waitFor("Todos tus gastos activos")
+        waitGone("Ver todos")
+        compose.onNodeWithText("Tarjeta prueba · 1234").performClick()
+        compose.onNodeWithText("Vuelos").performClick()
+        waitFor("Pagar esta compra")
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        waitGone("Pagar esta compra")
+        waitFor("Todos tus gastos activos")
+        // Se conserva el filtro y Inicio no se ve detrás.
+        compose.onNodeWithText("Tarjeta prueba · 1234").assertIsSelected()
+        compose.onAllNodesWithText("Próximos pagos").assertCountEquals(0)
+
+        // Pagar deslizando: el aviso de deshacer cabe completo en la pantalla.
+        compose.onNodeWithText("Vuelos").performTouchInput { swipeRight(startX = centerX, endX = centerX + 400f, durationMillis = 300) }
+        waitFor("Pagaste $80.00 de Vuelos")
+        val screen = compose.onAllNodes(isRoot()).onFirst().getUnclippedBoundsInRoot()
+        assertTrue(compose.onNodeWithText("Deshacer").getUnclippedBoundsInRoot().bottom < screen.bottom)
+        compose.onNodeWithText("Deshacer").performClick()
+        waitFor("Vuelos")
+        compose.onNodeWithContentDescription("Volver").performClick()
+        waitGone("Todos tus gastos activos")
+        waitFor("Gastos activos")
     }
 
     @Test fun recentActivityOpensThePurchaseAndPlansAreCreated() {
