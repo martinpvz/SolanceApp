@@ -10,7 +10,7 @@ import com.example.solanceapp.MainActivity
  * ruta de texto: MainActivity es pública y otra app no debe poder inventar un destino.
  */
 enum class AppLink {
-    CARD, PAY_CARD, TRANSACTION, REVIEW_PURCHASE, INBOX, BUDGETS, SUBSCRIPTIONS;
+    CARD, PAY_CARD, TRANSACTION, REVIEW_PURCHASE, INBOX, BUDGETS, SUBSCRIPTIONS, NEW_PURCHASE, SETTINGS;
 
     fun route(id: Long, cardId: Long): String? = when (this) {
         CARD -> Screen.CardDetail.createRoute(id).takeIf { id > 0 }
@@ -20,6 +20,8 @@ enum class AppLink {
         INBOX -> Screen.Inbox.route
         BUDGETS -> Screen.Budgets.route
         SUBSCRIPTIONS -> Screen.Subscriptions.route
+        NEW_PURCHASE -> Screen.AddTransactionFromHome.createRoute()
+        SETTINGS -> Screen.Settings.route
     }
 
     companion object {
@@ -33,8 +35,8 @@ enum class AppLink {
                 ?.route(intent.getLongExtra(EXTRA_ID, 0), intent.getLongExtra(EXTRA_CARD, 0))
         }
 
-        fun pendingIntent(context: Context, link: AppLink?, id: Long = 0, cardId: Long = 0): PendingIntent {
-            val intent = Intent(context, MainActivity::class.java).apply {
+        fun intent(context: Context, link: AppLink?, id: Long = 0, cardId: Long = 0): Intent =
+            Intent(context, MainActivity::class.java).apply {
                 // La acción distingue un PendingIntent de otro: los extras no cuentan.
                 action = "com.example.solanceapp.OPEN.${link?.name ?: "HOME"}.$id"
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -44,7 +46,8 @@ enum class AppLink {
                     putExtra(EXTRA_CARD, cardId)
                 }
             }
-            return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        }
+
+        fun pendingIntent(context: Context, link: AppLink?, id: Long = 0, cardId: Long = 0): PendingIntent =
+            PendingIntent.getActivity(context, 0, intent(context, link, id, cardId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 }

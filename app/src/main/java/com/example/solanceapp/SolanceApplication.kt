@@ -3,7 +3,9 @@ package com.example.solanceapp
 import android.app.Application
 import android.util.Log
 import com.example.solanceapp.data.database.AppDatabase
+import com.example.solanceapp.data.export.AutoBackup
 import com.example.solanceapp.notification.PlanningScheduler
+import com.example.solanceapp.widget.WidgetUpdater
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +25,8 @@ class SolanceApplication : Application() {
 
     @Inject lateinit var database: Lazy<AppDatabase>
     @Inject lateinit var planning: Lazy<PlanningScheduler>
+    @Inject lateinit var widget: Lazy<WidgetUpdater>
+    @Inject lateinit var backup: Lazy<AutoBackup>
 
     override fun onCreate() {
         super.onCreate()
@@ -34,6 +38,8 @@ class SolanceApplication : Application() {
             val scheduler = planning.get()
             launchSafely("programar los gastos recurrentes") { scheduler.schedule(); scheduler.processDue() }
             launchSafely("vigilar los presupuestos") { scheduler.watchBudgets() }
+            launchSafely("actualizar el widget") { widget.get().watch() }
+            launchSafely("guardar el respaldo automático") { backup.get().runIfDue() }
             launchSafely("retirar avisos revisados") { scheduler.clearReviewed() }
         }
     }

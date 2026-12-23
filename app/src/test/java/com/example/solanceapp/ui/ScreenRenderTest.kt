@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui
 
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -11,9 +12,18 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import com.example.solanceapp.data.model.MerchantRule
 import com.example.solanceapp.ui.components.ExpenseActionsHost
+import com.example.solanceapp.ui.screens.AdviceCard
+import com.example.solanceapp.ui.screens.AnalysisActions
+import com.example.solanceapp.ui.screens.FutureScreen
+import com.example.solanceapp.ui.screens.MerchantsContent
+import com.example.solanceapp.ui.screens.StatementScreen
 import com.example.solanceapp.ui.theme.SolViolet
+import com.example.solanceapp.viewmodel.FutureViewModel
+import com.example.solanceapp.viewmodel.StatementViewModel
 import com.example.solanceapp.viewmodel.UndoAction
 import com.example.solanceapp.viewmodel.SubscriptionViewModel
 import com.example.solanceapp.viewmodel.PlanningUiState
@@ -47,6 +57,7 @@ import com.example.solanceapp.ui.theme.SolMagenta
 import com.example.solanceapp.ui.theme.SolanceAppTheme
 import com.example.solanceapp.viewmodel.*
 import io.mockk.mockk
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -140,7 +151,7 @@ class HomeRenderTest : ScreenRenderer() {
         val vm = viewModel(); show(dark = false) { HomeScreen(vm, {}, {}) }; capture("home_light")
     }
 
-    @Test @Config(qualifiers = "w411dp-h2600dp-xhdpi") fun homeWithPlan() {
+    @Test @Config(qualifiers = "w411dp-h3100dp-xhdpi") fun homeWithPlan() {
         val vm = viewModel()
         show(accent = SolViolet) { MainScaffold(MainTab.HOME, {}) { HomeScreen(vm, {}, {}, plan = SampleData.plan) } }; capture("home_plan")
     }
@@ -191,7 +202,8 @@ class HomeRenderTest : ScreenRenderer() {
     }
 
     @Test @Config(qualifiers = "w411dp-h3900dp-xhdpi") fun analysis() {
-        val vm = viewModel(); show { AnalysisScreen(vm, {}, {}, budgets = SampleData.plan.budgets, onOpenBudgets = {}) }; capture("analysis")
+        val vm = viewModel(); show { AnalysisScreen(vm, {}, {}, budgets = SampleData.plan.budgets, onOpenBudgets = {},
+            projection = SampleData.plan.projection, actions = AnalysisActions({}, {}, {})) }; capture("analysis")
     }
 }
 
@@ -348,5 +360,92 @@ class PlanningRenderTest : ScreenRenderer() {
         show { CardDetailScreen(vm, {}, {}, {}, { _, _, _ -> }) }
         compose.onAllNodesWithText("Oro diario").onLast().performClick(); settle(); capture("card_back")
         compose.onNodeWithText("Día 12").assertIsDisplayed()
+    }
+}
+
+/** Lo que llegó con la versión 2.3. */
+class FeatureRenderTest : ScreenRenderer() {
+    private fun withExtras() = repository.also { repo ->
+        val purchases = SampleData.transactions + SampleData.doubled
+        val payments = SampleData.payments + SampleData.refund
+        every { repo.getAllTransactions() } returns flowOf(purchases)
+        every { repo.getAllPayments() } returns flowOf(payments)
+        every { repo.getTransactionById(any()) } answers { flowOf(purchases.find { it.id == firstArg() }) }
+        every { repo.getTransactionsByCard(any()) } answers { flowOf(purchases.filter { it.cardId == firstArg() }) }
+        every { repo.getPaymentsByCard(any()) } answers { flowOf(payments.filter { it.cardId == firstArg() }) }
+    }
+
+    private fun future(dark: Boolean) {
+        val vm = FutureViewModel(repository, SampleData.planning())
+        show(dark) { FutureScreen(vm, {}, {}, { _, _ -> }) }
+        compose.onNodeWithContentDescription("Precio").performTextInput("18000"); settle()
+        compose.onNodeWithText("${'$'}1,500.00 al mes").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w411dp-h2000dp-xhdpi") fun future() { future(true); capture("future") }
+
+    @Test @Config(qualifiers = "w411dp-h2000dp-xhdpi") fun futureLight() { future(false); capture("future_light") }
+
+    @Test fun adviceSheet() {
+        show { AdviceCard(SampleData.plan.advice, Modifier) {} }
+        compose.onNodeWithText("Hoy te conviene pagar con").performClick(); settle(); capture("advice_sheet")
+    }
+
+    @Test @Config(qualifiers = "w411dp-h1500dp-xhdpi") fun statement() {
+        val vm = StatementViewModel(withExtras(), SampleData.planning(), handle("cardId" to 1L))
+        show { StatementScreen(vm, {}, {}) }
+        compose.onNodeWithContentDescription("«Pago para no generar intereses» de tu banco").performTextInput("100"); settle(); capture("statement")
+        compose.onNodeWithText("de diferencia", substring = true).assertExists()
+    }
+
+    @Test @Config(qualifiers = TALL) fun duplicateDetail() {
+        val vm = TransactionDetailViewModel(withExtras(), handle("cardId" to 2L, "transactionId" to 14L))
+        show { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _ -> }, { _, _ -> }) }; capture("duplicate_detail")
+        compose.onNodeWithText("¿Te cobraron dos veces?").assertExists()
+    }
+
+    @Test @Config(qualifiers = TALL) fun refundedDetail() {
+        val vm = TransactionDetailViewModel(withExtras(), handle("cardId" to 2L, "transactionId" to 4L))
+        show(dark = false) { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _ -> }, { _, _ -> }) }; capture("refunded_detail")
+        compose.onNodeWithText("Te devolvieron").assertExists()
+    }
+
+    @Test fun refundForm() {
+        val vm = AddPaymentViewModel(withExtras(), handle("cardId" to 2L, "transactionId" to 4L, "refund" to true))
+        show { AddPaymentScreen(vm, {}) }; capture("refund_form")
+        compose.onNodeWithText("Te pueden devolver hasta ${'$'}4,000.00").assertExists()
+    }
+
+    @Test fun cashbackForm() {
+        val vm = AddPaymentViewModel(withExtras(), handle("refund" to true)); show { AddPaymentScreen(vm, {}) }
+        compose.onNodeWithText("Bonificación").performClick(); settle(); capture("cashback_form")
+        compose.onNodeWithText("Registrar bonificación").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w411dp-h1500dp-xhdpi") fun purchaseExtras() {
+        val vm = AddTransactionViewModel(repository, handle()); show { AddTransactionScreen(vm, {}) }
+        compose.onNodeWithText("Te conviene", substring = true).performClick(); settle()
+        compose.onNodeWithText("Buena elección").assertExists()
+        compose.onNodeWithText("Etiquetas, reembolso u otra divisa").performClick()
+        compose.onNodeWithContentDescription("Etiquetas").performTextInput("Viaje "); compose.onNodeWithText("Pagué en otra divisa").performClick()
+        compose.onNodeWithContentDescription("Importe en USD").performTextInput("10"); settle(); capture("purchase_extras")
+        // El último tipo de cambio usado propone los pesos.
+        assertEquals("184.83", vm.uiState.value.amount)
+        assertEquals(listOf("viaje"), vm.uiState.value.tags)
+    }
+
+    @Test @Config(qualifiers = "w411dp-h1900dp-xhdpi") fun cardForm() {
+        val vm = AddEditCardViewModel(repository, mockk(relaxed = true), handle("cardId" to 1L)); show { AddEditCardScreen(vm, {}, isEdit = true) }; capture("card_form")
+    }
+
+    @Test fun merchants() {
+        show { MerchantsContent(listOf(MerchantRule("merpago fonda lupita", "Doña Lupita", "Comida y Bebidas"), MerchantRule("upr", "Uber", "Transporte")), {}, {}) }
+        capture("merchants")
+    }
+
+    @Test fun movementsWithTag() {
+        val vm = AllTransactionsViewModel(withExtras(), handle("query" to "#viaje"))
+        show { AllTransactionsScreen(vm, {}, showBack = true) }; capture("movements_tag")
+        compose.onNodeWithText("Total de 1 compra").assertExists()
     }
 }

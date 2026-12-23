@@ -15,6 +15,14 @@ En **Ajustes → Detección de compras → Leer avisos de compras**. Android pid
 
 «Guardar» solo aparece si no falta decidir nada. Sin tarjeta clara, en otra moneda o si ya hay una compra igual ese día, primero se revisa.
 
+Si el cargo es de una suscripción registrada y llegó más caro, el aviso lo dice y ofrece **Guardar y actualizar** el precio.
+
+En otra moneda se conserva el importe original y se proponen los pesos con el tipo de cambio de la última compra en esa moneda; si no hay ninguna, se escriben a mano.
+
+## Comercios aprendidos
+
+Al revisar una compra y cambiar su nombre o categoría, se puede pedir que Solance lo recuerde. Los siguientes avisos de ese comercio llegan ya corregidos. Se ven y se borran en **Ajustes → Comercios aprendidos**, y viajan en el respaldo.
+
 ## Avisos repetidos
 
 | Situación | Resultado |

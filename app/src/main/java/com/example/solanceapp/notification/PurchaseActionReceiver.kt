@@ -33,7 +33,8 @@ class PurchaseActionReceiver : BroadcastReceiver() {
         // Si algo falla, la compra sigue en Por revisar y el aviso se queda para intentarlo de nuevo.
         inBackground("completar $command") {
             when (command) {
-                SAVE -> {
+                SAVE, ACCEPT_PRICE -> {
+                    if (command == ACCEPT_PRICE) planning.get().run { detected(id)?.let { priceRise(it) }?.let { acceptPrice(it) } }
                     val saved = planning.get().savePending(id)
                     notifier.cancelPurchase(id)
                     if (saved != null) {
@@ -51,6 +52,8 @@ class PurchaseActionReceiver : BroadcastReceiver() {
 
     companion object {
         const val SAVE = "com.example.solanceapp.purchase.SAVE"
+        /** Guarda la compra y sube el precio de la suscripción. */
+        const val ACCEPT_PRICE = "com.example.solanceapp.purchase.ACCEPT_PRICE"
         const val DISMISS = "com.example.solanceapp.purchase.DISMISS"
         const val UNDO = "com.example.solanceapp.purchase.UNDO"
         const val EXTRA_ID = "detected_id"

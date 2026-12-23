@@ -14,7 +14,7 @@ import kotlin.math.abs
 data class PriceRise(val expense: RecurringExpense, val newAmount: Double, val detected: DetectedPurchase? = null) {
     val percent: Int get() = Math.round((newAmount / expense.amount - 1) * 100).toInt()
     /** Identifica el aviso para no repetirlo si se ignora. */
-    val key: String get() = "${expense.id}|$newAmount"
+    val key: String get() = "price|${expense.id}|$newAmount"
 }
 
 object PriceWatch {

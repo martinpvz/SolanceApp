@@ -25,7 +25,10 @@ import com.example.solanceapp.ui.components.categoryIcon
 import com.example.solanceapp.utils.BudgetStatus
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.MoneyMath
+import com.example.solanceapp.utils.PriceRise
+import com.example.solanceapp.utils.WaiverProgress
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -105,6 +108,51 @@ class PurchaseNotifier @Inject constructor(
 
     fun showDetected(purchase: DetectedPurchase, card: CreditCard?, creditAfter: Double?, duplicateOf: Transaction?, silent: Boolean = false) =
         notify(TAG_PURCHASE, purchase.id.toInt(), buildDetected(purchase, card, creditAfter, duplicateOf, silent))
+
+    /** El cargo de una suscripción que llegó más caro. Ocupa el lugar del aviso de esa compra. */
+    fun buildPriceRise(purchase: DetectedPurchase, card: CreditCard?, rise: PriceRise, silent: Boolean = false): Notification =
+        base(NotificationHelper.CHANNEL_DETECTED_TRANSACTIONS)
+            .setContentTitle("${rise.expense.description} subió ${rise.percent}%")
+            .setContentText("Tu cobro pasó de ${FormatUtils.formatCurrency(rise.expense.amount)} a ${FormatUtils.formatCurrency(rise.newAmount)}")
+            .setLargeIcon(NotificationArt.merchant(purchase.merchant, purchase.category))
+            .setColor(NotificationArt.cardColor(card?.customGradientId))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setWhen(purchase.postedAt).setShowWhen(true).setOnlyAlertOnce(true).setSilent(silent)
+            .setContentIntent(AppLink.pendingIntent(context, AppLink.SUBSCRIPTIONS))
+            .hiddenOnLockScreen("Subió una suscripción", "Desbloquea para ver el detalle")
+            .apply {
+                if (purchase.isReadyToSave && card != null) addAction(action("Guardar y actualizar", PurchaseActionReceiver.ACCEPT_PRICE, purchase.id, secure = true))
+                addAction(NotificationCompat.Action.Builder(0, "Revisar", AppLink.pendingIntent(context, AppLink.REVIEW_PURCHASE, purchase.id)).build())
+                addAction(action("Descartar", PurchaseActionReceiver.DISMISS, purchase.id, secure = true))
+            }
+            .build()
+
+    fun showPriceRise(purchase: DetectedPurchase, card: CreditCard?, rise: PriceRise, silent: Boolean) =
+        notify(TAG_PURCHASE, purchase.id.toInt(), buildPriceRise(purchase, card, rise, silent))
+
+    /** Falta gasto para no pagar la comisión de la tarjeta. */
+    fun buildFee(card: CreditCard, progress: WaiverProgress, hideAmounts: Boolean): Notification {
+        val until = FormatUtils.formatDayMonth(progress.deadline.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        return base(NotificationHelper.CHANNEL_PLANNING)
+            .setContentTitle("Evita la comisión de ${card.cardNickname}")
+            .setContentText(if (hideAmounts) "Aún te falta gasto con ella antes del $until." else "Gasta ${FormatUtils.formatCurrency(progress.missing)} más antes del $until.")
+            .setLargeIcon(NotificationArt.card(card.customGradientId))
+            .setColor(NotificationArt.cardColor(card.customGradientId))
+            .setContentIntent(AppLink.pendingIntent(context, AppLink.CARD, card.id))
+            .hiddenOnLockScreen("Aviso de una tarjeta", null)
+            .build()
+    }
+
+    fun showFee(card: CreditCard, progress: WaiverProgress, hideAmounts: Boolean) = notify(TAG_FEE, card.id.toInt(), buildFee(card, progress, hideAmounts))
+
+    fun showBackupReminder(days: Int?) = notify(
+        TAG_BACKUP, 0,
+        base(NotificationHelper.CHANNEL_PLANNING)
+            .setContentTitle(if (days == null) "Aún no tienes un respaldo" else "Tu respaldo tiene $days días")
+            .setContentText("Si pierdes o cambias de teléfono, es lo que te devuelve tus datos.")
+            .setContentIntent(AppLink.pendingIntent(context, AppLink.SETTINGS))
+            .build(),
+    )
 
     /** Confirmación breve tras Guardar, con salida para arrepentirse. */
     fun buildSaved(detectedId: Long, saved: SavedPurchase, creditLeft: Double?): Notification =
@@ -213,6 +261,8 @@ class PurchaseNotifier @Inject constructor(
         private const val TAG_PURCHASE = "purchase"
         private const val TAG_SAVED = "purchase_saved"
         private const val TAG_RECURRING = "recurring"
+        private const val TAG_FEE = "fee"
+        private const val TAG_BACKUP = "backup"
         private const val TAG_BUDGET = "budget"
         private const val CONFIRMATION_MILLIS = 60_000L
     }

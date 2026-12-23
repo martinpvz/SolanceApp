@@ -61,6 +61,24 @@ data class CardAdvice(val card: CreditCard, val days: Int, val dueDate: Long, va
     }
 }
 
+/** Lo que se necesita saber de las tarjetas para recomendar una. */
+class AdvisorData(val cards: List<CreditCard>, val available: Map<Long, Double>, val waivers: Map<Long, WaiverProgress>) {
+    fun rank(amount: Double? = null, category: String? = null): List<CardAdvice> = CardAdvisor.rank(cards, available, waivers, amount, category)
+
+    companion object {
+        fun of(cards: List<CreditCard>, transactions: List<Transaction>, payments: List<Payment>): AdvisorData {
+            val purchases = transactions.groupBy { it.cardId }
+            val paid = payments.groupBy { it.cardId }
+            fun <T> perCard(value: (CreditCard, List<Transaction>, List<Payment>) -> T) =
+                cards.associate { it.id to value(it, purchases[it.id].orEmpty(), paid[it.id].orEmpty()) }
+            return AdvisorData(
+                cards, perCard { card, bought, payed -> FinanceCalculator.calculate(card, bought, payed).availableCredit },
+                perCard { card, bought, payed -> FeeWaiver.progress(card, bought, payed) }.mapNotNull { (id, progress) -> progress?.let { id to it } }.toMap(),
+            )
+        }
+    }
+}
+
 /** Ordena las tarjetas de la que más conviene a la que menos para una compra de hoy. */
 object CardAdvisor {
     /** Tener el dinero un día más vale cerca de 0.03 % (11 % al año): así se comparan los días contra el cashback. */

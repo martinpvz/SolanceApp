@@ -1,9 +1,12 @@
 package com.example.solanceapp.navigation
 
+import android.net.Uri
+
 sealed class Screen(val route: String) {
     object Home : Screen("home")
-    object AllTransactions : Screen("all_transactions?autoFocus={autoFocus}") {
-        fun createRoute(autoFocus: Boolean = false) = "all_transactions?autoFocus=$autoFocus"
+    object AllTransactions : Screen("all_transactions?autoFocus={autoFocus}&query={query}") {
+        /** Con [query] se abre como pantalla propia, ya filtrada. */
+        fun createRoute(autoFocus: Boolean = false, query: String = "") = "all_transactions?autoFocus=$autoFocus&query=${Uri.encode(query)}"
     }
     object Analysis : Screen("analysis")
     object Settings : Screen("settings")
@@ -16,7 +19,14 @@ sealed class Screen(val route: String) {
         fun createRoute(detectedId: Long = 0) = "add_transaction_from_home?detectedId=$detectedId"
     }
     /** Pago sin tarjeta elegida: se escoge dentro del formulario, igual que en una compra. */
-    object AddPaymentFromHome : Screen("add_payment_from_home")
+    object AddPaymentFromHome : Screen("add_payment_from_home?refund={refund}") {
+        fun createRoute(refund: Boolean = false) = "add_payment_from_home?refund=$refund"
+    }
+    object Future : Screen("future")
+    object Merchants : Screen("merchants")
+    object Statement : Screen("statement/{cardId}") {
+        fun createRoute(cardId: Long) = "statement/$cardId"
+    }
     object Inbox : Screen("inbox")
     object Subscriptions : Screen("subscriptions")
     object EditSubscription : Screen("subscription?id={id}") {
@@ -38,8 +48,8 @@ sealed class Screen(val route: String) {
     object AddPayment : Screen("add_payment/{cardId}") {
         fun createRoute(cardId: Long) = "add_payment/$cardId"
     }
-    object AddPaymentForTransaction : Screen("add_payment_transaction/{cardId}/{transactionId}") {
-        fun createRoute(cardId: Long, transactionId: Long) = "add_payment_transaction/$cardId/$transactionId"
+    object AddPaymentForTransaction : Screen("add_payment_transaction/{cardId}/{transactionId}?refund={refund}") {
+        fun createRoute(cardId: Long, transactionId: Long, refund: Boolean = false) = "add_payment_transaction/$cardId/$transactionId?refund=$refund"
     }
     object EditPayment : Screen("edit_payment/{cardId}/{paymentId}") {
         fun createRoute(cardId: Long, paymentId: Long) = "edit_payment/$cardId/$paymentId"

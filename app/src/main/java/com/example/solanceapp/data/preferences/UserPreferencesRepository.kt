@@ -56,6 +56,9 @@ enum class ThemeMode {
     }
 }
 
+/** Respaldo automático: apagado si no hay [folder]. [files] son las copias que ha creado la app ahí. */
+data class AutoBackupSettings(val folder: String? = null, val files: List<String> = emptyList(), val lastAt: Long = 0, val failed: Boolean = false)
+
 class UserPreferencesRepository(private val context: Context) {
 
     /** Un fallo al leer se reintenta; si no cede, valen los ajustes de fábrica en vez de cerrar la app. */
@@ -165,7 +168,49 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    /** Avisos del inicio que ya se atendieron o se descartaron. */
+    val dismissedAlertsFlow: Flow<Set<String>> = preferences.map { prefs -> prefs[DISMISSED_ALERTS_KEY].orEmpty() }
+
+    suspend fun dismissAlert(key: String) {
+        save { prefs -> prefs[DISMISSED_ALERTS_KEY] = prefs[DISMISSED_ALERTS_KEY].orEmpty() + key }
+    }
+
+    /** Último respaldo que terminó bien, a mano o automático. Cero si nunca se ha hecho. */
+    val lastBackupFlow: Flow<Long> = preferences.map { prefs -> prefs[LAST_BACKUP_KEY] ?: 0L }
+
+    suspend fun setLastBackup(at: Long) {
+        save { prefs -> prefs[LAST_BACKUP_KEY] = at }
+    }
+
+    /** Avisos que ya se mandaron como notificación: cada uno llega una sola vez. */
+    val notifiedAlertsFlow: Flow<Set<String>> = preferences.map { prefs -> prefs[NOTIFIED_ALERTS_KEY].orEmpty() }
+
+    suspend fun markNotified(key: String) {
+        save { prefs -> prefs[NOTIFIED_ALERTS_KEY] = prefs[NOTIFIED_ALERTS_KEY].orEmpty() + key }
+    }
+
+    val autoBackupFlow: Flow<AutoBackupSettings> = preferences.map { prefs ->
+        AutoBackupSettings(prefs[AUTO_BACKUP_FOLDER_KEY], prefs[AUTO_BACKUP_FILES_KEY].orEmpty().lines().filter { it.isNotEmpty() },
+            prefs[AUTO_BACKUP_LAST_KEY] ?: 0L, prefs[AUTO_BACKUP_FAILED_KEY] ?: false)
+    }
+
+    suspend fun setAutoBackup(settings: AutoBackupSettings) {
+        save { prefs ->
+            if (settings.folder == null) prefs.remove(AUTO_BACKUP_FOLDER_KEY) else prefs[AUTO_BACKUP_FOLDER_KEY] = settings.folder
+            prefs[AUTO_BACKUP_FILES_KEY] = settings.files.joinToString("\n")
+            prefs[AUTO_BACKUP_LAST_KEY] = settings.lastAt
+            prefs[AUTO_BACKUP_FAILED_KEY] = settings.failed
+        }
+    }
+
     companion object {
+        private val NOTIFIED_ALERTS_KEY = androidx.datastore.preferences.core.stringSetPreferencesKey("notified_alerts")
+        private val AUTO_BACKUP_FOLDER_KEY = stringPreferencesKey("auto_backup_folder")
+        private val AUTO_BACKUP_FILES_KEY = stringPreferencesKey("auto_backup_files")
+        private val AUTO_BACKUP_LAST_KEY = androidx.datastore.preferences.core.longPreferencesKey("auto_backup_last")
+        private val AUTO_BACKUP_FAILED_KEY = booleanPreferencesKey("auto_backup_failed")
+        private val DISMISSED_ALERTS_KEY = androidx.datastore.preferences.core.stringSetPreferencesKey("dismissed_alerts")
+        private val LAST_BACKUP_KEY = androidx.datastore.preferences.core.longPreferencesKey("last_backup")
         private val DISMISSED_SUGGESTIONS_KEY = androidx.datastore.preferences.core.stringSetPreferencesKey("dismissed_suggestions")
         private val HIDE_AMOUNTS_KEY: Preferences.Key<Boolean> = booleanPreferencesKey("hide_amounts")
         private val CARD_SORT_KEY: Preferences.Key<String> = stringPreferencesKey("card_sort_option")

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -41,14 +42,18 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.solanceapp.ui.components.CardThumb
 import com.example.solanceapp.ui.components.ExpenseSwipe
+import com.example.solanceapp.ui.components.IconBadge
+import com.example.solanceapp.ui.components.IconBtn
 import com.example.solanceapp.ui.components.MerchantBadge
 import com.example.solanceapp.ui.components.MoneyDisplay
 import com.example.solanceapp.ui.components.PillButton
@@ -56,6 +61,7 @@ import com.example.solanceapp.ui.components.RowGroup
 import com.example.solanceapp.ui.components.SectionTitle
 import com.example.solanceapp.ui.components.SolDivider
 import com.example.solanceapp.ui.components.SolIcons
+import com.example.solanceapp.ui.components.SolSheet
 import com.example.solanceapp.ui.components.SolSurface
 import com.example.solanceapp.ui.components.SolanceTxRow
 import com.example.solanceapp.ui.components.TextLink
@@ -70,11 +76,13 @@ import com.example.solanceapp.ui.theme.accentInk
 import com.example.solanceapp.ui.theme.appear
 import com.example.solanceapp.ui.theme.rememberChartProgress
 import com.example.solanceapp.ui.theme.springTap
+import com.example.solanceapp.utils.CardAdvice
 import com.example.solanceapp.utils.DashboardCard
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.InstallmentManager
 import com.example.solanceapp.utils.MoneyMath
 import com.example.solanceapp.viewmodel.DayActivity
+import com.example.solanceapp.viewmodel.HomeAlert
 import com.example.solanceapp.viewmodel.PendingPurchase
 import com.example.solanceapp.viewmodel.RecentTx
 import com.example.solanceapp.viewmodel.WeekActivity
@@ -309,6 +317,82 @@ internal fun AddCardPage(modifier: Modifier = Modifier, onClick: () -> Unit) {
                 Icon(SolIcons.Add, null, Modifier.size(24.dp), tint = SolanceDesign.onAccent)
             }
             Text("Agregar otra tarjeta", color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+/** Avisos que piden una decisión: cada uno con su acción y la opción de quitarlo. */
+@Composable
+internal fun AlertSection(alerts: List<HomeAlert>, modifier: Modifier, title: String, gutter: Dp, onAct: (HomeAlert) -> Unit, onDismiss: (HomeAlert) -> Unit) {
+    Column(modifier.padding(horizontal = gutter).padding(top = 24.dp)) {
+        SectionTitle(title)
+        RowGroup(alerts.take(3)) { alert ->
+            val (icon, title, detail, action) = when (alert) {
+                is HomeAlert.Price -> AlertText(SolIcons.TrendUp, "${alert.rise.expense.description} subió ${alert.rise.percent}%",
+                    "De ${money(alert.rise.expense.amount)} a ${money(alert.rise.newAmount)}", "Actualizar")
+                is HomeAlert.Duplicate -> AlertText(SolIcons.Warning, "¿Cobro doble en ${alert.purchase.description}?",
+                    "Dos veces ${money(alert.purchase.amount)} · ${alert.card.lastFourDigits}", "Ver")
+                is HomeAlert.Fee -> AlertText(SolIcons.Calendar, "Evita la comisión de ${alert.card.cardNickname}",
+                    "Gasta ${money(alert.progress.missing)} más antes del ${FormatUtils.formatDayMonth(alert.progress.deadline.toMillis())}", "Ver")
+                is HomeAlert.Backup -> AlertText(SolIcons.Shield, if (alert.days == null) "Sin respaldo" else "Respaldo de hace ${alert.days} días",
+                    "Protege tus datos", "Hacerlo")
+            }
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                IconBadge(icon, if (alert is HomeAlert.Backup) accentInk else SolanceDesign.warning)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(detail, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PillButton(action, { onAct(alert) })
+                    IconBtn(SolIcons.Close, if (alert is HomeAlert.Duplicate) "Está bien, no es doble" else "Omitir", { onDismiss(alert) }, Modifier.width(36.dp), filled = false, tint = SolanceDesign.textDim)
+                }
+            }
+        }
+    }
+}
+
+private data class AlertText(val icon: ImageVector, val title: String, val detail: String, val action: String)
+
+/** La tarjeta que más conviene hoy. Al tocarla se ven las demás y se puede registrar la compra. */
+@Composable
+internal fun AdviceCard(advice: List<CardAdvice>, modifier: Modifier, onBuy: (Long) -> Unit) {
+    val best = advice.first()
+    var comparing by rememberSaveable { mutableStateOf(false) }
+    SolSurface(modifier.fillMaxWidth(), onClick = { comparing = true }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            CardThumb(best.card.customGradientId)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Hoy te conviene pagar con", color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
+                Text("${best.card.cardNickname} · ${best.card.lastFourDigits}", color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(best.reason(null), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(SolIcons.Next, null, Modifier.size(16.dp), tint = SolanceDesign.textDim)
+        }
+    }
+    if (comparing) SolSheet("Con cuál pagar hoy", { comparing = false }) {
+        Text("Primero la que te da más días sin intereses, más cashback o te ayuda a evitar una comisión.", Modifier.padding(bottom = 8.dp),
+            color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
+        advice.forEachIndexed { index, option ->
+            if (index > 0) SolDivider(Modifier.padding(start = 60.dp))
+            Row(
+                Modifier.fillMaxWidth().springTap(onClickLabel = "Registrar una compra con esta tarjeta") { comparing = false; onBuy(option.card.id) }
+                    .heightIn(min = 72.dp).padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                CardThumb(option.card.customGradientId)
+                Column(Modifier.weight(1f)) {
+                    Text("${option.card.cardNickname} · ${option.card.lastFourDigits}", color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(option.reason(null) + " · se paga el ${FormatUtils.formatDayMonth(option.dueDate)}", color = SolanceDesign.textDim,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(SolIcons.Purchase, null, Modifier.size(20.dp), tint = accentInk)
+            }
         }
     }
 }

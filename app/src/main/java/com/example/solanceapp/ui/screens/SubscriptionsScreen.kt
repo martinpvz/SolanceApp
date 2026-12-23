@@ -57,6 +57,7 @@ import com.example.solanceapp.ui.theme.springTap
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.MoneyMath
 import com.example.solanceapp.utils.RecurringPlanner
+import com.example.solanceapp.viewmodel.HomeAlert
 import com.example.solanceapp.viewmodel.PlanningUiState
 import com.example.solanceapp.viewmodel.PlanningViewModel
 import com.example.solanceapp.viewmodel.RecurringItem
@@ -68,7 +69,7 @@ import java.time.format.TextStyle
 fun SubscriptionsScreen(viewModel: PlanningViewModel, onNavigateBack: () -> Unit, onAdd: () -> Unit, onEdit: (Long) -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleResumeEffect(viewModel) { viewModel.onResume(); onPauseOrDispose { } }
-    SubscriptionsContent(state, onNavigateBack, onAdd, onEdit, viewModel::acceptSuggestion, viewModel::dismissSuggestion)
+    SubscriptionsContent(state, onNavigateBack, onAdd, onEdit, viewModel::acceptSuggestion, viewModel::dismissSuggestion, viewModel::acceptPrice, viewModel::dismissAlert)
     state.error?.let { MessageDialog("No se completó la operación", it, viewModel::clearError) }
 }
 
@@ -80,6 +81,8 @@ internal fun SubscriptionsContent(
     onEdit: (Long) -> Unit,
     onAccept: (RecurringItem) -> Unit,
     onReject: (RecurringItem) -> Unit,
+    onAcceptPrice: (HomeAlert.Price) -> Unit = {},
+    onIgnorePrice: (HomeAlert.Price) -> Unit = {},
 ) {
     val active = state.recurring.filter { it.expense.active }.sortedBy { it.expense.nextDate }
     val paused = state.recurring.filterNot { it.expense.active }
@@ -102,6 +105,10 @@ internal fun SubscriptionsContent(
                         }
                     }
                     item(key = "calendar") { TwoWeeks(active.map { it.expense }, state.today, Modifier.appear(1).padding(top = 20.dp)) }
+                }
+                val rises = state.alerts.filterIsInstance<HomeAlert.Price>()
+                if (rises.isNotEmpty()) item(key = "rises") {
+                    AlertSection(rises, Modifier.animateItem(), "Subieron de precio", gutter = 0.dp, { onAcceptPrice(it as HomeAlert.Price) }) { onIgnorePrice(it as HomeAlert.Price) }
                 }
                 if (state.suggestions.isNotEmpty()) item(key = "suggestions") {
                     Column(Modifier.animateItem().padding(top = 24.dp)) {

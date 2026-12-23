@@ -24,6 +24,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.room.Room
 import com.example.solanceapp.MainActivity
 import com.example.solanceapp.data.database.AppDatabase
+import com.example.solanceapp.data.model.PaymentKind
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.data.repository.PlanningRepository
@@ -145,7 +146,7 @@ class AppFlowTest {
 
         // La tarjeta viaja de Inicio a su detalle y de vuelta.
         compose.onAllNodesWithText("Tarjeta prueba").onFirst().performClick()
-        waitFor("Ciclo abierto")
+        waitFor("Próximo corte")
         compose.onNodeWithText("Pago").performClick()
         waitFor("Nuevo pago")
         waitFor("Debes $500.00")
@@ -206,7 +207,7 @@ class AppFlowTest {
     @Test fun deletingACardReturnsHomeOnlyAfterItIsGone() {
         addCard()
         compose.onAllNodesWithText("Tarjeta prueba").onFirst().performClick()
-        waitFor("Ciclo abierto")
+        waitFor("Próximo corte")
         compose.onNodeWithContentDescription("Eliminar tarjeta").performClick()
         compose.onNodeWithText("Eliminar").performClick()
         waitFor("Agrega tu primera tarjeta para empezar.")
@@ -284,5 +285,63 @@ class AppFlowTest {
         waitFor("¿Eliminar esta compra?")
         compose.onNodeWithText("Eliminar").performClick()
         compose.waitUntil(10_000) { runBlocking { repository.getAllTransactions().first() }.singleOrNull()?.description == "Pantalla" }
+    }
+
+    @Test fun refundsTagsAndProjectionsReachEveryScreen() {
+        addCard()
+        val cardId = runBlocking { repository.getAllCards().first() }.single().id
+        runBlocking {
+            repository.insertTransaction(Transaction(cardId = cardId, description = "Zapatos", amount = 900.0, category = "Ropa y Accesorios", tags = "viaje"))
+            repository.insertTransaction(Transaction(cardId = cardId, description = "Pantalla", amount = 3_000.0, category = "Tecnología", isInstallment = true, installmentMonths = 6))
+        }
+        compose.onNodeWithText("Movimientos").performClick()
+        waitFor("Zapatos")
+        compose.onNodeWithText("Zapatos").performClick()
+        waitFor("¿Te devolvieron dinero?")
+        compose.onNodeWithText("Registrar").performScrollTo().performClick()
+        waitFor("Nueva devolución")
+        waitFor("Te pueden devolver hasta $900.00")
+        compose.onNodeWithText("Todo").performClick()
+        compose.onNodeWithText("Registrar devolución").performClick()
+        waitGone("Nueva devolución")
+        waitFor("Te devolvieron")
+        val refund = runBlocking { repository.getAllPayments().first() }.single()
+        assertEquals(900.0, refund.amount, 0.0)
+        assertEquals(PaymentKind.REFUND, refund.kind)
+
+        // La etiqueta abre los movimientos ya filtrados, y de ahí se vuelve a la compra.
+        compose.onNodeWithText("#viaje").performScrollTo().performClick()
+        waitFor("Total de 1 compra")
+        compose.onNodeWithText("Pantalla").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Volver").performClick()
+        waitFor("Te devolvieron")
+        compose.onNodeWithContentDescription("Volver").performClick()
+        waitFor("Pantalla")
+
+        compose.onNodeWithText("Ajustes").performClick()
+        waitFor("Próximos meses")
+        compose.onNodeWithText("Próximos meses").performScrollTo().performClick()
+        waitFor("Compras a meses")
+        compose.onNodeWithContentDescription("Volver").performClick()
+        waitFor("Comercios aprendidos")
+        // Se baja un poco más para que la fila no quede detrás de la barra flotante.
+        compose.onNodeWithText("Exportar datos").performScrollTo()
+        compose.onNodeWithText("Comercios aprendidos").performClick()
+        waitFor("Aún no has corregido ninguno")
+    }
+
+    @Test fun theStatementIsReviewedFromTheCard() {
+        addCard()
+        compose.onAllNodesWithText("Tarjeta prueba").onFirst().performClick()
+        waitFor("Próximo corte")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Comparar con mi estado de cuenta"))
+        compose.onNodeWithText("Comparar con mi estado de cuenta").performClick()
+        waitFor("Estado de cuenta")
+        waitFor("No registraste movimientos en este corte.")
+        compose.onNodeWithContentDescription("«Pago para no generar intereses» de tu banco").performTextInput("0")
+        waitFor("Todo cuadra")
+        compose.onNodeWithText("Terminar revisión").performScrollTo().performClick()
+        waitFor("Revisado")
+        compose.waitUntil(10_000) { runBlocking { planning.statementChecks(repository.getAllCards().first().single().id).first() }.singleOrNull()?.finishedAt != null }
     }
 }

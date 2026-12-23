@@ -2,4 +2,11 @@
 <resources>
     <color name="ic_launcher_background_color">#FFFFFFFF</color>
     <color name="window_background">#FFF3F4F6</color>
+    <color name="widget_bg">#FFFFFFFF</color>
+    <color name="widget_soft">#FFECEEF2</color>
+    <color name="widget_text">#FF0D0F12</color>
+    <color name="widget_text_dim">#FF5A6170</color>
+    <color name="widget_bar">#FF5C7A0B</color>
+    <color name="widget_accent">#FFD4FF3A</color>
+    <color name="widget_on_accent">#FF0B0D05</color>
 </resources>

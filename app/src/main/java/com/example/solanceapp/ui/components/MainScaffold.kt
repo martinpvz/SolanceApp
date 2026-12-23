@@ -80,6 +80,7 @@ enum class MainTab(val label: String, val icon: ImageVector, val activeIcon: Ima
 enum class AddAction(val label: String, val detail: String, val icon: ImageVector) {
     PURCHASE("Compra", "Algo que pagaste con tarjeta", SolIcons.Purchase),
     PAYMENT("Pago", "Un abono a tu tarjeta", SolIcons.Payment),
+    REFUND("Devolución o cashback", "Dinero que regresó a tu tarjeta", SolIcons.Undo),
     SUBSCRIPTION("Suscripción", "Un cargo que se repite", SolIcons.Subscription),
     CARD("Tarjeta", "Otra tarjeta de crédito", SolIcons.Card),
 }

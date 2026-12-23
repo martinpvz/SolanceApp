@@ -25,6 +25,8 @@ fun FilterBottomSheet(
     availableCategories: List<String>,
     onDismiss: () -> Unit,
     onApply: (AllTransactionFilters) -> Unit = {},
+    availableTags: List<String> = emptyList(),
+    hasReceivables: Boolean = false,
 ) {
     var draft by remember { mutableStateOf(currentFilters) }
 
@@ -55,6 +57,14 @@ fun FilterBottomSheet(
                     icon = categoryIcon(category),
                 )
             }
+        }
+        if (availableTags.isNotEmpty()) ChipGroup("Etiqueta") {
+            SolChip("Todas", draft.selectedTag == null, { draft = draft.copy(selectedTag = null) })
+            availableTags.take(20).forEach { tag -> SolChip("#$tag", draft.selectedTag == tag, { draft = draft.copy(selectedTag = tag) }) }
+        }
+        if (hasReceivables || draft.receivable) ChipGroup("Reembolsos") {
+            SolChip("Todas", !draft.receivable, { draft = draft.copy(receivable = false) })
+            SolChip("Por cobrar", draft.receivable, { draft = draft.copy(receivable = true) })
         }
         ChipGroup("Ordenar por") {
             SortOption.entries.forEach { option ->

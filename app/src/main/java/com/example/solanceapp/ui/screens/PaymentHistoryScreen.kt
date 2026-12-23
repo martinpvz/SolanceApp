@@ -1,6 +1,8 @@
 package com.example.solanceapp.ui.screens
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.solanceapp.ui.components.DeletePaymentDialog
+import com.example.solanceapp.ui.components.RefundsNote
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +76,8 @@ fun PaymentHistoryScreen(
                                 } ?: "Pagado en total",
                                 color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall,
                             )
-                            MoneyDisplay(MoneyMath.sumMajor(payments.map { it.payment.amount }), integerSize = 40.sp, decimalSize = 20.sp)
+                            MoneyDisplay(MoneyMath.sumMajor(payments.filter { it.payment.isPayment }.map { it.payment.amount }), integerSize = 40.sp, decimalSize = 20.sp)
+                            RefundsNote(MoneyMath.sumMajor(payments.filterNot { it.payment.isPayment }.map { it.payment.amount }))
                         }
                     }
                     if (payments.isEmpty()) item(key = "empty") {
@@ -95,13 +98,7 @@ fun PaymentHistoryScreen(
     }
 
     toDelete?.let { detail ->
-        ConfirmDialog(
-            title = "¿Eliminar este pago?",
-            message = "El saldo de la tarjeta subirá ${money(detail.payment.amount)}.",
-            confirmLabel = "Eliminar", destructive = true,
-            onConfirm = { viewModel.deletePayment(detail.payment); toDelete = null },
-            onDismiss = { toDelete = null },
-        )
+        DeletePaymentDialog(detail.payment, { viewModel.deletePayment(detail.payment); toDelete = null }, { toDelete = null })
     }
     if (card != null) state.error?.let { MessageDialog("No se completó la operación", it, viewModel::clearError) }
 }

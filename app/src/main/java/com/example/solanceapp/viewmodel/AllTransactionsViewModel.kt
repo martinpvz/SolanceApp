@@ -1,11 +1,13 @@
 package com.example.solanceapp.viewmodel
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.repository.FinanceRepository
+import com.example.solanceapp.utils.DuplicateCharges
 import com.example.solanceapp.utils.MoneyMath
 import com.example.solanceapp.utils.PaymentAllocationCalculator
 import com.example.solanceapp.utils.TransactionPaymentAllocation
@@ -41,6 +43,9 @@ data class AllTransactionFilters(
     val selectedCategory: String? = null,
     val sortBy: SortOption = SortOption.DATE_DESC,
     val searchQuery: String = "",
+    val selectedTag: String? = null,
+    /** Solo lo que falta por cobrar. */
+    val receivable: Boolean = false,
 )
 
 data class TransactionWithCard(
@@ -67,16 +72,31 @@ data class AllTransactionsUiState(
     val allPayments: List<PaymentWithCard> = emptyList(),
     val filteredPayments: List<PaymentWithCard> = emptyList(),
     val paymentsTotal: Double = 0.0,
+    val paymentCount: Int = 0,
+    /** Devoluciones y bonificaciones de la lista de pagos. */
+    val creditsTotal: Double = 0.0,
+    /** Lo devuelto de las compras visibles. */
+    val refundedTotal: Double = 0.0,
+    val availableTags: List<String> = emptyList(),
+    val hasReceivables: Boolean = false,
+    /** Segundas compras que parecen un cobro repetido. */
+    val duplicates: Set<Long> = emptySet(),
 )
 
 @HiltViewModel
 class AllTransactionsViewModel @Inject constructor(
     private val repository: FinanceRepository,
+    savedStateHandle: SavedStateHandle = SavedStateHandle(),
     // Hilt entrega el hilo de cálculo; el valor por defecto mantiene deterministas las pruebas.
     @ComputationDispatcher private val computation: CoroutineDispatcher = Dispatchers.Main,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(AllTransactionsUiState())
+    private val _uiState = MutableStateFlow(
+        // Desde Análisis se abre ya buscando una etiqueta o lo que falta por cobrar.
+        savedStateHandle.get<String>("query").orEmpty().let {
+            AllTransactionsUiState(filters = AllTransactionFilters(searchQuery = it), hasActiveFilters = it.isNotEmpty())
+        },
+    )
     val uiState: StateFlow<AllTransactionsUiState> = _uiState.asStateFlow()
     private var transactionsJob: Job? = null
     private var filterJob: Job? = null
@@ -90,6 +110,7 @@ class AllTransactionsViewModel @Inject constructor(
         val cards: List<CreditCard>,
         val categories: List<String>,
         val payments: List<PaymentWithCard>,
+        val duplicates: Set<Long>,
     )
 
     private fun loadTransactions() {
@@ -114,6 +135,7 @@ class AllTransactionsViewModel @Inject constructor(
                     payments.mapNotNull { payment ->
                         PaymentWithCard(payment, cardMap[payment.cardId] ?: return@mapNotNull null, payment.transactionId?.let(purchases::get))
                     },
+                    DuplicateCharges.find(transactions).keys,
                 )
             }
                 .conflate()
@@ -130,6 +152,10 @@ class AllTransactionsViewModel @Inject constructor(
                             availableCards = loaded.cards,
                             availableCategories = loaded.categories,
                             allPayments = loaded.payments,
+                            availableTags = loaded.transactions.flatMap { item -> item.transaction.tagList }.groupingBy { tag -> tag }.eachCount()
+                                .entries.sortedByDescending { tag -> tag.value }.map { tag -> tag.key },
+                            hasReceivables = loaded.transactions.any { item -> item.transaction.isReceivable },
+                            duplicates = loaded.duplicates,
                             error = null,
                         )
                     }
@@ -151,6 +177,7 @@ class AllTransactionsViewModel @Inject constructor(
     /** El orden no esconde nada, y los pagos no tienen categoría. */
     private fun AllTransactionFilters.narrows(kind: MovementKind): Boolean = copy(
         sortBy = SortOption.DATE_DESC, selectedCategory = selectedCategory.takeIf { kind == MovementKind.PURCHASES },
+        selectedTag = selectedTag.takeIf { kind == MovementKind.PURCHASES }, receivable = receivable && kind == MovementKind.PURCHASES,
     ) != AllTransactionFilters()
 
     private fun refilter() {
@@ -165,7 +192,12 @@ class AllTransactionsViewModel @Inject constructor(
                     filteredTransactions = purchases,
                     totalAmount = MoneyMath.sumMajor(purchases.map { item -> item.transaction.amount }),
                     filteredPayments = payments,
-                    paymentsTotal = MoneyMath.sumMajor(payments.map { item -> item.payment.amount }),
+                    refundedTotal = purchases.mapTo(HashSet()) { item -> item.transaction.id }.let { ids ->
+                        MoneyMath.sumMajor(state.allPayments.map { item -> item.payment }.filter { !it.isPayment && it.transactionId in ids }.map { it.amount })
+                    },
+                    paymentsTotal = MoneyMath.sumMajor(payments.filter { item -> item.payment.isPayment }.map { item -> item.payment.amount }),
+                    paymentCount = payments.count { item -> item.payment.isPayment },
+                    creditsTotal = MoneyMath.sumMajor(payments.filterNot { item -> item.payment.isPayment }.map { item -> item.payment.amount }),
                     isLoading = false,
                 )
             }
@@ -200,6 +232,9 @@ class AllTransactionsViewModel @Inject constructor(
             filtered = filtered.filter { it.transaction.category == category }
         }
 
+        filters.selectedTag?.let { tag -> filtered = filtered.filter { tag in it.transaction.tagList } }
+        if (filters.receivable) filtered = filtered.filter { it.transaction.isReceivable }
+
         // Filter by free-text search (description, category, card nickname, last4)
         val q = filters.searchQuery.trim()
         if (q.isNotEmpty()) {
@@ -208,6 +243,8 @@ class AllTransactionsViewModel @Inject constructor(
                 it.transaction.description.searchable().contains(needle) ||
                 it.transaction.category.searchable().contains(needle) ||
                 it.card.cardNickname.searchable().contains(needle) ||
+                it.transaction.tagList.any { tag -> "#${tag.searchable()}".contains(needle) } ||
+                (it.transaction.isReceivable && "por cobrar".startsWith(needle) && needle.length > 4) ||
                 it.card.lastFourDigits.contains(needle)
             }
         }
@@ -230,7 +267,7 @@ class AllTransactionsViewModel @Inject constructor(
         val filtered = payments.filter { item ->
             (start == null || end == null || item.payment.date in start..end) &&
                 (filters.selectedCardId == null || item.card.id == filters.selectedCardId) &&
-                (needle.isEmpty() || listOf(item.card.cardNickname, item.card.lastFourDigits, item.payment.notes, item.purchase?.description.orEmpty())
+                (needle.isEmpty() || listOf(item.card.cardNickname, item.card.lastFourDigits, item.payment.notes, item.payment.kind.label, item.purchase?.description.orEmpty())
                     .any { it.searchable().contains(needle) })
         }
         return when (filters.sortBy) {

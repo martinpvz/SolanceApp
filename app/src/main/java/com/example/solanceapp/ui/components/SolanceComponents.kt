@@ -452,11 +452,14 @@ fun SolanceTxRow(
     isReserved: Boolean = false,
     showCard: Boolean = true,
     showDate: Boolean = true,
+    /** Se parece demasiado a otro cobro reciente. */
+    duplicate: Boolean = false,
 ) {
     val remaining = remainingAmount?.coerceIn(0.0, amount)
     val partiallyPaid = remaining != null && remaining > 0.0 && MoneyMath.toMinor(remaining) < MoneyMath.toMinor(amount)
     val date = remember(dateMillis) { FormatUtils.formatDayMonth(dateMillis) }
     val status = when {
+        duplicate -> "¿Cobro doble?"
         isPaid -> "Pagada"
         isReserved -> "Apartada"
         isMsi && msiMonths > 0 -> "$msiPaid de $msiMonths MSI"
@@ -501,7 +504,7 @@ fun SolanceTxRow(
             )
             if (status != null) Text(
                 status,
-                color = if (isPaid) SolanceDesign.positive else SolanceDesign.textDim,
+                color = if (duplicate) SolanceDesign.warning else if (isPaid) SolanceDesign.positive else SolanceDesign.textDim,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
             )

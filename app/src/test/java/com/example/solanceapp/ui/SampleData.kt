@@ -1,6 +1,14 @@
 package com.example.solanceapp.ui
 
+import com.example.solanceapp.data.model.MerchantRule
+import com.example.solanceapp.data.model.PaymentKind
+import com.example.solanceapp.data.model.WaiverPeriod
+import com.example.solanceapp.data.repository.PlanningRepository
+import com.example.solanceapp.utils.AdvisorData
 import com.example.solanceapp.utils.BudgetStatus
+import com.example.solanceapp.utils.FutureCommitments
+import com.example.solanceapp.utils.PriceRise
+import com.example.solanceapp.viewmodel.HomeAlert
 import com.example.solanceapp.viewmodel.PlanningUiState
 import com.example.solanceapp.viewmodel.PendingPurchase
 import com.example.solanceapp.viewmodel.RecurringItem
@@ -34,7 +42,8 @@ internal object SampleData {
     val cards = listOf(
         CreditCard(id = 1, cardNickname = "Oro diario", cardType = CardType.VISA, bankType = BankType.BBVA,
             lastFourDigits = "4821", creditLimit = 45_000.0, cutoffDay = 12, paymentDueDay = 2,
-            createdAt = 1, customGradientId = "blue_electric"),
+            createdAt = 1, customGradientId = "blue_electric", annualFee = 199.0, waiverPeriod = WaiverPeriod.MONTHLY,
+            waiverSpend = 5_000.0, cashback = "*=1;Supermercado=5"),
         CreditCard(id = 2, cardNickname = "Platinum", cardType = CardType.AMERICAN_EXPRESS, bankType = BankType.AMERICAN_EXPRESS,
             lastFourDigits = "1007", creditLimit = 80_000.0, cutoffDay = 28, paymentDueDay = 17,
             createdAt = 2, customGradientId = "black_onyx"),
@@ -46,7 +55,8 @@ internal object SampleData {
         Transaction(2, 1, "Pemex Reforma", 850.0, "Gasolina", daysAgo(1)),
         Transaction(3, 2, "Laptop de trabajo", 24_999.0, "Tecnología", daysAgo(40), isInstallment = true,
             installmentMonths = 12, installmentMonthlyAmount = 2_083.25),
-        Transaction(4, 2, "Volaris", 4_620.5, "Viajes", daysAgo(5), notes = "Vacaciones de fin de año"),
+        Transaction(4, 2, "Volaris", 4_620.5, "Viajes", daysAgo(5), notes = "Vacaciones de fin de año", tags = "viaje-oaxaca familia",
+            reimbursable = true, originalAmount = 249.99, originalCurrency = "USD"),
         Transaction(5, 3, "Amazon", 1_899.0, "Tecnología", daysAgo(9), markedAsPaid = true, markedAsPaidDate = daysAgo(2)),
         Transaction(6, 3, "Cena de aniversario", 1_460.0, "Comida y Bebidas", daysAgo(12)),
         Transaction(10, 1, "Starbucks", 94.0, "Comida y Bebidas", daysAgo(0)),
@@ -62,6 +72,10 @@ internal object SampleData {
         Payment(2, 1, null, 2_200.0, daysAgo(30)),
         Payment(3, 3, null, 2_350.0, daysAgo(50)),
     )
+
+    /** Compra repetida y devolución, para las pantallas que las muestran. */
+    val doubled = Transaction(14, 2, "Volaris", 4_620.5, "Viajes", daysAgo(4))
+    val refund = Payment(4, 2, 4, 620.5, daysAgo(2), kind = PaymentKind.REFUND)
 
     private fun recurring(id: Long, card: Long, name: String, amount: Double, inDays: Long, frequency: RecurringFrequency = RecurringFrequency.MONTHLY,
         category: String = "Suscripciones", active: Boolean = true) = RecurringItem(
@@ -91,7 +105,23 @@ internal object SampleData {
             BudgetStatus("Transporte", 1_200.0, 138.5), BudgetStatus("Gasolina", 2_000.0, 850.0),
         ),
         spentByCategory = mapOf("Salud" to 389.9), isLoading = false,
-    )
+    ).let { plan ->
+        val expenses = plan.recurring.map { it.expense }
+        plan.copy(
+            alerts = listOf(
+                HomeAlert.Price(PriceRise(expenses[1], 149.0), cards[2]), HomeAlert.Duplicate(doubled, transactions[3], cards[1]),
+                HomeAlert.Backup(34, "backup"),
+            ),
+            advice = AdvisorData.of(cards, transactions, payments).rank().filter { it.fits },
+            projection = FutureCommitments.project(cards, transactions, payments, expenses),
+        )
+    }
+
+    fun planning(rules: List<MerchantRule> = emptyList()): PlanningRepository = mockk<PlanningRepository>(relaxed = true).also { repo ->
+        every { repo.recurring } returns flowOf(plan.recurring.map { it.expense })
+        every { repo.statementChecks(any()) } returns flowOf(emptyList())
+        every { repo.merchantRules } returns flowOf(rules)
+    }
 
     fun repository(empty: Boolean = false): FinanceRepository {
         val cards = if (empty) emptyList() else cards
@@ -123,5 +153,7 @@ internal object SampleData {
             every { prefs.onboardingSeenFlow } returns flowOf(true)
             every { prefs.swipeLearnedFlow } returns flowOf(false)
             every { prefs.hideAmountsFlow } returns flowOf(false)
+            every { prefs.dismissedAlertsFlow } returns flowOf(emptySet())
+            every { prefs.lastBackupFlow } returns flowOf(0L)
         }
 }

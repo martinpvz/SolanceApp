@@ -10,9 +10,13 @@ import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.notification.NotificationHelper
 import com.example.solanceapp.utils.BillingPeriod
 import com.example.solanceapp.utils.BillingPeriodUtils
+import com.example.solanceapp.utils.DuplicateCharges
+import com.example.solanceapp.utils.FeeWaiver
 import com.example.solanceapp.utils.InstallmentManager
 import com.example.solanceapp.utils.FinanceCalculator
+import com.example.solanceapp.utils.MoneyMath
 import com.example.solanceapp.utils.PaymentAllocationCalculator
+import com.example.solanceapp.utils.WaiverProgress
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,6 +71,11 @@ data class CardDetailUiState(
     val availablePeriods: List<BillingPeriod> = emptyList(),
     val currentPeriodPurchases: Double = 0.0,
     val currentPeriodPayments: Double = 0.0,
+    /** Devoluciones y bonificaciones del ciclo abierto: bajan el saldo sin ser pagos. */
+    val currentPeriodRefunds: Double = 0.0,
+    val waiver: WaiverProgress? = null,
+    val nextFee: LocalDate? = null,
+    val duplicates: Set<Long> = emptySet(),
     val currentPeriodBalance: Double = 0.0,
     val statementIsClosed: Boolean = false,
     val statementClosingBalance: Double = 0.0,
@@ -158,6 +167,10 @@ class CardDetailViewModel @Inject constructor(
         val allocations = PaymentAllocationCalculator.allocate(transactions, payments)
         val financials = FinanceCalculator.calculate(card, transactions, payments)
         val statement = financials.nextStatement
+        val now = System.currentTimeMillis()
+        val refunds = MoneyMath.sumMajor(payments.filter {
+            !it.isPayment && it.date <= now && it.date in financials.openCycle.startDate..financials.openCycle.endDate
+        }.map { it.amount })
         return CardDetailUiState(
             card = card,
             transactionDetails = transactions.map { transaction ->
@@ -182,7 +195,11 @@ class CardDetailViewModel @Inject constructor(
             availablePeriods = BillingPeriodUtils.getAvailablePeriods(card.cutoffDay, card.paymentDueDay)
                 .sortedByDescending { it.endDate },
             currentPeriodPurchases = financials.openCycleCharges,
-            currentPeriodPayments = financials.openCyclePayments,
+            currentPeriodPayments = MoneyMath.normalize(financials.openCyclePayments - refunds),
+            currentPeriodRefunds = refunds,
+            waiver = FeeWaiver.progress(card, transactions, payments),
+            nextFee = FeeWaiver.nextFee(card),
+            duplicates = DuplicateCharges.find(transactions).keys,
             currentPeriodBalance = statement.amountToAvoidInterest,
             statementIsClosed = statement.isClosed,
             statementClosingBalance = statement.closingBalance,

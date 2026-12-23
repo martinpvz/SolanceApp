@@ -1,8 +1,8 @@
 # 💳 Solance - App de Finanzas Mexicana
 
-Versión actual: **2.2.0 (44)** · Android 9 o posterior.
+Versión actual: **2.3.0 (45)** · Android 9 o posterior.
 
-Esta versión conserva el diseño avanzado de Solance, la conciliación de pagos generales y específicos, los cálculos MSI y la base local cifrada con SQLCipher. La 2.1 agrega suscripciones, presupuestos, meses anteriores e historial de pagos, y une los avisos repetidos de una misma compra. La navegación es Inicio, Movimientos, Análisis y Ajustes, con un «+» central para agregar; los cambios están en [CHANGELOG.md](./CHANGELOG.md). Los meses usan la zona horaria del dispositivo y los importes se calculan en centavos.
+Esta versión conserva el diseño avanzado de Solance, la conciliación de pagos generales y específicos, los cálculos MSI y la base local cifrada con SQLCipher. La 2.1 agrega suscripciones, presupuestos, meses anteriores e historial de pagos, y une los avisos repetidos de una misma compra. La 2.3 agrega la proyección de los próximos meses con simulador a meses, la recomendación de tarjeta, devoluciones y bonificaciones, anualidades, etiquetas, compras en otra divisa, conciliación del estado de cuenta, respaldo automático, resúmenes en PDF y CSV, un widget y botones de ajustes rápidos. La navegación es Inicio, Movimientos, Análisis y Ajustes, con un «+» central para agregar; los cambios están en [CHANGELOG.md](./CHANGELOG.md). Los meses usan la zona horaria del dispositivo y los importes se calculan en centavos.
 
 El inicio muestra hasta tres compras pendientes en una sola lista de filas de altura uniforme. Cada compra identifica su tarjeta por nombre, color y últimos dígitos. «Ver todos» abre una pantalla independiente con filtros por tarjeta y acceso al detalle.
 
@@ -21,7 +21,7 @@ Los respaldos nuevos se cifran con contraseña; se mantiene la importación de J
 
 Para generar una versión de distribución necesitas tu propia configuración local de firma, siguiendo keystore.properties.example. Las claves, contraseñas, respaldos personales y binarios de distribución no se incluyen en este repositorio.
 
-Validación de 2.2.0: 225 pruebas en la JVM aprobadas, incluidas las que dibujan cada pantalla y recorren la app completa. Las pruebas Android de `androidTest` compilan, pero no se han ejecutado en un dispositivo para esta versión; la última validación en dispositivo fue la de 1.6.0.
+Validación de 2.3.0: 271 pruebas en la JVM aprobadas, incluidas las que dibujan cada pantalla y recorren la app completa. El widget y el PDF se dibujan en esas pruebas, pero el widget en un lanzador real, los ajustes rápidos y la carpeta del respaldo automático no se han probado en un teléfono. Las pruebas Android de `androidTest` compilan, pero no se han ejecutado en un dispositivo para esta versión; la última validación en dispositivo fue la de 1.6.0.
 
 
 Una aplicación moderna y minimalista para gestionar tus tarjetas de crédito mexicanas, diseñada con Material Design 3 y Jetpack Compose.
@@ -119,7 +119,8 @@ app/src/main/java/com/example/solanceapp/
 5. **Detalle de Compra** - Saldo, meses sin intereses y pagos
 6. **Compra, pago y tarjeta** - Formularios para registrar y editar
 7. **Por revisar, Suscripciones y Presupuestos** - Compras detectadas, cargos que se repiten y topes por categoría
-8. **Ajustes** - Tema, recordatorios, seguridad, detección y respaldo
+8. **Próximos meses, Estado de cuenta y Comercios aprendidos** - Proyección con simulador, conciliación de un corte y nombres recordados
+9. **Ajustes** - Tema, recordatorios, seguridad, detección y respaldo
 
 ## 🔒 Seguridad
 
@@ -152,11 +153,11 @@ cp keystore.properties.example keystore.properties
 - [x] Configuración segura de keystore
 - [x] Notificaciones de fechas de pago
 - [x] Estadísticas y gráficas
-- [ ] Exportar datos a CSV
+- [x] Exportar datos a CSV
 - [ ] Backup en la nube
-- [ ] Widget de home screen
+- [x] Widget de home screen
 - [x] Modo oscuro
-- [ ] Soporte para múltiples monedas
+- [x] Importe original de compras en otra divisa
 
 ## 📄 Licencia
 

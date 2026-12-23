@@ -188,7 +188,11 @@ class PlanningViewModelsTest {
         every { planning.savedDetections } returns flowOf(emptyList())
         every { planning.recurring } returns recurring
         coEvery { planning.saveRecurring(any()) } answers { recurring.value = recurring.value + firstArg<RecurringExpense>() }
-        val preferences = mockk<UserPreferencesRepository>(relaxed = true) { every { dismissedSuggestionsFlow } returns flowOf(emptySet()) }
+        val preferences = mockk<UserPreferencesRepository>(relaxed = true) {
+            every { dismissedSuggestionsFlow } returns flowOf(emptySet())
+            every { dismissedAlertsFlow } returns flowOf(emptySet())
+            every { lastBackupFlow } returns flowOf(0L)
+        }
         val viewModel = PlanningViewModel(planning, finance, preferences, dispatcher)
         advanceUntilIdle()
 

@@ -41,6 +41,8 @@ class PurchaseDetector @Inject constructor(
     }
 
     private suspend fun show(purchase: DetectedPurchase, card: CreditCard?, duplicateOf: Transaction?, silent: Boolean = false) {
+        val rise = if (duplicateOf == null) planning.priceRise(purchase)?.takeIf { it.key !in preferences.dismissedAlertsFlow.first() } else null
+        if (rise != null) return notifier.showPriceRise(purchase, card, rise, silent)
         val creditAfter = card?.takeIf { purchase.isMxn && duplicateOf == null && !preferences.hidesAmounts() }?.let {
             MoneyMath.normalize(finance.calculateCardFinancialSnapshot(it.id).creditLeft - purchase.amount)
         }

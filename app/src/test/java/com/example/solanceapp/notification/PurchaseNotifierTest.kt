@@ -9,10 +9,16 @@ import com.example.solanceapp.data.model.BankType
 import com.example.solanceapp.data.model.CardType
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.DetectedPurchase
+import com.example.solanceapp.data.model.RecurringExpense
+import com.example.solanceapp.data.model.RecurringFrequency
 import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.data.model.WaiverPeriod
 import com.example.solanceapp.data.repository.SavedPurchase
 import com.example.solanceapp.utils.BudgetStatus
+import com.example.solanceapp.utils.PriceRise
+import com.example.solanceapp.utils.WaiverProgress
 import io.mockk.mockk
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -72,5 +78,21 @@ class PurchaseNotifierTest {
         val saved = notifier.buildSaved(7, SavedPurchase(Transaction(3, 1, "Starbucks", 89.0), card), 100.0)
         assertEquals(listOf("Deshacer"), saved.labels())
         assertTrue(notifier.buildBudget(BudgetStatus("Salud", 100.0, 120.0)).title().contains("Salud"))
+    }
+
+    @Test fun `a dearer subscription offers to save and update in one tap`() {
+        val rise = PriceRise(RecurringExpense(4, 1, "Spotify", 129.0, "Suscripciones", RecurringFrequency.MONTHLY, 0), 149.0, purchase)
+        val notice = notifier.buildPriceRise(purchase.copy(merchant = "Spotify", amount = 149.0), card, rise)
+        assertEquals("Spotify subió 16%", notice.title())
+        assertEquals(listOf("Guardar y actualizar", "Revisar", "Descartar"), notice.labels())
+        assertEquals("Subió una suscripción", notice.publicVersion.title())
+        assertFalse("Guardar y actualizar" in notifier.buildPriceRise(purchase.copy(cardId = null), null, rise).labels())
+    }
+
+    @Test fun `the fee notice hides the amount when asked`() {
+        val progress = WaiverProgress(1_000.0, 5_000.0, 199.0, LocalDate.of(2026, 5, 12), WaiverPeriod.MONTHLY)
+        fun text(hide: Boolean) = notifier.buildFee(card, progress, hide).extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+        assertTrue(text(false).contains("4,000.00"))
+        assertFalse(text(true).contains("4,000"))
     }
 }

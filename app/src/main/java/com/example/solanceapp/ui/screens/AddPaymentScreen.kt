@@ -4,8 +4,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.solanceapp.data.model.PaymentKind
+import com.example.solanceapp.ui.components.CategoryField
 import com.example.solanceapp.ui.components.FormFooter
 import com.example.solanceapp.ui.components.CardChips
+import com.example.solanceapp.ui.components.SegmentedControl
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -52,12 +55,17 @@ import com.example.solanceapp.viewmodel.PaymentMode
 fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isEdit = viewModel.isEdit
-    val pending = if (state.isTransactionPayment) state.transactionRemaining else state.cardOutstandingBalance
+    val refund = state.isRefund
+    val pending = when {
+        refund -> if (state.isTransactionPayment) state.refundable else 0.0
+        state.isTransactionPayment -> state.transactionRemaining
+        else -> state.cardOutstandingBalance
+    }
     // Se decide antes de guardar: después el saldo ya bajó.
     val celebrate = remember { arrayOf<String?>(null) }
     val paying = MoneyMath.toMinor(state.amount.toDoubleOrNull() ?: 0.0)
     if (!state.isSaved) celebrate[0] = when {
-        isEdit || pending <= 0 || paying < MoneyMath.toMinor(pending) -> null
+        isEdit || refund || pending <= 0 || paying < MoneyMath.toMinor(pending) -> null
         state.isTransactionPayment -> "¡Compra liquidada!"
         else -> "¡Tarjeta en ceros!"
     }
@@ -67,11 +75,17 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
     Box(Modifier.fillMaxSize().background(SolanceDesign.bg)) {
         Column(Modifier.fillMaxSize().screenInsets()) {
             SolTopBar(
-                if (isEdit) "Editar pago" else "Nuevo pago", onNavigateBack,
-                subtitle = if (state.isTransactionPayment) state.transactionDescription else "A toda la tarjeta",
+                when {
+                    state.kind == PaymentKind.PAYMENT -> if (isEdit) "Editar pago" else "Nuevo pago"
+                    isEdit -> "Editar ${state.kind.label.lowercase()}"
+                    else -> "Nueva ${state.kind.label.lowercase()}"
+                }, onNavigateBack,
+                subtitle = if (state.isTransactionPayment) state.transactionDescription else if (refund) "Sin contarla como pago" else "A toda la tarjeta",
             )
             AmountEntry(state.amount, when {
-                state.availableCards.isNotEmpty() && state.selectedCardId == null -> "Elige la tarjeta que pagaste"
+                state.availableCards.isNotEmpty() && state.selectedCardId == null -> if (refund) "Elige a qué tarjeta llegó" else "Elige la tarjeta que pagaste"
+                refund && state.isTransactionPayment -> if (pending > 0) "Te pueden devolver hasta ${money(pending)}" else "Ya se devolvió completa"
+                refund -> "Baja lo que debes y lo que gastaste"
                 pending > 0 -> "Debes ${money(pending)}"
                 else -> "Sin saldo pendiente"
             }, Modifier.padding(vertical = 8.dp))
@@ -79,6 +93,7 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                SegmentedControl(PaymentKind.entries, state.kind, viewModel::selectKind, { it.label }, gutter)
                 if (state.availableCards.isNotEmpty()) CardChips(state.availableCards, state.selectedCardId, viewModel::selectCard)
                 if (pending > 0) LazyRow(contentPadding = chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(4L to "25%", 2L to "50%", 1L to "Todo").forEach { (divisor, label) ->
@@ -88,7 +103,7 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
                         }
                     }
                 }
-                if (state.isInstallmentTransaction) {
+                if (state.isInstallmentTransaction && !refund) {
                     Eyebrow("Qué estás pagando", gutter)
                     LazyRow(contentPadding = chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item { SolChip("Este mes", state.paymentMode == PaymentMode.CURRENT_MONTH, { viewModel.setPaymentMode(PaymentMode.CURRENT_MONTH) }) }
@@ -104,13 +119,14 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
                         }
                     }
                 }
-                DateField(state.paymentDate, viewModel::updatePaymentDate, gutter, label = "Fecha del pago")
+                DateField(state.paymentDate, viewModel::updatePaymentDate, gutter, label = if (refund) "Fecha" else "Fecha del pago")
+                if (refund && !state.isTransactionPayment) CategoryField(state.category, viewModel::updateCategory, gutter)
                 SolField(state.notes, viewModel::updateNotes, "Notas (opcional)", gutter,
                     icon = SolIcons.Note, imeAction = ImeAction.Done)
             }
             FormFooter {
                 NumericKeypad({ handleKeypad(it, state.amount, viewModel::updateAmount) })
-                BigButton(if (isEdit) "Guardar cambios" else "Registrar pago", viewModel::savePayment,
+                BigButton(if (isEdit) "Guardar cambios" else "Registrar ${state.kind.label.lowercase()}", viewModel::savePayment,
                     Modifier.fillMaxWidth(), enabled = !state.isLoading && !state.isSaved)
             }
         }
@@ -124,5 +140,5 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
         onConfirm = viewModel::confirmSavePayment,
         onDismiss = viewModel::dismissExcessDialog,
     )
-    state.error?.let { MessageDialog("Revisa el pago", it, viewModel::clearError) }
+    state.error?.let { MessageDialog(if (refund) "Revisa los datos" else "Revisa el pago", it, viewModel::clearError) }
 }

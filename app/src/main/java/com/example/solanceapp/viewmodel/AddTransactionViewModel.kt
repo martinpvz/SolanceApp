@@ -3,10 +3,15 @@ package com.example.solanceapp.viewmodel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.solanceapp.data.model.MerchantRule
+import com.example.solanceapp.data.model.Tags
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.model.DetectionStatus
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.data.repository.PlanningRepository
+import com.example.solanceapp.utils.AdvisorData
+import com.example.solanceapp.utils.CardAdvice
+import com.example.solanceapp.utils.ForeignCurrency
 import com.example.solanceapp.utils.MerchantCatalog
 import com.example.solanceapp.utils.BillingPeriod
 import com.example.solanceapp.utils.BillingPeriodUtils
@@ -50,7 +55,27 @@ data class AddTransactionUiState(
     val hasInstallmentPayments: Boolean = false,
     /** Compra que viene de Por revisar. */
     val isDetected: Boolean = false,
-)
+    /** Cómo se leyó el comercio en el aviso, para ofrecer recordar la corrección. */
+    val detectedName: String? = null,
+    val detectedCategory: String? = null,
+    val rememberMerchant: Boolean = true,
+    val tags: List<String> = emptyList(),
+    val knownTags: List<String> = emptyList(),
+    val reimbursable: Boolean = false,
+    /** Importe en la moneda en que se cobró. Es solo informativo: [amount] siempre son pesos. */
+    val foreignAmount: String = "",
+    val foreignCurrency: String? = null,
+    /** El importe en pesos salió del último tipo de cambio usado, no del banco. */
+    val amountIsEstimate: Boolean = false,
+    /** Tarjetas de la que más conviene a la que menos; vacía si no hay qué elegir. */
+    val advice: List<CardAdvice> = emptyList(),
+) {
+    val merchantChanged: Boolean
+        get() = isDetected && description.isNotBlank() && detectedName != null && detectedName != "Compra detectada" &&
+            (description.trim() != detectedName || category != detectedCategory)
+    val foreignLabel: String?
+        get() = foreignCurrency?.let { code -> foreignAmount.toDoubleOrNull()?.takeIf { it > 0 }?.let { ForeignCurrency.format(it, code) } }
+}
 
 @HiltViewModel
 class AddTransactionViewModel @Inject constructor(
@@ -65,6 +90,9 @@ class AddTransactionViewModel @Inject constructor(
     private val detectedId: Long? = savedStateHandle.get<Long>("detectedId")?.takeIf { it > 0 }
     /** Mientras no se elija una categoría a mano, se sugiere según el nombre del comercio. */
     private var categoryChosen = false
+    private var rules: List<MerchantRule> = emptyList()
+    private var history: List<Transaction> = emptyList()
+    private var advisor: AdvisorData? = null
 
     private val _uiState = MutableStateFlow(AddTransactionUiState())
     val uiState: StateFlow<AddTransactionUiState> = _uiState.asStateFlow()
@@ -82,6 +110,35 @@ class AddTransactionViewModel @Inject constructor(
             loadAvailableCards()
             detectedId?.let(::loadDetected)
         }
+        loadContext()
+    }
+
+    /** Lo ya aprendido: comercios, etiquetas, tipos de cambio y qué tarjeta conviene. */
+    private fun loadContext() {
+        viewModelScope.launch {
+            try {
+                rules = planning?.merchantRules?.firstOrNull().orEmpty()
+                history = repository.getAllTransactions().firstOrNull().orEmpty()
+                val tags = history.flatMap { it.tagList }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+                _uiState.update { it.copy(knownTags = tags) }
+                // Una compra que ya pasó o que se abrió desde su tarjeta no necesita consejo.
+                if (cardId == null && detectedId == null) {
+                    val cards = repository.getAllCards().firstOrNull().orEmpty()
+                    if (cards.size > 1) advisor = AdvisorData.of(cards, history, repository.getAllPayments().firstOrNull().orEmpty())
+                }
+                refreshAdvice()
+                estimatePesos()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Son ayudas: sin ellas el formulario funciona igual.
+            }
+        }
+    }
+
+    private fun refreshAdvice() {
+        val data = advisor ?: return
+        _uiState.update { it.copy(advice = data.rank(it.amount.toDoubleOrNull(), it.category)) }
     }
 
     private fun loadDetected(id: Long) {
@@ -91,7 +148,7 @@ class AddTransactionViewModel @Inject constructor(
                 _uiState.update { it.copy(error = "Esta compra ya se había guardado.") }
                 return@launch
             }
-            _uiState.update { it.copy(isDetected = true, category = purchase.category) }
+            _uiState.update { it.copy(isDetected = true, category = purchase.category, detectedName = purchase.merchant, detectedCategory = purchase.category) }
             categoryChosen = purchase.category != "General"
             prefillFromDetectedTransaction(
                 amount = purchase.amount, description = purchase.merchant, cardLastDigits = purchase.cardLastDigits,
@@ -173,6 +230,10 @@ class AddTransactionViewModel @Inject constructor(
                         amount = MoneyMath.formatEditable(transaction.amount),
                         category = transaction.category,
                         notes = transaction.notes,
+                        tags = transaction.tagList,
+                        reimbursable = transaction.reimbursable,
+                        foreignCurrency = transaction.originalCurrency,
+                        foreignAmount = transaction.originalAmount?.let(MoneyMath::formatEditable).orEmpty(),
                         transactionDate = transaction.date,
                         // Un cargo con fecha futura todavía no forma parte del saldo.
                         originalAmount = transaction.amount.takeIf {
@@ -206,13 +267,25 @@ class AddTransactionViewModel @Inject constructor(
     fun updateDescription(value: String) {
         _uiState.update {
             val suggested = if (categoryChosen || it.isEditMode) it.category
-            else MerchantCatalog.suggestCategory(value) ?: "General"
+            else learnedCategory(value) ?: MerchantCatalog.suggestCategory(value) ?: "General"
             it.copy(description = value, category = suggested)
         }
+        refreshAdvice()
+    }
+
+    private fun learnedCategory(name: String): String? {
+        val key = MerchantCatalog.key(name).takeIf { it.isNotBlank() } ?: return null
+        return rules.firstOrNull { it.key == key || MerchantCatalog.key(it.name) == key }?.category
     }
 
     fun updateAmount(value: String) {
         if (_uiState.value.hasInstallmentPayments) return
+        setAmount(value)
+        _uiState.update { it.copy(amountIsEstimate = false) }
+        refreshAdvice()
+    }
+
+    private fun setAmount(value: String) {
         // Permitir vacío o números válidos
         if (value.isEmpty()) {
             _uiState.update { it.copy(amount = value, installmentMonthlyAmount = 0.0) }
@@ -234,6 +307,41 @@ class AddTransactionViewModel @Inject constructor(
     fun updateCategory(value: String) {
         categoryChosen = true
         _uiState.update { it.copy(category = value) }
+        refreshAdvice()
+    }
+
+    fun setRememberMerchant(remember: Boolean) = _uiState.update { it.copy(rememberMerchant = remember) }
+
+    fun addTag(raw: String) = _uiState.update { it.copy(tags = Tags.parse(Tags.join(it.tags + raw.split(' ', ',')))) }
+
+    fun removeTag(tag: String) = _uiState.update { it.copy(tags = it.tags - tag) }
+
+    fun setReimbursable(value: Boolean) = _uiState.update { it.copy(reimbursable = value) }
+
+    /** Nulo quita la divisa. */
+    fun updateForeignCurrency(code: String?) {
+        _uiState.update { it.copy(foreignCurrency = code, foreignAmount = if (code == null) "" else it.foreignAmount) }
+        estimatePesos()
+    }
+
+    fun updateForeignAmount(value: String) {
+        if (value.isNotEmpty() && !MoneyMath.isValidInput(value)) return
+        _uiState.update { it.copy(foreignAmount = value) }
+        estimatePesos()
+    }
+
+    /** Propone los pesos con el último tipo de cambio usado, sin tocar un importe escrito a mano. */
+    private fun estimatePesos() {
+        val state = _uiState.value
+        if (state.isEditMode || state.hasInstallmentPayments || (state.amount.isNotBlank() && !state.amountIsEstimate)) return
+        val foreign = state.foreignAmount.toDoubleOrNull()?.takeIf { it > 0 }
+        val rate = state.foreignCurrency?.let { ForeignCurrency.lastRate(history, it) }
+        if (foreign == null || rate == null) {
+            if (state.amountIsEstimate) { setAmount(""); _uiState.update { it.copy(amountIsEstimate = false) } }
+            return
+        }
+        setAmount(MoneyMath.formatInput(foreign * rate))
+        _uiState.update { it.copy(amountIsEstimate = true) }
     }
 
     fun updateNotes(value: String) {
@@ -294,6 +402,7 @@ class AddTransactionViewModel @Inject constructor(
     fun saveTransaction() {
         val state = _uiState.value
         if (state.isLoading || state.isSaved) return
+        val foreignAmount = state.foreignAmount.toDoubleOrNull()?.takeIf { it > 0 && state.foreignCurrency != null }
 
         // Validar que se haya seleccionado una tarjeta
         val targetCardId = state.selectedCardId ?: cardId
@@ -358,6 +467,10 @@ class AddTransactionViewModel @Inject constructor(
                     amount = if (financialFieldsLocked) existingTransaction!!.amount else normalizedAmount,
                     category = state.category,
                     notes = state.notes.trim(),
+                    tags = Tags.join(state.tags),
+                    reimbursable = state.reimbursable,
+                    originalAmount = foreignAmount,
+                    originalCurrency = state.foreignCurrency.takeIf { foreignAmount != null },
                     date = if (financialFieldsLocked) existingTransaction!!.date else state.transactionDate,
                     isInstallment = if (financialFieldsLocked) existingTransaction!!.isInstallment else requestedInstallment,
                     installmentMonths = if (financialFieldsLocked) {
@@ -381,7 +494,7 @@ class AddTransactionViewModel @Inject constructor(
                 } else {
                     // La compra y su aviso se guardan juntos: si algo falla no queda una a medias ni repetida.
                     if (detectedId == null || planning == null) repository.insertTransaction(transaction)
-                    else check(planning.saveReviewed(detectedId, transaction)) { "esta compra ya se había guardado" }
+                    else check(planning.saveReviewed(detectedId, transaction, remember = state.merchantChanged && state.rememberMerchant)) { "esta compra ya se había guardado" }
                 }
                 
                 _uiState.update { it.copy(isLoading = false, isSaved = true) }
@@ -416,14 +529,11 @@ class AddTransactionViewModel @Inject constructor(
                 amount = if (isMexicanPesos) MoneyMath.formatInput(amount) else "",
                 description = description,
                 transactionDate = timestamp,
-                notes = if (isMexicanPesos) it.notes else {
-                    "Cargo original: ${MoneyMath.formatInput(amount)} ${currencyCode.uppercase()}"
-                },
-                error = if (isMexicanPesos) null else {
-                    "La notificación está en ${currencyCode.uppercase()}. Captura el equivalente en MXN para no mezclar monedas."
-                },
+                foreignAmount = if (isMexicanPesos) "" else MoneyMath.formatInput(amount),
+                foreignCurrency = currencyCode.uppercase().takeUnless { isMexicanPesos },
             )
         }
+        estimatePesos()
         
         viewModelScope.launch {
             val cards = repository.getAllCards().firstOrNull().orEmpty()

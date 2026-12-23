@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.ExpenseSwipe
 import com.example.solanceapp.ui.components.FlippableCreditCard
+import com.example.solanceapp.ui.components.ProgressBar
 import com.example.solanceapp.ui.components.SolIcons
 import com.example.solanceapp.ui.components.formatPercent
 import androidx.compose.foundation.background
@@ -69,6 +70,7 @@ import com.example.solanceapp.ui.theme.appear
 import com.example.solanceapp.ui.theme.screenInsets
 import com.example.solanceapp.ui.theme.sharedCard
 import com.example.solanceapp.utils.BillingPeriod
+import com.example.solanceapp.utils.FeeWaiver
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.viewmodel.CardDetailUiState
 import com.example.solanceapp.viewmodel.CardDetailViewModel
@@ -77,6 +79,7 @@ import com.example.solanceapp.viewmodel.PaymentStatusFilter
 import com.example.solanceapp.viewmodel.TransactionFilters
 import com.example.solanceapp.viewmodel.TransactionSortOption
 import com.example.solanceapp.viewmodel.TransactionWithPayments
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun CardDetailScreen(
@@ -87,6 +90,7 @@ fun CardDetailScreen(
     onViewPayments: (Long, Long, Long) -> Unit,
     onEditCard: (Long) -> Unit = {},
     onViewTransactionDetail: (Long, Long) -> Unit = { _, _ -> },
+    onReviewStatement: (Long) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -110,7 +114,7 @@ fun CardDetailScreen(
                     }
                 }
                 CardDetailContent(card, state, viewModel::updateFilters, { showFilters = true },
-                    onAddTransaction, onAddPayment, onViewPayments, onViewTransactionDetail)
+                    onAddTransaction, onAddPayment, onViewPayments, onViewTransactionDetail, onReviewStatement)
             }
             state.isLoading || state.isDeleting || state.isDeleted -> LoadingIndicator()
             else -> {
@@ -143,6 +147,7 @@ private fun CardDetailContent(
     onAddPayment: (Long) -> Unit,
     onViewPayments: (Long, Long, Long) -> Unit,
     onTxClick: (Long, Long) -> Unit,
+    onReviewStatement: (Long) -> Unit,
 ) {
     val accent = cardAccent(card.customGradientId)
     val gutter = Modifier.padding(horizontal = 20.dp)
@@ -161,7 +166,7 @@ private fun CardDetailContent(
                 BigButton("Pago", { onAddPayment(card.id) }, Modifier.weight(1f), icon = SolIcons.Payment, outlined = true)
             }
         }
-        item(key = "statement") { StatementPanel(state, gutter.appear(1, list).padding(top = 16.dp)) }
+        item(key = "statement") { StatementPanel(state, gutter.appear(1, list).padding(top = 16.dp)) { onReviewStatement(card.id) } }
         item(key = "dates") {
             Row(gutter.appear(2, list).padding(top = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 DateTile("Próximo corte", card.cutoffDay, state.nextCutoffDate, Modifier.weight(1f).fillMaxHeight())
@@ -169,6 +174,7 @@ private fun CardDetailContent(
             }
         }
         item(key = "credit") { CreditPanel(card, state, gutter.appear(3, list).padding(top = 12.dp)) }
+        if (card.annualFee > 0 || state.waiver != null) item(key = "fee") { FeePanel(card, state, gutter.appear(4, list).padding(top = 12.dp)) }
         item(key = "cycle") {
             SolSurface(gutter.appear(4, list).padding(top = 12.dp).fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -177,6 +183,7 @@ private fun CardDetailContent(
                         StatBlock("Cargos", money(state.currentPeriodPurchases), Modifier.weight(1f))
                         StatBlock("Pagos", money(state.currentPeriodPayments), Modifier.weight(1f))
                     }
+                    if (state.currentPeriodRefunds > 0) MetricLine("Devoluciones y bonificaciones", money(state.currentPeriodRefunds), valueColor = SolanceDesign.positive)
                     state.openCyclePeriod?.let { period ->
                         TextLink("Ver historial de pagos", { onViewPayments(card.id, period.startDate, period.endDate) },
                             Modifier.align(Alignment.End))
@@ -212,7 +219,7 @@ private fun CardDetailContent(
             ) {
                 ExpenseSwipe(detail.transaction, detail.remainingAmount) { actions ->
                     Column(Modifier.padding(horizontal = 16.dp)) {
-                        TransactionItem(detail, card, accent, actions) { onTxClick(card.id, detail.transaction.id) }
+                        TransactionItem(detail, card, accent, detail.transaction.id in state.duplicates, actions) { onTxClick(card.id, detail.transaction.id) }
                     }
                 }
                 if (index > 0) SolDivider(Modifier.padding(start = 74.dp, end = 16.dp))
@@ -227,6 +234,7 @@ private fun TransactionItem(
     detail: TransactionWithPayments,
     card: CreditCard,
     accent: androidx.compose.ui.graphics.Color,
+    duplicate: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
@@ -237,7 +245,7 @@ private fun TransactionItem(
         cardAccent = accent, cardLast4 = card.lastFourDigits,
         remainingAmount = detail.remainingAmount,
         isMsi = tx.isInstallment, msiPaid = detail.paidInstallments, msiMonths = tx.installmentMonths,
-        isPaid = paid, isReserved = tx.markedAsPaid && !paid, showCard = false,
+        isPaid = paid, isReserved = tx.markedAsPaid && !paid, showCard = false, duplicate = duplicate,
         modifier = modifier, onClick = onClick,
     )
     if (tx.notes.isNotBlank()) Text(
@@ -247,7 +255,7 @@ private fun TransactionItem(
 }
 
 @Composable
-private fun StatementPanel(state: CardDetailUiState, modifier: Modifier) {
+private fun StatementPanel(state: CardDetailUiState, modifier: Modifier, onReview: () -> Unit) {
     val period = state.currentPeriod
     SolSurface(modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -261,8 +269,9 @@ private fun StatementPanel(state: CardDetailUiState, modifier: Modifier) {
             }
             if (state.statementIsClosed && state.statementPaymentsAfterClose > 0.0) {
                 MetricLine("Saldo al corte", money(state.statementClosingBalance))
-                MetricLine("Pagado después del corte", money(state.statementPaymentsAfterClose), valueColor = SolanceDesign.positive)
+                MetricLine("Abonado después del corte", money(state.statementPaymentsAfterClose), valueColor = SolanceDesign.positive)
             }
+            TextLink("Comparar con mi estado de cuenta", onReview, Modifier.align(Alignment.End))
         }
     }
 }
@@ -320,6 +329,32 @@ private fun CreditPanel(card: CreditCard, state: CardDetailUiState, modifier: Mo
                     },
                     color = if (state.overLimitAmount > 0.0) SolanceDesign.danger else SolanceDesign.textDim,
                     style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+/** Lo que cobra la tarjeta por tenerla y cuánto falta gastar para evitarlo. */
+@Composable
+private fun FeePanel(card: CreditCard, state: CardDetailUiState, modifier: Modifier) {
+    val waiver = state.waiver
+    val monthly = card.annualFeeMonth == null
+    val warn = waiver != null && FeeWaiver.shouldWarn(waiver)
+    SolSurface(modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (monthly) "Comisión mensual" else "Anualidad", Modifier.weight(1f), color = SolanceDesign.text, style = MaterialTheme.typography.titleLarge)
+                Text(money(card.annualFee), color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium)
+            }
+            state.nextFee?.let { MetricLine("Se cobra en", it.format(DateTimeFormatter.ofPattern("MMMM yyyy", FormatUtils.mexicanLocale))) }
+            if (waiver != null) {
+                ProgressBar((waiver.spent / waiver.goal).toFloat().coerceIn(0f, 1f), Modifier.fillMaxWidth(),
+                    color = if (waiver.missing <= 0) SolanceDesign.positive else if (warn) SolanceDesign.warning else accentInk)
+                Text(
+                    if (waiver.missing <= 0) "Ya gastaste lo necesario: no deberían cobrártela."
+                    else "Gasta ${money(waiver.missing)} más antes del ${waiver.deadline.format(DateTimeFormatter.ofPattern("d 'de' MMMM", FormatUtils.mexicanLocale))} para no pagarla.",
+                    color = if (warn) SolanceDesign.warning else SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }

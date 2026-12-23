@@ -1,9 +1,15 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.solanceapp.ui.components.DeletePaymentDialog
 import com.example.solanceapp.ui.components.MerchantBadge
+import com.example.solanceapp.ui.components.PillButton
+import com.example.solanceapp.ui.components.SolChip
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -59,9 +65,11 @@ import com.example.solanceapp.ui.components.SolTopBar
 import com.example.solanceapp.ui.components.TextLink
 import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.LocalAccent
+import com.example.solanceapp.ui.theme.LocalHideAmounts
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.accentInk
 import com.example.solanceapp.ui.theme.appear
+import com.example.solanceapp.utils.ForeignCurrency
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.InstallmentManager
 import com.example.solanceapp.utils.MoneyMath
@@ -76,6 +84,8 @@ fun TransactionDetailScreen(
     onEditTransaction: (Long, Long) -> Unit,
     onAddPayment: (Long, Long) -> Unit,
     onEditPayment: (Long, Long) -> Unit,
+    onRefund: (Long, Long) -> Unit = { _, _ -> },
+    onOpenTag: (String) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -98,6 +108,11 @@ fun TransactionDetailScreen(
             )
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
                 item(key = "hero") { Hero(transaction, Modifier.appear(0)) }
+                state.duplicateOf?.let { first ->
+                    item(key = "duplicate") {
+                        DuplicateNotice(first, Modifier.animateItem().padding(top = 20.dp), viewModel::confirmNotDuplicate) { confirmDelete = true }
+                    }
+                }
                 item(key = "balance") {
                     BalancePanel(state, transaction, Modifier.appear(1).padding(top = 20.dp),
                         onPay = { onAddPayment(card.id, transaction.id) }, onToggleReserved = viewModel::toggleMarkAsPaid)
@@ -105,9 +120,14 @@ fun TransactionDetailScreen(
                 if (transaction.isInstallment) item(key = "msi") {
                     InstallmentTimeline(transaction, state.totalPaid, Modifier.appear(2).padding(top = 12.dp))
                 }
-                item(key = "details") { DetailsPanel(transaction, card, Modifier.appear(3).padding(top = 12.dp)) }
+                item(key = "details") { DetailsPanel(transaction, card, onOpenTag, Modifier.appear(3).padding(top = 12.dp)) }
+                item(key = "money-back") {
+                    MoneyBackPanel(state, transaction, Modifier.appear(4).padding(top = 12.dp), viewModel::setReimbursable, viewModel::setReimbursed) {
+                        onRefund(card.id, transaction.id)
+                    }
+                }
                 if (state.payments.isNotEmpty()) item(key = "payments") {
-                    SectionTitle("Pagos a esta compra", Modifier.padding(top = 24.dp, bottom = 8.dp))
+                    SectionTitle(if (state.refunded > 0) "Pagos y devoluciones" else "Pagos a esta compra", Modifier.padding(top = 24.dp, bottom = 8.dp))
                 }
                 itemsIndexed(state.payments, key = { _, it -> it.id }) { index, payment ->
                     Box(
@@ -115,7 +135,7 @@ fun TransactionDetailScreen(
                             .background(SolanceDesign.surface).padding(start = 16.dp, end = 6.dp),
                     ) {
                         if (index > 0) SolDivider(Modifier.padding(start = 58.dp))
-                        PaymentListItem(PaymentWithContext(payment, transaction), title = "Abono",
+                        PaymentListItem(PaymentWithContext(payment, transaction), title = if (payment.isPayment) "Abono" else payment.kind.label,
                             onEdit = { onEditPayment(card.id, payment.id) }, onDelete = { paymentToDelete = payment })
                     }
                 }
@@ -125,19 +145,13 @@ fun TransactionDetailScreen(
 
     if (confirmDelete) ConfirmDialog(
         title = "¿Eliminar esta compra?",
-        message = "Los pagos que le hiciste se conservan en el historial de la tarjeta. No se puede deshacer.",
+        message = "Los pagos que le hiciste se conservan en el historial de la tarjeta; sus devoluciones se borran con ella. No se puede deshacer.",
         confirmLabel = "Eliminar", destructive = true,
         onConfirm = { confirmDelete = false; viewModel.deleteTransaction(onSuccess = onNavigateBack) },
         onDismiss = { confirmDelete = false },
     )
     paymentToDelete?.let { payment ->
-        ConfirmDialog(
-            title = "¿Eliminar este pago?",
-            message = "El saldo de la tarjeta subirá ${money(payment.amount)}.",
-            confirmLabel = "Eliminar", destructive = true,
-            onConfirm = { viewModel.deletePayment(payment.id); paymentToDelete = null },
-            onDismiss = { paymentToDelete = null },
-        )
+        DeletePaymentDialog(payment, { viewModel.deletePayment(payment.id); paymentToDelete = null }, { paymentToDelete = null })
     }
     state.error?.let { MessageDialog("No se completó la operación", it, viewModel::clearError) }
 }
@@ -149,6 +163,12 @@ private fun Hero(transaction: Transaction, modifier: Modifier) {
         Text(transaction.description, Modifier.padding(top = 14.dp), color = SolanceDesign.text,
             style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         MoneyDisplay(transaction.amount, integerSize = 48.sp, decimalSize = 24.sp)
+        val foreign = transaction.originalAmount
+        val code = transaction.originalCurrency
+        if (foreign != null && code != null) Text(
+            if (LocalHideAmounts.current) "Cobrada en $code" else "${ForeignCurrency.format(foreign, code)} · ${FormatUtils.formatCurrency(transaction.amount / foreign)} por $code",
+            color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
@@ -164,14 +184,16 @@ private fun BalancePanel(
     SolSurface(modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (paid) "Compra pagada" else "Pendiente", Modifier.weight(1f), color = SolanceDesign.textDim,
+                Text(if (!paid) "Pendiente" else if (state.refunded >= transaction.amount) "Compra devuelta" else "Compra pagada", Modifier.weight(1f), color = SolanceDesign.textDim,
                     style = MaterialTheme.typography.titleSmall)
                 if (paid) Icon(SolIcons.Check, null, Modifier.size(22.dp), tint = SolanceDesign.positive)
                 else Text(money(state.remainingAmount), color = SolanceDesign.text, style = MaterialTheme.typography.headlineSmall)
             }
             ProgressBar(if (transaction.amount > 0) (state.totalPaid / transaction.amount).toFloat() else 0f,
                 Modifier.fillMaxWidth(), color = if (paid) SolanceDesign.positive else accentInk)
-            if (state.linkedPaid > 0.0) MetricLine("Pagos a esta compra", money(state.linkedPaid))
+            val linked = MoneyMath.normalize(state.linkedPaid - state.refunded)
+            if (linked > 0.0) MetricLine("Pagos a esta compra", money(linked))
+            if (state.refunded > 0.0) MetricLine("Te devolvieron", money(state.refunded), valueColor = SolanceDesign.positive)
             if (state.generalPaid > 0.0) {
                 MetricLine("Cubierto por pagos generales", money(state.generalPaid))
                 Text("Los pagos a toda la tarjeta cubren primero las compras más antiguas.", color = SolanceDesign.textDim,
@@ -237,7 +259,60 @@ private fun InstallmentTimeline(transaction: Transaction, totalPaid: Double, mod
 }
 
 @Composable
-private fun DetailsPanel(transaction: Transaction, card: CreditCard, modifier: Modifier) {
+private fun DuplicateNotice(first: Transaction, modifier: Modifier, onKeep: () -> Unit, onDelete: () -> Unit) {
+    SolSurface(modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(SolIcons.Warning, null, Modifier.size(22.dp), tint = SolanceDesign.warning)
+                Text("¿Te cobraron dos veces?", color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium)
+            }
+            Text("Hay otra compra igual en ${first.description} el ${FormatUtils.formatDayMonth(first.date)}. Si solo compraste una vez, reclama al banco o elimina la que sobra.",
+                color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton("Está bien", onKeep, icon = SolIcons.Check)
+                PillButton("Eliminar esta", onDelete, tonal = true)
+            }
+        }
+    }
+}
+
+/** Lo que regresa a tu bolsa: el comercio que devuelve o la persona que te debe. */
+@Composable
+private fun MoneyBackPanel(
+    state: TransactionDetailUiState, transaction: Transaction, modifier: Modifier,
+    onReimbursable: (Boolean) -> Unit, onReimbursed: (Boolean) -> Unit, onRefund: () -> Unit,
+) {
+    val owed = MoneyMath.normalize(transaction.amount - state.refunded).coerceAtLeast(0.0)
+    SolSurface(modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (owed > 0) MoneyBackRow(SolIcons.Undo, "¿Te devolvieron dinero?", "Baja el saldo y lo que gastaste, sin contarlo como pago", "Registrar", onRefund)
+            when {
+                !transaction.reimbursable -> MoneyBackRow(SolIcons.User, "¿Alguien te la va a pagar?", "Llévala en «Por cobrar» para no olvidarla", "Marcar") { onReimbursable(true) }
+                transaction.reimbursedAt == null -> {
+                    MoneyBackRow(SolIcons.User, "Por cobrar: ${money(owed)}", "Márcala cuando te la paguen", "Ya me pagaron") { onReimbursed(true) }
+                    TextLink("No es reembolsable", { onReimbursable(false) }, Modifier.align(Alignment.End))
+                }
+                else -> MoneyBackRow(SolIcons.Check, "Ya te la pagaron", FormatUtils.formatLongDate(transaction.reimbursedAt), "Deshacer") { onReimbursed(false) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoneyBackRow(icon: ImageVector, title: String, detail: String, action: String, onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, null, Modifier.size(20.dp), tint = SolanceDesign.textDim)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall)
+            Text(detail, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
+        }
+        TextLink(action, onClick)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DetailsPanel(transaction: Transaction, card: CreditCard, onOpenTag: (String) -> Unit, modifier: Modifier) {
     SolSurface(modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             MetricLine("Fecha", FormatUtils.formatLongDate(transaction.date))
@@ -245,6 +320,9 @@ private fun DetailsPanel(transaction: Transaction, card: CreditCard, modifier: M
             MetricLine("Tarjeta", "${card.cardNickname} · ${card.lastFourDigits}")
             transaction.markedAsPaidDate?.takeIf { transaction.markedAsPaid }?.let {
                 MetricLine("Dinero apartado", FormatUtils.formatDayMonthYear(it))
+            }
+            if (transaction.tagList.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                transaction.tagList.forEach { tag -> SolChip("#$tag", false, { onOpenTag(tag) }) }
             }
             if (transaction.notes.isNotBlank()) {
                 SolDivider()

@@ -20,6 +20,7 @@ object KeyStoreHelper {
 
     private const val ENCRYPTED_PREFS_NAME = "solance_encrypted_prefs"
     private const val KEY_DB_PASSPHRASE = "db_passphrase"
+    private const val KEY_BACKUP_PASSWORD = "backup_password"
     private const val PASSPHRASE_BYTES = 32
 
     @Synchronized
@@ -37,6 +38,12 @@ object KeyStoreHelper {
         }
         return fresh
     }
+
+    /** Contraseña que eligió la persona para sus respaldos automáticos. */
+    fun backupPassword(context: Context): String? = encryptedPrefs(context).getString(KEY_BACKUP_PASSWORD, null)
+
+    fun setBackupPassword(context: Context, password: String?) =
+        encryptedPrefs(context).edit(commit = true) { if (password == null) remove(KEY_BACKUP_PASSWORD) else putString(KEY_BACKUP_PASSWORD, password) }
 
     private fun encryptedPrefs(context: Context) = EncryptedSharedPreferences.create(
         context,

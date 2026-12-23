@@ -8,6 +8,7 @@ import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.di.ComputationDispatcher
+import com.example.solanceapp.utils.DuplicateCharges
 import com.example.solanceapp.utils.MoneyMath
 import com.example.solanceapp.utils.PaymentAllocationCalculator
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -30,7 +31,11 @@ data class TransactionDetailUiState(
     val error: String? = null,
     /** Se borró desde aquí: la pantalla se está cerrando. */
     val isDeleted: Boolean = false,
-)
+    /** Compra anterior con la que podría estar repetida. */
+    val duplicateOf: Transaction? = null,
+) {
+    val refunded: Double get() = MoneyMath.sumMajor(payments.filterNot { it.isPayment }.map { it.amount })
+}
 
 @HiltViewModel
 class TransactionDetailViewModel @Inject constructor(
@@ -76,7 +81,8 @@ class TransactionDetailViewModel @Inject constructor(
                     linkedPaid = allocation.linkedPaid,
                     generalPaid = allocation.generalPaid,
                     remainingAmount = allocation.remainingAmount,
-                    isLoading = false
+                    isLoading = false,
+                    duplicateOf = DuplicateCharges.find(cardTransactions)[transaction.id],
                 )
             }
                 .filterNotNull()
@@ -134,6 +140,26 @@ class TransactionDetailViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(error = "No se pudo actualizar la marca: ${error.message ?: "error desconocido"}")
                 }
+            }
+        }
+    }
+
+    /** No es un cobro doble: se deja de avisar. */
+    fun confirmNotDuplicate() = change { it.copy(duplicateReviewed = true) }
+
+    fun setReimbursable(value: Boolean) = change { it.copy(reimbursable = value, reimbursedAt = null) }
+
+    fun setReimbursed(value: Boolean) = change { it.copy(reimbursedAt = if (value) System.currentTimeMillis() else null) }
+
+    private fun change(edit: (Transaction) -> Transaction) {
+        val transaction = _uiState.value.transaction ?: return
+        viewModelScope.launch {
+            try {
+                repository.updateTransaction(edit(transaction))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(error = "No se pudo guardar el cambio: ${error.message ?: "error desconocido"}") }
             }
         }
     }

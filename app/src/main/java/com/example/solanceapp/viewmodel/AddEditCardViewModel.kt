@@ -5,11 +5,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.solanceapp.data.model.BankType
 import com.example.solanceapp.data.model.CardType
+import com.example.solanceapp.data.model.Cashback
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.WaiverPeriod
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.notification.NotificationHelper
 import com.example.solanceapp.utils.MoneyMath
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -32,7 +35,16 @@ data class AddEditCardUiState(
     val lastFourDigitsError: String? = null,
     val creditLimitError: String? = null,
     val cutoffDayError: String? = null,
-    val paymentDueDayError: String? = null
+    val paymentDueDayError: String? = null,
+    val hasFee: Boolean = false,
+    val fee: String = "",
+    /** Mes en que se cobra la anualidad; nulo si la comisión es de cada mes. */
+    val feeMonth: Int? = LocalDate.now().monthValue,
+    val hasWaiver: Boolean = false,
+    val waiverPeriod: WaiverPeriod = WaiverPeriod.MONTHLY,
+    val waiverSpend: String = "",
+    /** Porcentajes tal como se escriben; [Cashback.BASE] es el de todas las compras. */
+    val cashback: Map<String, String> = emptyMap(),
 )
 
 @HiltViewModel
@@ -67,6 +79,13 @@ class AddEditCardViewModel @Inject constructor(
                         cutoffDay = card.cutoffDay.toString(),
                         paymentDueDay = card.paymentDueDay.toString(),
                         customGradientId = card.customGradientId,
+                        hasFee = card.annualFee > 0,
+                        fee = if (card.annualFee > 0) MoneyMath.formatEditable(card.annualFee) else "",
+                        feeMonth = if (card.annualFee > 0) card.annualFeeMonth else it.feeMonth,
+                        hasWaiver = card.waiverPeriod != null && card.waiverSpend > 0,
+                        waiverPeriod = card.waiverPeriod ?: it.waiverPeriod,
+                        waiverSpend = if (card.waiverSpend > 0) MoneyMath.formatEditable(card.waiverSpend) else "",
+                        cashback = Cashback.parse(card.cashback).mapValues { (_, percent) -> MoneyMath.formatEditable(percent) },
                         isLoading = false
                     )
                 }
@@ -148,6 +167,26 @@ class AddEditCardViewModel @Inject constructor(
         _uiState.update { it.copy(customGradientId = gradientId) }
     }
 
+    fun setHasFee(value: Boolean) = _uiState.update { it.copy(hasFee = value) }
+
+    fun updateFee(value: String) { if (MoneyMath.isValidInput(value)) _uiState.update { it.copy(fee = value) } }
+
+    /** Nulo: se cobra cada mes. */
+    fun updateFeeMonth(month: Int?) = _uiState.update { it.copy(feeMonth = month) }
+
+    fun setHasWaiver(value: Boolean) = _uiState.update { it.copy(hasWaiver = value) }
+
+    fun updateWaiverPeriod(value: WaiverPeriod) = _uiState.update { it.copy(waiverPeriod = value) }
+
+    fun updateWaiverSpend(value: String) { if (MoneyMath.isValidInput(value)) _uiState.update { it.copy(waiverSpend = value) } }
+
+    fun updateCashback(category: String, percent: String) {
+        if (!MoneyMath.isValidInput(percent) || (percent.toDoubleOrNull() ?: 0.0) > 100) return
+        _uiState.update { it.copy(cashback = it.cashback + (category to percent)) }
+    }
+
+    fun removeCashback(category: String) = _uiState.update { it.copy(cashback = it.cashback - category) }
+
     fun saveCard() {
         val state = _uiState.value
         if (state.isLoading || state.isSaved) return
@@ -189,6 +228,17 @@ class AddEditCardViewModel @Inject constructor(
             return
         }
 
+        val fee = state.fee.toDoubleOrNull() ?: 0.0
+        val waiver = state.waiverSpend.toDoubleOrNull() ?: 0.0
+        if (state.hasFee && fee <= 0) {
+            _uiState.update { it.copy(error = "Escribe cuánto te cobran de anualidad o comisión") }
+            return
+        }
+        if (state.hasFee && state.hasWaiver && waiver <= 0) {
+            _uiState.update { it.copy(error = "Escribe cuánto hay que gastar para que no te la cobren") }
+            return
+        }
+
         // Se bloquea antes de lanzar la corrutina: un doble toque no debe crear dos tarjetas.
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
@@ -210,6 +260,11 @@ class AddEditCardViewModel @Inject constructor(
                     cutoffDay = cutoffDay,
                     paymentDueDay = paymentDueDay,
                     customGradientId = state.customGradientId,
+                    annualFee = if (state.hasFee) fee else 0.0,
+                    annualFeeMonth = state.feeMonth.takeIf { state.hasFee },
+                    waiverPeriod = state.waiverPeriod.takeIf { state.hasFee && state.hasWaiver },
+                    waiverSpend = if (state.hasFee && state.hasWaiver) waiver else 0.0,
+                    cashback = Cashback.format(state.cashback.mapValues { it.value.toDoubleOrNull() ?: 0.0 }),
                 )
                 
                 val savedCardId = if (cardId != null) {

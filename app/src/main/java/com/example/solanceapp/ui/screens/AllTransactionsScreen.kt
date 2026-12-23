@@ -2,6 +2,7 @@ package com.example.solanceapp.ui.screens
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.ExpenseSwipe
+import com.example.solanceapp.ui.components.RefundsNote
 import com.example.solanceapp.viewmodel.PaymentWithContext
 import com.example.solanceapp.viewmodel.MovementKind
 import com.example.solanceapp.ui.components.PaymentListItem
@@ -89,6 +90,8 @@ fun AllTransactionsScreen(
     onViewTransactionDetail: (Long, Long) -> Unit = { _, _ -> },
     autoFocusSearch: Boolean = false,
     onEditPayment: (Long, Long) -> Unit = { _, _ -> },
+    /** Abierta como pantalla propia y no como pestaña. */
+    showBack: Boolean = autoFocusSearch,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showFilters by rememberSaveable { mutableStateOf(false) }
@@ -98,7 +101,7 @@ fun AllTransactionsScreen(
         Modifier.fillMaxSize().background(SolanceDesign.bg)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
-        SolTopBar("Movimientos", onBack = if (autoFocusSearch) onNavigateBack else null)
+        SolTopBar("Movimientos", onBack = if (showBack) onNavigateBack else null)
         SegmentedControl(MovementKind.entries, state.kind, viewModel::selectKind, { it.label },
             Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp))
         Row(
@@ -112,7 +115,8 @@ fun AllTransactionsScreen(
                 Modifier.weight(1f), autoFocusSearch,
             )
             val sheetFilters = state.filters.copy(dateFilter = DateFilterOption.ALL, searchQuery = "",
-                selectedCategory = state.filters.selectedCategory.takeIf { !payments }) != AllTransactionFilters()
+                selectedCategory = state.filters.selectedCategory.takeIf { !payments },
+                selectedTag = state.filters.selectedTag.takeIf { !payments }, receivable = state.filters.receivable && !payments) != AllTransactionFilters()
             IconBtn(SolIcons.Filter, "Filtros", { showFilters = true }, active = sheetFilters)
         }
         LazyRow(
@@ -146,6 +150,8 @@ fun AllTransactionsScreen(
         currentFilters = state.filters,
         availableCards = state.availableCards,
         availableCategories = if (payments) emptyList() else state.availableCategories,
+        availableTags = if (payments) emptyList() else state.availableTags,
+        hasReceivables = state.hasReceivables && !payments,
         onDismiss = { showFilters = false },
         onApply = { viewModel.updateFilters(it); showFilters = false },
     )
@@ -199,6 +205,7 @@ private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long)
                 Text(if (items.size == 1) "Total de 1 compra" else "Total de ${items.size} compras",
                     color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
                 MoneyDisplay(state.totalAmount, integerSize = 40.sp, decimalSize = 20.sp)
+                RefundsNote(state.refundedTotal, "De ahí te devolvieron %s")
                 if (buckets.isNotEmpty()) {
                     SpendStrip(buckets, Modifier.padding(top = 10.dp))
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -232,6 +239,7 @@ private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long)
                         isPaid = item.allocation.remainingAmount <= 0.0,
                         isReserved = tx.markedAsPaid && item.allocation.remainingAmount > 0.0,
                         showDate = group.date == null,
+                        duplicate = tx.id in state.duplicates,
                         modifier = actions,
                         onClick = { onClick(item.card.id, tx.id) },
                     ) } }
@@ -250,7 +258,7 @@ private fun DayHeader(group: DayGroup<*>, today: LocalDate, modifier: Modifier) 
     ) {
         Text(group.date?.let { dayLabel(it, today) } ?: "Por monto",
             Modifier.weight(1f).semantics { heading() }, color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall)
-        if (group.date != null && group.items.size > 1) Text(money(group.total), color = SolanceDesign.textDim,
+        if (group.date != null && group.items.size > 1 && group.total > 0) Text(money(group.total), color = SolanceDesign.textDim,
             style = MaterialTheme.typography.titleSmall)
     }
 }
@@ -259,7 +267,7 @@ private fun DayHeader(group: DayGroup<*>, today: LocalDate, modifier: Modifier) 
 @Composable
 private fun PaymentList(state: AllTransactionsUiState, onEdit: (Long, Long) -> Unit) {
     val items = state.filteredPayments
-    val groups = remember(items, state.filters.sortBy) { group(items, state.filters.sortBy, { it.payment.date }, { it.payment.amount }) }
+    val groups = remember(items, state.filters.sortBy) { group(items, state.filters.sortBy, { it.payment.date }, { if (it.payment.isPayment) it.payment.amount else 0.0 }) }
     val today = LocalDate.now()
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -269,9 +277,10 @@ private fun PaymentList(state: AllTransactionsUiState, onEdit: (Long, Long) -> U
     ) {
         item(key = "summary") {
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
-                Text(if (items.size == 1) "Total de 1 pago" else "Total de ${items.size} pagos",
+                Text(if (state.paymentCount == 1) "Total de 1 pago" else "Total de ${state.paymentCount} pagos",
                     color = SolanceDesign.textDim, style = MaterialTheme.typography.titleSmall)
                 MoneyDisplay(state.paymentsTotal, integerSize = 40.sp, decimalSize = 20.sp)
+                RefundsNote(state.creditsTotal)
             }
         }
         groups.forEach { group ->
@@ -315,7 +324,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Mod
         ) {
             Icon(SolIcons.Search, null, Modifier.size(20.dp), tint = SolanceDesign.textDim)
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("Comercio o tarjeta", color = SolanceDesign.textDim,
+                if (query.isEmpty()) Text("Comercio, tarjeta o #etiqueta", color = SolanceDesign.textDim,
                     style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                 field()
             }

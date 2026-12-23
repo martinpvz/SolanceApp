@@ -1,7 +1,10 @@
 package com.example.solanceapp.ui.screens
 
+import android.content.ActivityNotFoundException
 import androidx.biometric.BiometricPrompt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.solanceapp.data.export.AutoBackup
+import com.example.solanceapp.data.preferences.AutoBackupSettings
 import com.example.solanceapp.ui.components.categoryAccent
 import com.example.solanceapp.ui.components.SolIcons
 import android.content.Intent
@@ -88,6 +91,8 @@ fun SettingsScreen(
     onNavigateToInbox: () -> Unit = {},
     onNavigateToSubscriptions: () -> Unit = {},
     onNavigateToBudgets: () -> Unit = {},
+    onNavigateToFuture: () -> Unit = {},
+    onNavigateToMerchants: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val themeMode by preferencesRepository.themeModeFlow.collectAsStateWithLifecycle(null)
@@ -100,6 +105,11 @@ fun SettingsScreen(
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) viewModel.chooseBackup(uri)
     }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) viewModel.chooseAutoFolder(uri)
+    }
+    val lastBackup by preferencesRepository.lastBackupFlow.collectAsStateWithLifecycle(0L)
+    val auto by preferencesRepository.autoBackupFlow.collectAsStateWithLifecycle(AutoBackupSettings())
     val biometrics = remember { BiometricAuthManager(context) }
 
     LaunchedEffect(state.successMessage) {
@@ -136,7 +146,9 @@ fun SettingsScreen(
                     SolSettingRow(SolIcons.Subscription, categoryAccent("Suscripciones"), "Suscripciones",
                         detail = "Cargos que se repiten", onClick = onNavigateToSubscriptions)
                     SolSettingRow(SolIcons.Budget, categoryAccent("Comida y Bebidas"), "Presupuestos",
-                        detail = "Topes por categoría", onClick = onNavigateToBudgets, last = true)
+                        detail = "Topes por categoría", onClick = onNavigateToBudgets)
+                    SolSettingRow(SolIcons.Calendar, categoryAccent("Viajes"), "Próximos meses",
+                        detail = "Lo que ya debes y un simulador a meses", onClick = onNavigateToFuture, last = true)
                 }
                 SolSettingsGroup("Personalización") {
                     SolSettingRow(SolIcons.Palette, categoryAccent("Ropa y Accesorios"), "Tema y color",
@@ -184,6 +196,8 @@ fun SettingsScreen(
                         })
                     SolSettingRow(SolIcons.Inbox, categoryAccent("Entretenimiento"), "Por revisar",
                         detail = "Compras detectadas sin confirmar", onClick = onNavigateToInbox)
+                    SolSettingRow(SolIcons.Store, categoryAccent("Hogar"), "Comercios aprendidos",
+                        detail = "Los nombres y categorías que corregiste", onClick = onNavigateToMerchants)
                     SolSettingRow(SolIcons.Bell, categoryAccent("Supermercado"), "Ver un aviso de ejemplo",
                         detail = "No guarda nada", onClick = viewModel::sendSampleNotice)
                     SolSettingRow(SolIcons.TestMessage, categoryAccent("Tecnología"), "Probar con un texto",
@@ -192,7 +206,22 @@ fun SettingsScreen(
                 }
                 SolSettingsGroup("Respaldo") {
                     SolSettingRow(SolIcons.Export, categoryAccent("Tecnología"), if (state.isExporting) "Exportando…" else "Exportar datos",
-                        detail = "Archivo cifrado con tu contraseña", onClick = { if (!state.isExporting) dialog = SettingsDialog.EXPORT })
+                        detail = if (lastBackup > 0) "Último respaldo: ${FormatUtils.formatDayMonthYear(lastBackup)}" else "Archivo cifrado con tu contraseña", onClick = { if (!state.isExporting) dialog = SettingsDialog.EXPORT })
+                    SolSettingRow(SolIcons.Folder, categoryAccent("Hogar"), "Respaldo automático",
+                        detail = when {
+                            state.isSettingUpAuto -> "Guardando la primera copia…"
+                            auto.folder == null -> "Una copia cifrada cada semana, en la carpeta que elijas"
+                            auto.failed -> "No se pudo guardar. Apágalo y elige la carpeta otra vez."
+                            else -> "Cada semana en ${AutoBackup.folderName(auto.folder.orEmpty())}. Se conservan ${AutoBackup.KEEP}."
+                        },
+                        toggle = auto.folder != null || state.isSettingUpAuto, onToggleChange = { enable ->
+                            if (!enable) viewModel.disableAuto()
+                            else try {
+                                pickFolder.launch(null)
+                            } catch (_: ActivityNotFoundException) {
+                                scope.launch { snackbar.showSnackbar("Tu teléfono no tiene una app para elegir carpetas") }
+                            }
+                        })
                     SolSettingRow(SolIcons.Import, categoryAccent("Deporte"), if (state.isImporting) "Importando…" else "Importar datos",
                         detail = "Reemplaza lo que hay en la app", onClick = { if (!state.isImporting) pickBackup.launch("*/*") }, last = true)
                 }
@@ -212,6 +241,8 @@ fun SettingsScreen(
 
     val close = { dialog = null }
     // El respaldo elegido vive en el ViewModel: sobrevive a un giro o al bloqueo de la app.
+    if (state.autoFolder != null) PasswordSheet("Protege tus copias", "Se usará para todas. La necesitarás para restaurarlas y no hay forma de recuperarla.",
+        isNew = true, onConfirm = viewModel::enableAuto, onDismiss = viewModel::cancelAuto, action = "Activar")
     if (state.importUri != null && state.importPassword == null) {
         PasswordSheet("Abre tu respaldo", "Escribe la contraseña del archivo. Déjala vacía solo si es un respaldo JSON antiguo.",
             isNew = false, onConfirm = viewModel::setImportPassword, onDismiss = viewModel::cancelImport)
@@ -293,7 +324,8 @@ private fun ProfileCard(name: String, email: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PasswordSheet(title: String, message: String, isNew: Boolean, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+private fun PasswordSheet(title: String, message: String, isNew: Boolean, onConfirm: (String) -> Unit, onDismiss: () -> Unit,
+    action: String = if (isNew) "Exportar" else "Continuar") {
     var password by remember { mutableStateOf("") }
     var repeat by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -302,7 +334,7 @@ private fun PasswordSheet(title: String, message: String, isNew: Boolean, onConf
             Text(message, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
             PasswordField("Contraseña", password, error.takeIf { !isNew || password.length < 8 }) { password = it; error = null }
             if (isNew) PasswordField("Repite la contraseña", repeat, error.takeIf { password.length >= 8 }) { repeat = it; error = null }
-            BigButton(if (isNew) "Exportar" else "Continuar", {
+            BigButton(action, {
                 error = when {
                     (isNew || password.isNotEmpty()) && password.length < 8 -> "Usa al menos 8 caracteres"
                     isNew && password != repeat -> "Las contraseñas no coinciden"

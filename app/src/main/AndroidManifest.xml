@@ -72,6 +72,43 @@
             android:name=".notification.PlanningReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".widget.SolanceWidget"
+            android:exported="false"
+            android:label="Solance">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_solance" />
+        </receiver>
+
+        <!-- Botones para la barra de ajustes rápidos -->
+        <service
+            android:name=".widget.NewPurchaseTile"
+            android:exported="true"
+            android:icon="@drawable/ic_purchase"
+            android:label="@string/tile_new_purchase"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".widget.HideAmountsTile"
+            android:exported="true"
+            android:icon="@drawable/ic_eye_off"
+            android:label="@string/tile_hide_amounts"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

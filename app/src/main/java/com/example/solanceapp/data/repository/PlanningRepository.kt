@@ -224,6 +224,10 @@ class PlanningRepository @Inject constructor(
         dao.updateDetected(notice.copy(status = DetectionStatus.SAVED, transactionId = registered.id))
     }
 
+    /** La suscripción que ahora cobra más, si [purchase] es su cargo. */
+    suspend fun priceRise(purchase: DetectedPurchase): PriceRise? =
+        PriceWatch.find(dao.recurringOnce(), emptyList(), listOf(purchase)).firstOrNull()
+
     suspend fun deleteRecurring(expense: RecurringExpense) = dao.deleteRecurring(expense)
 
     /**

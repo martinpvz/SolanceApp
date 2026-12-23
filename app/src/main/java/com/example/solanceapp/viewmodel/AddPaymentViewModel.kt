@@ -1,6 +1,8 @@
 package com.example.solanceapp.viewmodel
 
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.PaymentKind
+import com.example.solanceapp.utils.FormatUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import androidx.lifecycle.SavedStateHandle
@@ -58,7 +60,15 @@ data class AddPaymentUiState(
     /** Tarjetas para elegir cuando el pago no se abrió desde una de ellas. */
     val availableCards: List<CreditCard> = emptyList(),
     val selectedCardId: Long? = null,
-)
+    val kind: PaymentKind = PaymentKind.PAYMENT,
+    /** Solo cuenta en una devolución o bonificación sin compra: de qué gasto se descuenta. */
+    val category: String = "General",
+    /** Ya devuelto de esta compra, sin contar lo que se está editando. */
+    val transactionRefunded: Double = 0.0,
+) {
+    val refundable: Double get() = MoneyMath.normalize(transactionAmount - transactionRefunded).coerceAtLeast(0.0)
+    val isRefund: Boolean get() = kind != PaymentKind.PAYMENT
+}
 
 enum class PaymentMode {
     CURRENT_MONTH,
@@ -78,7 +88,9 @@ class AddPaymentViewModel @Inject constructor(
     private val routeTransactionId: Long? = savedStateHandle.get<Long>("transactionId")
     private val routePaymentId: Long? = savedStateHandle.get<Long>("paymentId")
 
-    private val _uiState = MutableStateFlow(AddPaymentUiState())
+    private val _uiState = MutableStateFlow(AddPaymentUiState(
+        kind = if (savedStateHandle.get<Boolean>("refund") == true) PaymentKind.REFUND else PaymentKind.PAYMENT,
+    ))
     val uiState: StateFlow<AddPaymentUiState> = _uiState.asStateFlow()
     val isEdit: Boolean = routePaymentId != null
 
@@ -194,6 +206,7 @@ class AddPaymentViewModel @Inject constructor(
         )[transaction.id]
         val paidForTransaction = allocation?.totalPaid ?: 0.0
         val remaining = allocation?.remainingAmount ?: transaction.amount
+        val refunded = MoneyMath.sumMajor(paymentsWithoutCurrent.filter { !it.isPayment && it.transactionId == transaction.id }.map { it.amount })
         val unpaidAmounts = if (transaction.isInstallment) {
             InstallmentManager.nextUnpaidMonthAmounts(transaction, paidForTransaction)
         } else {
@@ -220,6 +233,7 @@ class AddPaymentViewModel @Inject constructor(
                 transactionDate = transaction.date,
                 transactionPaid = paidForTransaction,
                 transactionRemaining = remaining,
+                transactionRefunded = refunded,
                 isTransactionPayment = true,
                 isInstallmentTransaction = transaction.isInstallment,
                 installmentMonthlyAmount = suggested,
@@ -229,12 +243,35 @@ class AddPaymentViewModel @Inject constructor(
                 unpaidInstallmentAmounts = unpaidAmounts,
                 amount = when {
                     state.paymentId != null -> state.amount
+                    state.isRefund -> if (state.targetTransactionId == null && state.amount.isBlank())
+                        formatInputAmount(MoneyMath.normalize(transaction.amount - refunded).coerceAtLeast(0.0)) else state.amount
                     transaction.isInstallment && state.targetTransactionId == null && state.amount.isBlank() -> formatInputAmount(suggested)
                     else -> state.amount
                 },
             )
         }
     }
+
+    /** Un pago, una devolución y una bonificación bajan el saldo, pero solo la primera es dinero que salió de tu bolsa. */
+    fun selectKind(kind: PaymentKind) {
+        val state = _uiState.value
+        if (state.isLoading || state.isSaved || state.kind == kind) return
+        _uiState.update {
+            it.copy(
+                kind = kind, showExcessPaymentDialog = false,
+                // Sobre una compra, lo sugerido cambia: la mensualidad al pagar, lo devuelto completo al reembolsar.
+                amount = when {
+                    !it.isTransactionPayment || it.paymentId != null -> it.amount
+                    kind == PaymentKind.REFUND -> formatInputAmount(it.refundable)
+                    kind == PaymentKind.PAYMENT && it.isInstallmentTransaction -> formatInputAmount(it.unpaidInstallmentAmounts.firstOrNull() ?: 0.0)
+                    else -> ""
+                },
+                paymentMode = PaymentMode.CURRENT_MONTH,
+            )
+        }
+    }
+
+    fun updateCategory(value: String) = _uiState.update { it.copy(category = value) }
 
     fun setPaymentMode(mode: PaymentMode, prepayMonths: Int = _uiState.value.prepayMonths) {
         val state = _uiState.value
@@ -296,7 +333,7 @@ class AddPaymentViewModel @Inject constructor(
             return
         }
         if (cardId <= 0L) {
-            _uiState.update { it.copy(error = "Elige la tarjeta que pagaste") }
+            _uiState.update { it.copy(error = if (state.isRefund) "Elige la tarjeta" else "Elige la tarjeta que pagaste") }
             return
         }
         if (state.creditLimit <= 0.0) {
@@ -313,7 +350,15 @@ class AddPaymentViewModel @Inject constructor(
                 BillingPeriodUtils.isBeforeCalendarDay(state.paymentDate, it)
             } == true
         ) {
-            _uiState.update { it.copy(error = "La fecha del pago no puede ser anterior a la compra") }
+            _uiState.update { it.copy(error = "La fecha no puede ser anterior a la compra") }
+            return
+        }
+        if (state.isRefund) {
+            if (state.isTransactionPayment && MoneyMath.toMinor(amount) > MoneyMath.toMinor(state.refundable)) {
+                _uiState.update { it.copy(error = if (it.refundable <= 0) "Esta compra ya se devolvió completa" else "De esta compra solo falta devolver ${FormatUtils.formatCurrency(it.refundable)}") }
+                return
+            }
+            confirmSavePayment()
             return
         }
         val reference = if (state.isTransactionPayment) {
@@ -341,7 +386,7 @@ class AddPaymentViewModel @Inject constructor(
                 BillingPeriodUtils.isBeforeCalendarDay(state.paymentDate, it)
             } == true
         ) {
-            _uiState.update { it.copy(error = "La fecha del pago no puede ser anterior a la compra") }
+            _uiState.update { it.copy(error = "La fecha no puede ser anterior a la compra") }
             return
         }
         if (state.isLoading || state.isSaved) return
@@ -358,6 +403,8 @@ class AddPaymentViewModel @Inject constructor(
                         amount = MoneyMath.normalize(amount),
                         date = state.paymentDate,
                         notes = state.notes.trim(),
+                        kind = state.kind,
+                        category = state.category.takeIf { state.isRefund && !state.isTransactionPayment },
                     )
                 )
                 _uiState.update { it.copy(isLoading = false, isSaved = true) }
@@ -388,6 +435,8 @@ class AddPaymentViewModel @Inject constructor(
                         originalAmount = if (payment.date <= System.currentTimeMillis()) payment.amount else 0.0,
                         isTransactionPayment = payment.transactionId != null,
                         targetTransactionId = payment.transactionId,
+                        kind = payment.kind,
+                        category = payment.category ?: "General",
                     )
                 }
                 payment.transactionId?.let(::observeTransaction)

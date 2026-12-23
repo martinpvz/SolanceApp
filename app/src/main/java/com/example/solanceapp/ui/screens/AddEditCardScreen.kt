@@ -1,6 +1,16 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.solanceapp.data.model.Cashback
+import com.example.solanceapp.data.model.WaiverPeriod
+import com.example.solanceapp.ui.components.CategorySheet
+import com.example.solanceapp.ui.components.FormSwitch
+import com.example.solanceapp.ui.components.IconBtn
+import com.example.solanceapp.ui.components.SegmentedControl
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,12 +59,18 @@ import com.example.solanceapp.ui.components.SavedOverlay
 import com.example.solanceapp.ui.components.SolChip
 import com.example.solanceapp.ui.components.SolField
 import com.example.solanceapp.ui.components.SolTopBar
+import com.example.solanceapp.ui.components.TextLink
 import com.example.solanceapp.ui.components.cardBrush
 import com.example.solanceapp.ui.components.cardContentColor
+import com.example.solanceapp.ui.components.categoryIcon
 import com.example.solanceapp.ui.theme.SolanceDesign
+import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.viewmodel.AddEditCardUiState
 import com.example.solanceapp.viewmodel.AddEditCardViewModel
 import com.example.solanceapp.viewmodel.CardWithStats
+import java.time.LocalDate
+import java.time.Month
+import java.time.format.TextStyle
 
 @Composable
 fun AddEditCardScreen(
@@ -96,6 +112,8 @@ fun AddEditCardScreen(
                     SolField(state.paymentDueDay, viewModel::updatePaymentDueDay, "Día de pago", Modifier.weight(1f),
                         placeholder = "5", keyboardType = KeyboardType.Number, error = state.paymentDueDayError, imeAction = ImeAction.Done)
                 }
+                FeeFields(state, viewModel, gutter, chips)
+                CashbackFields(state.cashback, viewModel, gutter)
             }
             BigButton(if (isEdit) "Guardar cambios" else "Agregar tarjeta", viewModel::saveCard,
                 gutter.fillMaxWidth().padding(vertical = 12.dp), enabled = !state.isLoading && !state.isSaved)
@@ -144,4 +162,51 @@ private fun ColorPicker(selected: String?, onSelect: (String?) -> Unit) {
             }
         }
     }
+}
+
+/** Anualidad o comisión, y cuánto hay que gastar para que no la cobren. */
+@Composable
+private fun FeeFields(state: AddEditCardUiState, viewModel: AddEditCardViewModel, gutter: Modifier, chips: PaddingValues) {
+    FormSwitch("Cobra anualidad o comisión", state.hasFee, viewModel::setHasFee, SolIcons.Calendar, gutter,
+        detail = "Te decimos cuándo toca y si puedes evitarla")
+    AnimatedVisibility(state.hasFee) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SegmentedControl(listOf(true, false), state.feeMonth != null,
+                { yearly -> viewModel.updateFeeMonth(if (yearly) state.feeMonth ?: LocalDate.now().monthValue else null) },
+                { if (it) "Una vez al año" else "Cada mes" }, gutter)
+            SolField(state.fee, viewModel::updateFee, "Cuánto cobra", gutter, placeholder = "0.00", keyboardType = KeyboardType.Decimal, prefix = "$",
+                imeAction = ImeAction.Done)
+            if (state.feeMonth != null) LazyRow(contentPadding = chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(Month.entries) { month ->
+                    SolChip(month.getDisplayName(TextStyle.FULL, FormatUtils.mexicanLocale).replaceFirstChar(Char::titlecase),
+                        state.feeMonth == month.value, { viewModel.updateFeeMonth(month.value) })
+                }
+            }
+            FormSwitch("No la cobra si gastas cierto monto", state.hasWaiver, viewModel::setHasWaiver, SolIcons.Budget, gutter)
+            AnimatedVisibility(state.hasWaiver) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SegmentedControl(WaiverPeriod.entries, state.waiverPeriod, viewModel::updateWaiverPeriod, { it.label }, gutter)
+                    SolField(state.waiverSpend, viewModel::updateWaiverSpend, "Gasto mínimo", gutter, placeholder = "200.00",
+                        keyboardType = KeyboardType.Decimal, prefix = "$", imeAction = ImeAction.Done)
+                }
+            }
+        }
+    }
+}
+
+/** Cashback general y por categoría. Sirve para recomendar la tarjeta que más te regresa. */
+@Composable
+private fun CashbackFields(rules: Map<String, String>, viewModel: AddEditCardViewModel, gutter: Modifier) {
+    var picking by rememberSaveable { mutableStateOf(false) }
+    if (picking) CategorySheet("¿En qué categoría?", null, { picking = false; if (it !in rules) viewModel.updateCashback(it, "") }, { picking = false })
+    SolField(rules[Cashback.BASE].orEmpty(), { viewModel.updateCashback(Cashback.BASE, it) }, "Cashback en todas tus compras, en % (opcional)", gutter,
+        placeholder = "0", keyboardType = KeyboardType.Decimal, icon = SolIcons.Gift, imeAction = ImeAction.Done)
+    rules.filterKeys { it != Cashback.BASE }.forEach { (category, percent) ->
+        Row(gutter, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SolField(percent, { viewModel.updateCashback(category, it) }, "$category, en %", Modifier.weight(1f), placeholder = "5",
+                keyboardType = KeyboardType.Decimal, icon = categoryIcon(category), imeAction = ImeAction.Done)
+            IconBtn(SolIcons.Close, "Quitar cashback de $category", { viewModel.removeCashback(category) }, filled = false)
+        }
+    }
+    TextLink("Agregar cashback por categoría", { picking = true }, gutter)
 }

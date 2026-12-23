@@ -13,6 +13,7 @@ import com.google.gson.GsonBuilder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -27,49 +28,32 @@ class DataExporter(
         .setPrettyPrinting()
         .create()
 
-    /**
-     * Exporta todos los datos a un archivo JSON.
-     * @return URI del archivo creado o null si falla
-     */
+    /** Exporta todos los datos a un archivo cifrado y devuelve dónde quedó. */
     suspend fun exportData(password: CharArray): Result<Uri> = withContext(Dispatchers.IO) {
         try {
-            // Recopilar todos los datos
-            val snapshot = repository.createBackupSnapshot()
-            val cardDataList = snapshot.cards.map { cardSnapshot ->
-                CardData(
-                    card = cardSnapshot.card,
-                    transactions = cardSnapshot.transactions,
-                    payments = cardSnapshot.payments,
-                    installmentPayments = emptyList()
-                )
-            }
-
-            // Crear objeto de exportación
-            val exportData = ExportData(
-                exportDate = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault())
-                    .format(Date()),
-                userProfile = snapshot.userProfile,
-                cards = cardDataList,
-                recurring = snapshot.recurring,
-                budgets = snapshot.budgets,
-                merchantRules = snapshot.merchantRules,
-                statementChecks = snapshot.statementChecks,
-            )
-
-            // Convertir a JSON
-            val encrypted = BackupCrypto.encrypt(
-                gson.toJson(exportData).toByteArray(Charsets.UTF_8),
-                password,
-            )
-
-            // Guardar archivo
-            val uri = saveToFile(encrypted)
-            Result.success(uri)
+            Result.success(saveToFile(encryptedBackup(password)))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             Result.failure(e)
-        } finally {
-            password.fill('\u0000')
         }
+    }
+
+    /** Todos los datos en JSON cifrado. Borra [password] al terminar. */
+    suspend fun encryptedBackup(password: CharArray): ByteArray = try {
+        val snapshot = repository.createBackupSnapshot()
+        val exportData = ExportData(
+            exportDate = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.getDefault()).format(Date()),
+            userProfile = snapshot.userProfile,
+            cards = snapshot.cards.map { CardData(it.card, it.transactions, it.payments, installmentPayments = emptyList()) },
+            recurring = snapshot.recurring,
+            budgets = snapshot.budgets,
+            merchantRules = snapshot.merchantRules,
+            statementChecks = snapshot.statementChecks,
+        )
+        BackupCrypto.encrypt(gson.toJson(exportData).toByteArray(Charsets.UTF_8), password)
+    } finally {
+        password.fill('\u0000')
     }
 
     /**

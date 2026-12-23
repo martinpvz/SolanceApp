@@ -1,6 +1,8 @@
 package com.example.solanceapp.viewmodel
 
 import android.util.Log
+import com.example.solanceapp.data.export.AutoBackup
+import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.data.repository.PlanningRepository
 import com.example.solanceapp.notification.PurchaseNotifier
 import android.content.Context
@@ -35,6 +37,9 @@ data class SettingsUiState(
     /** Respaldo elegido y su contraseña, hasta que se confirma o se cancela. */
     val importUri: Uri? = null,
     val importPassword: String? = null,
+    /** Carpeta elegida para el respaldo automático, hasta que se le pone contraseña. */
+    val autoFolder: Uri? = null,
+    val isSettingUpAuto: Boolean = false,
 )
 
 @HiltViewModel
@@ -44,6 +49,8 @@ class SettingsViewModel @Inject constructor(
     private val notificationHelper: NotificationHelper,
     private val purchaseNotifier: PurchaseNotifier? = null,
     private val planning: PlanningRepository? = null,
+    private val preferences: UserPreferencesRepository? = null,
+    private val autoBackup: AutoBackup? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState(isLoading = true))
@@ -125,6 +132,7 @@ class SettingsViewModel @Inject constructor(
                 val result = dataExporter.exportData(password.toCharArray())
                 result.fold(
                     onSuccess = { uri ->
+                        preferences?.setLastBackup(System.currentTimeMillis())
                         _uiState.update {
                             it.copy(
                                 isExporting = false,
@@ -151,6 +159,39 @@ class SettingsViewModel @Inject constructor(
                         error = "Error inesperado: ${e.message}"
                     )
                 }
+            }
+        }
+    }
+
+    fun chooseAutoFolder(uri: Uri) = _uiState.update { it.copy(autoFolder = uri) }
+
+    fun cancelAuto() = _uiState.update { it.copy(autoFolder = null) }
+
+    fun enableAuto(password: String) {
+        val folder = _uiState.value.autoFolder ?: return
+        val backup = autoBackup ?: return
+        if (_uiState.value.isSettingUpAuto) return
+        _uiState.update { it.copy(autoFolder = null, isSettingUpAuto = true, error = null, successMessage = null) }
+        viewModelScope.launch {
+            try {
+                backup.enable(folder, password)
+                _uiState.update { it.copy(isSettingUpAuto = false, successMessage = "Listo: ya guardamos la primera copia") }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isSettingUpAuto = false, error = "No se pudo guardar en esa carpeta. Prueba con otra. (${e.message})") }
+            }
+        }
+    }
+
+    fun disableAuto() {
+        viewModelScope.launch {
+            try {
+                autoBackup?.disable()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = "No se pudo apagar: ${e.message}") }
             }
         }
     }

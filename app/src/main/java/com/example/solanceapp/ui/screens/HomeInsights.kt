@@ -1,9 +1,13 @@
 package com.example.solanceapp.ui.screens
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.components.DialogSystemBars
 import com.example.solanceapp.ui.components.changeText
+import com.example.solanceapp.utils.Projection
 import java.time.temporal.ChronoUnit
 import com.example.solanceapp.ui.components.SolDivider
 import java.time.format.DateTimeFormatter
@@ -99,6 +103,8 @@ fun AnalysisScreen(
     onPay: (Long) -> Unit = {},
     budgets: List<BudgetStatus> = emptyList(),
     onOpenBudgets: (() -> Unit)? = null,
+    projection: Projection = Projection(),
+    actions: AnalysisActions? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleResumeEffect(viewModel) {
@@ -130,7 +136,7 @@ fun AnalysisScreen(
                     state.dashboard, contentKey = { it.monthLabel },
                     transitionSpec = { fadeIn(tween(SolMotion.MEDIUM, 40)) togetherWith fadeOut(tween(SolMotion.SHORT)) }, label = "analysisMonth",
                 ) { summary ->
-                    AnalysisContent(summary, onMovements, onCardClick, state.today, onPay, budgets, onOpenBudgets, state.month, months, { months = it })
+                    AnalysisContent(summary, onMovements, onCardClick, state.today, onPay, budgets, onOpenBudgets, state.month, months, { months = it }, projection, actions)
                 } }
             }
         }
@@ -188,6 +194,8 @@ private fun AnalysisContent(
     selectedMonth: YearMonth = YearMonth.now(),
     months: Int,
     onMonths: (Int) -> Unit,
+    projection: Projection = Projection(),
+    actions: AnalysisActions? = null,
 ) {
     val current = summary.isCurrentMonth
     val monthName = summary.monthLabel.substringBefore(' ')
@@ -203,7 +211,8 @@ private fun AnalysisContent(
         Row(Modifier.appear(1).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SolSurface(Modifier.weight(1f).fillMaxHeight()) {
                 StatBlock(if (current) "Compras del mes" else "Compras", money(summary.monthTotal),
-                    sub = "${summary.purchaseCount} ${if (summary.purchaseCount == 1) "compra" else "compras"}")
+                    sub = "${summary.purchaseCount} ${if (summary.purchaseCount == 1) "compra" else "compras"}" +
+                        if (summary.refundsThisMonth > 0) ", ya sin ${money(summary.refundsThisMonth)} devueltos" else "")
             }
             SolSurface(Modifier.weight(1f).fillMaxHeight()) {
                 StatBlock(if (current) "Pagos del mes" else "Pagos", money(summary.paymentsThisMonth), sub = "Abonos registrados")
@@ -213,6 +222,15 @@ private fun AnalysisContent(
         Panel(if (current) "En qué estás gastando" else "En qué gastaste", if (current) "Compras de este mes" else "Compras de $monthName", Modifier.appear(2)) { CategoryBreakdown(summary.categories) }
 
         if (current && onOpenBudgets != null) BudgetsPanel(budgets, onOpenBudgets)
+
+        if (current && actions != null && projection.months.any { it.total > 0 }) FuturePanel(projection, actions.onOpenFuture)
+
+        if (actions != null && (summary.tags.isNotEmpty() || (current && summary.receivable > 0))) Panel("Etiquetas y reembolsos", "Toca una para ver sus compras") {
+            Column {
+                if (current && summary.receivable > 0) TagRow("Por cobrar", summary.receivable, SolIcons.User) { actions.onSearch("por cobrar") }
+                summary.tags.take(6).forEach { tag -> TagRow("#${tag.label}", tag.amount, SolIcons.General) { actions.onSearch("#${tag.label}") } }
+            }
+        }
 
         Panel("Compras frente a pagos", "Toca un mes para ver sus importes", Modifier.appear(3)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -288,12 +306,13 @@ private fun AnalysisContent(
         }
 
         BigButton("Explorar movimientos", onMovements, Modifier.fillMaxWidth(), outlined = true)
+        if (actions != null) BigButton("Descargar resumen de $monthName", { actions.onExport(selectedMonth) }, Modifier.fillMaxWidth(), icon = SolIcons.Export, outlined = true)
         TextButton(onClick = { definitions = !definitions }, Modifier.align(Alignment.CenterHorizontally)) {
             Text(if (definitions) "Ocultar cómo se calculan" else "Cómo se calculan las métricas", color = accentInk)
         }
         AnimatedVisibility(definitions) {
             Text(
-                "Datos locales de tus tarjetas. Los meses siguen la zona horaria del teléfono. Las compras a meses cuentan una vez, por su importe total; los pagos son abonos, no ingresos. El mes actual se compara hasta el mismo día del anterior, o su último día si es más corto. La mediana es la compra de en medio: no se distorsiona con una compra grande aislada. Los saldos por compra reparten los pagos generales y específicos; los saldos a favor se aplican a la tarjeta. Los periodos sin registros se muestran en cero.",
+                "Datos locales de tus tarjetas. Los meses siguen la zona horaria del teléfono. Las compras a meses cuentan una vez, por su importe total; los pagos son abonos, no ingresos. Las devoluciones se descuentan de su compra y las bonificaciones de su categoría; ninguna cuenta como pago. El mes actual se compara hasta el mismo día del anterior, o su último día si es más corto. La mediana es la compra de en medio: no se distorsiona con una compra grande aislada. Los saldos por compra reparten los pagos generales y específicos; los saldos a favor se aplican a la tarjeta. Los periodos sin registros se muestran en cero.",
                 color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -357,3 +376,32 @@ private fun Panel(
         }
     }
 }
+
+/** A dónde se puede ir desde Análisis. Sin ellas (en la ventana del inicio) esos paneles no aparecen. */
+class AnalysisActions(val onOpenFuture: () -> Unit, val onSearch: (String) -> Unit, val onExport: (YearMonth) -> Unit)
+
+@Composable
+private fun FuturePanel(projection: Projection, onOpen: () -> Unit) {
+    SolSurface(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionTitle("Próximos meses", trailing = { TextLink("Ver todos", onOpen) })
+            Text("Lo que ya debes pagar con lo comprado hasta hoy y tus suscripciones", color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
+            projection.months.dropWhile { it.total <= 0 }.take(3).forEach { MetricLine(monthTitle(it.month), money(it.total)) }
+        }
+    }
+}
+
+@Composable
+private fun TagRow(label: String, amount: Double, icon: ImageVector, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().springTap(onClickLabel = "Ver compras", onClick = onClick).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, null, Modifier.size(18.dp), tint = SolanceDesign.textDim)
+        Text(label, Modifier.weight(1f), color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(money(amount), color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall)
+        Icon(SolIcons.Next, null, Modifier.size(14.dp), tint = SolanceDesign.textDim)
+    }
+}
+
+/** "Marzo", o "Marzo 2028" si no es de este año. */
+internal fun monthTitle(month: YearMonth): String =
+    month.format(DateTimeFormatter.ofPattern(if (month.year == YearMonth.now().year) "MMMM" else "MMMM yyyy", FormatUtils.mexicanLocale)).replaceFirstChar(Char::titlecase)

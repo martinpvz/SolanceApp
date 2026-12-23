@@ -1,5 +1,45 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.3.0 (23 de diciembre, 2026)
+
+### Próximos meses y simulador
+- Pantalla nueva con lo que ya está comprometido por mes y por tarjeta: mensualidades, compras y suscripciones, a 3, 6 o 12 meses.
+- Simulador de compras a meses: cuánto sube el pago mensual, cuándo empieza, cuándo termina y si cabe en el crédito. No guarda nada.
+
+### ¿Con qué tarjeta pago hoy?
+- En Inicio, y al elegir tarjeta en una compra nueva, se propone la que más conviene por días para pagar, cashback, gasto que falta para no pagar comisión y crédito disponible.
+
+### Tarjetas
+- Anualidad o comisión, gasto mínimo para evitarla y cashback general o por categoría, todo opcional.
+- El detalle de la tarjeta muestra el avance. Si falta gasto, avisa 10 días antes del corte.
+- «Comparar con mi estado de cuenta»: lista para marcar cada movimiento de un corte, con el total del banco al lado y pistas cuando no cuadra. El avance se guarda.
+
+### Devoluciones y bonificaciones
+- Se registran aparte de los pagos, ligadas a una compra o a la tarjeta. Bajan el saldo y el gasto de su categoría sin inflar «Pagos».
+
+### Compras
+- Etiquetas (`#viaje-oaxaca`) para buscar, filtrar y sumar.
+- Compras que alguien va a pagar: total «Por cobrar» en Análisis.
+- Otra divisa: se conserva el importe original junto a los pesos. El cambio se estima con la última compra en esa moneda; la app no consulta cotizaciones.
+- Al corregir una compra detectada, Solance puede recordar el nombre y la categoría. Se administran en Ajustes → Comercios aprendidos.
+
+### Avisos
+- Suscripción que subió de precio, con un botón para actualizarla.
+- Posible cobro doble: dos cargos iguales del mismo comercio en menos de 48 horas, salvo transporte y café.
+- Recordatorio cuando el último respaldo tiene más de 30 días.
+
+### Respaldo y exportación
+- Respaldo automático semanal, cifrado, en la carpeta que se elija. Conserva los últimos cuatro y solo borra los que creó.
+- Resumen de cualquier mes en PDF o CSV, desde Análisis.
+
+### Fuera de la app
+- Widget con saldo, próximos pagos, compras por revisar, botón para ocultar montos y otro para registrar una compra. Con el bloqueo encendido nunca muestra importes.
+- Botones para los ajustes rápidos de Android: «Nueva compra» y «Ocultar montos».
+
+### Datos
+- La base pasa a la versión 11 sin perder nada. Los respaldos nuevos usan el formato 1.4 y se siguen importando los anteriores.
+- Los avisos de presupuesto ya descuentan las devoluciones.
+
 ## Versión 2.2.0 (23 de diciembre, 2026)
 
 ### Deslizar para pagar o eliminar

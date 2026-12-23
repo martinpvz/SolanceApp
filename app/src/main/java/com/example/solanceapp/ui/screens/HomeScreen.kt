@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import com.example.solanceapp.ui.components.aurora
 import com.example.solanceapp.ui.components.RowGroup
 import com.example.solanceapp.ui.components.UndoBar
+import com.example.solanceapp.viewmodel.HomeAlert
 import com.example.solanceapp.viewmodel.UndoAction
 import com.example.solanceapp.viewmodel.PendingPurchase
 import com.example.solanceapp.viewmodel.PlanningUiState
@@ -180,6 +181,10 @@ class HomePlanActions(
     val onUndoTimeout: (UndoAction) -> Unit = {},
     val onOpenSubscriptions: () -> Unit = {},
     val onOpenBudgets: () -> Unit = {},
+    val onOpenFuture: () -> Unit = {},
+    val onBuyWith: (Long) -> Unit = {},
+    val onAlert: (HomeAlert) -> Unit = {},
+    val onDismissAlert: (HomeAlert) -> Unit = {},
 )
 
 @Composable
@@ -255,9 +260,15 @@ private fun HomeContent(
         if (plan.pending.isNotEmpty()) item(key = "review") {
             ReviewSection(plan.pending, Modifier.animateItem(), planActions.onOpenInbox, planActions.onReview, planActions.onSave)
         }
+        if (plan.alerts.isNotEmpty()) item(key = "alerts") {
+            AlertSection(plan.alerts, Modifier.animateItem(), "Vale la pena revisar", 20.dp, planActions.onAlert, planActions.onDismissAlert)
+        }
+        if (plan.advice.size > 1) item(key = "advice") {
+            AdviceCard(plan.advice, Modifier.appear(3, list).padding(horizontal = 20.dp).padding(top = 24.dp), planActions.onBuyWith)
+        }
         if (upcoming.isNotEmpty()) item(key = "upcoming") {
             Column(Modifier.appear(3, list).padding(horizontal = 20.dp).padding(top = 24.dp)) {
-                SectionTitle("Próximos pagos")
+                SectionTitle("Próximos pagos", trailing = { TextLink("Ver meses", planActions.onOpenFuture) })
                 RowGroup(upcoming, dividerStart = 60) { entry ->
                     PaymentDueRow(entry, state.today, { onCardClick(entry.card.id) }, { onAddPaymentClick(entry.card.id) })
                 }

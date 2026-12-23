@@ -1,10 +1,13 @@
 package com.example.solanceapp.ui.screens
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.solanceapp.ui.components.AdviceHint
+import com.example.solanceapp.ui.components.FormRow
 import com.example.solanceapp.ui.components.FormSwitch
 import com.example.solanceapp.ui.components.FormFooter
 import com.example.solanceapp.ui.components.CategoryField
 import com.example.solanceapp.ui.components.CardChips
+import com.example.solanceapp.ui.components.MoreDetails
 import com.example.solanceapp.ui.components.SolIcons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -82,13 +85,19 @@ fun AddTransactionScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (state.availableCards.isNotEmpty()) CardChips(state.availableCards, state.selectedCardId, viewModel::selectCard)
+                state.advice.firstOrNull()?.let { best -> AdviceHint(best, best.card.id == state.selectedCardId, state.category, gutter) { viewModel.selectCard(best.card) } }
                 SolField(state.description, viewModel::updateDescription, "¿Dónde compraste?", gutter,
                     placeholder = "Comercio o descripción", icon = SolIcons.Store, imeAction = ImeAction.Done)
                 CategoryField(state.category, viewModel::updateCategory, gutter)
+                if (state.merchantChanged && !isEdit) FormSwitch(
+                    "Recordar para la próxima", state.rememberMerchant, viewModel::setRememberMerchant, SolIcons.Sparkle, gutter,
+                    detail = "Los avisos de «${state.detectedName}» llegarán como ${state.description.trim()}, en ${state.category}",
+                )
                 InstallmentRow(state, viewModel, gutter)
                 DateField(state.transactionDate, viewModel::updateTransactionDate, gutter, label = "Fecha de compra", enabled = !locked)
                 SolField(state.notes, viewModel::updateNotes, "Notas (opcional)", gutter,
                     icon = SolIcons.Note, imeAction = ImeAction.Done)
+                MoreDetails(state, viewModel, gutter)
                 if (locked) Text(
                     "Esta compra ya tiene pagos, así que su monto, fecha y meses no se pueden cambiar. Sí puedes editar la descripción, la categoría y las notas.",
                     gutter, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall,
@@ -116,7 +125,10 @@ private fun AddTransactionUiState.exceedsCredit() = (creditLeft() ?: 0.0) < 0.0
 @Composable
 private fun amountCaption(state: AddTransactionUiState): String {
     val left = state.creditLeft()
+    val foreign = state.foreignLabel
     return when {
+        foreign != null && state.amount.isBlank() -> "$foreign · escribe cuánto fue en pesos"
+        foreign != null && state.amountIsEstimate -> "$foreign · estimado, corrígelo si el banco cobró otra cosa"
         state.selectedCardId == null -> "Elige la tarjeta con la que pagaste"
         left == null -> "Pesos mexicanos"
         left < 0 -> "Supera tu crédito disponible por ${money(-left)}"
