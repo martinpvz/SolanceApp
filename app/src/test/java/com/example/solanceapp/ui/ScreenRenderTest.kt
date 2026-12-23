@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui
 
+import com.example.solanceapp.viewmodel.HomeAlert
 import com.example.solanceapp.ui.theme.LocalHideAmounts
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.Modifier
@@ -138,6 +139,13 @@ class HomeRenderTest : ScreenRenderer() {
     @Test fun homeWithTabs() {
         val vm = viewModel()
         show(accent = SolCyan) { MainScaffold(MainTab.HOME, {}) { HomeScreen(vm, {}, {}) } }; capture("home_tabs")
+    }
+
+    @Test @Config(qualifiers = TALL) fun homeWithoutPermission() {
+        val vm = viewModel()
+        show { HomeScreen(vm, {}, {}, plan = SampleData.plan.copy(alerts = listOf(HomeAlert.Detection))) }
+        capture("home_no_access")
+        compose.onNodeWithText("Ya no se detectan tus compras").assertExists()
     }
 
     @Test fun homeHiddenAmounts() {
@@ -451,5 +459,15 @@ class FeatureRenderTest : ScreenRenderer() {
         val vm = AllTransactionsViewModel(withExtras(), handle("query" to "#viaje"))
         show { AllTransactionsScreen(vm, {}, showBack = true) }; capture("movements_tag")
         compose.onNodeWithText("Total de 1 compra").assertExists()
+    }
+
+    @Test @Config(qualifiers = TALL) fun settingsWithoutPermission() {
+        every { preferences.bankNotificationsEnabled } returns flowOf(true)
+        val vm = SettingsViewModel(repository, RuntimeEnvironment.getApplication(), mockk(relaxed = true))
+        show { SettingsScreen(vm, {}, {}, {}, {}, preferences) }; capture("settings_no_access")
+        compose.onNodeWithText("Falta el permiso de Android. Tócalo para darlo.").assertExists().performClick()
+        compose.onNodeWithText("Abrir permisos").performClick()
+        // La decisión no espera a volver: con el permiso dado ya queda encendida.
+        io.mockk.coVerify { preferences.setBankNotificationsEnabled(true) }
     }
 }

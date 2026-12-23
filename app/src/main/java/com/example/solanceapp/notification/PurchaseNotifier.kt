@@ -154,6 +154,15 @@ class PurchaseNotifier @Inject constructor(
             .build(),
     )
 
+    fun showDetectionLost() = notify(
+        TAG_DETECTION, 0,
+        base(NotificationHelper.CHANNEL_PLANNING)
+            .setContentTitle("Ya no se detectan tus compras")
+            .setContentText("Android quitó el permiso para leer avisos. Toca para volver a darlo.")
+            .setContentIntent(AppLink.pendingIntent(context, AppLink.SETTINGS))
+            .build(),
+    )
+
     /** Confirmación breve tras Guardar, con salida para arrepentirse. */
     fun buildSaved(detectedId: Long, saved: SavedPurchase, creditLeft: Double?, hideAmounts: Boolean = false): Notification =
         base(NotificationHelper.CHANNEL_CONFIRMATIONS)
@@ -269,6 +278,7 @@ class PurchaseNotifier @Inject constructor(
         private const val TAG_RECURRING = "recurring"
         private const val TAG_FEE = "fee"
         private const val TAG_BACKUP = "backup"
+        private const val TAG_DETECTION = "detection"
         private const val TAG_BUDGET = "budget"
         private const val CONFIRMATION_MILLIS = 60_000L
     }

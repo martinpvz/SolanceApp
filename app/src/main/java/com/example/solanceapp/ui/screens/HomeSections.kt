@@ -334,6 +334,8 @@ internal fun AlertSection(alerts: List<HomeAlert>, modifier: Modifier, title: St
                     "Dos veces ${money(alert.purchase.amount)} · ${alert.card.lastFourDigits}", "Ver")
                 is HomeAlert.Fee -> AlertText(SolIcons.Calendar, "Evita la comisión de ${alert.card.cardNickname}",
                     "Gasta ${money(alert.progress.missing)} más antes del ${FormatUtils.formatDayMonth(alert.progress.deadline.toMillis())}", "Ver")
+                HomeAlert.Detection -> AlertText(SolIcons.BellRinging, "Ya no se detectan tus compras",
+                    "Android quitó el permiso para leer avisos", "Activar")
                 is HomeAlert.Backup -> AlertText(SolIcons.Shield, if (alert.days == null) "Sin respaldo" else "Respaldo de hace ${alert.days} días",
                     "Protege tus datos", "Hacerlo")
             }
@@ -348,7 +350,11 @@ internal fun AlertSection(alerts: List<HomeAlert>, modifier: Modifier, title: St
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PillButton(action, { onAct(alert) })
-                    IconBtn(SolIcons.Close, if (alert is HomeAlert.Duplicate) "Está bien, no es doble" else "Omitir", { onDismiss(alert) }, Modifier.width(36.dp), filled = false, tint = SolanceDesign.textDim)
+                    IconBtn(SolIcons.Close, when (alert) {
+                        is HomeAlert.Duplicate -> "Está bien, no es doble"
+                        HomeAlert.Detection -> "Dejar de detectar compras"
+                        else -> "Omitir"
+                    }, { onDismiss(alert) }, Modifier.width(36.dp), filled = false, tint = SolanceDesign.textDim)
                 }
             }
         }

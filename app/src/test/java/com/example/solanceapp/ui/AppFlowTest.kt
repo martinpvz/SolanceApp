@@ -344,4 +344,22 @@ class AppFlowTest {
         waitFor("Revisado")
         compose.waitUntil(10_000) { runBlocking { planning.statementChecks(repository.getAllCards().first().single().id).first() }.singleOrNull()?.finishedAt != null }
     }
+
+    /** Android puede quitar el permiso al actualizar: hay que decirlo aunque no se abra la app. */
+    @Test fun anUpdateThatLosesThePermissionIsNotified() {
+        val app = compose.activity.application
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val shown = org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+        val replaced = android.content.Intent.ACTION_MY_PACKAGE_REPLACED
+        app.registerReceiver(com.example.solanceapp.notification.BootReceiver(), android.content.IntentFilter(replaced), Context.RECEIVER_NOT_EXPORTED)
+        runBlocking { preferences.setBankNotificationsEnabled(true) }
+        app.sendBroadcast(android.content.Intent(replaced).setPackage(app.packageName))
+        compose.waitUntil(10_000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            shown.allNotifications.any { it.extras.getString(android.app.Notification.EXTRA_TITLE) == "Ya no se detectan tus compras" }
+        }
+        // El inicio dice lo mismo.
+        addCard()
+        waitFor("Ya no se detectan tus compras")
+    }
 }

@@ -208,4 +208,32 @@ class PlanningViewModelsTest {
         advanceUntilIdle()
         assertEquals(1, recurring.value.size)
     }
+
+    @Test fun `losing the permission to read notices is said at home until it returns or is given up`() = runTest(dispatcher) {
+        stub(listOf(daily))
+        every { planning.pending } returns flowOf(emptyList())
+        every { planning.budgets } returns flowOf(emptyList())
+        every { planning.savedDetections } returns flowOf(emptyList())
+        every { planning.recurring } returns flowOf(emptyList())
+        val wanted = MutableStateFlow(true)
+        val preferences = mockk<UserPreferencesRepository>(relaxed = true) {
+            every { dismissedSuggestionsFlow } returns flowOf(emptySet())
+            every { dismissedAlertsFlow } returns flowOf(emptySet())
+            every { lastBackupFlow } returns flowOf(0L)
+            every { bankNotificationsEnabled } returns wanted
+            coEvery { setBankNotificationsEnabled(any()) } answers { wanted.value = firstArg() }
+        }
+        var allowed = false
+        val access = mockk<com.example.solanceapp.utils.NotificationAccess> { every { granted() } answers { allowed } }
+        val vm = PlanningViewModel(planning, finance, preferences, dispatcher, access)
+        fun alerts(): List<HomeAlert> { advanceUntilIdle(); return vm.uiState.value.alerts }
+        assertEquals(listOf(HomeAlert.Detection), alerts())
+
+        allowed = true; vm.onResume()
+        assertEquals(emptyList<HomeAlert>(), alerts())
+        allowed = false; vm.onResume()
+        vm.dismissAlert(alerts().single())
+        assertEquals(emptyList<HomeAlert>(), alerts())
+        assertEquals(false, wanted.value)
+    }
 }

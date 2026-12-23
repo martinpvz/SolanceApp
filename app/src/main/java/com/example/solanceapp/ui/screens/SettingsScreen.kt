@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import android.os.Build
 import android.content.ActivityNotFoundException
 import androidx.biometric.BiometricPrompt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,7 +70,7 @@ import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.screenInsets
 import com.example.solanceapp.utils.BankPurchaseParser
 import com.example.solanceapp.utils.FormatUtils
-import com.example.solanceapp.utils.NotificationListenerChecker
+import com.example.solanceapp.utils.NotificationAccess
 import com.example.solanceapp.utils.ParsedBankPurchase
 import com.example.solanceapp.utils.tryStart
 import com.example.solanceapp.viewmodel.SettingsViewModel
@@ -186,7 +187,9 @@ fun SettingsScreen(
                 }
                 SolSettingsGroup("Detección de compras") {
                     SolSettingRow(SolIcons.BellRinging, categoryAccent("Transporte"), "Leer avisos de compras",
-                        detail = "Banco, Google Wallet y SMS. Tú confirmas cada compra.", toggle = detection.enabled,
+                        detail = if (detection.lost) "Falta el permiso de Android. Tócalo para darlo."
+                            else "Banco, Google Wallet y SMS. Tú confirmas cada compra.",
+                        detailColor = if (detection.lost) SolanceDesign.warning else SolanceDesign.textDim, toggle = detection.enabled,
                         onToggleChange = { enable ->
                             when {
                                 !enable -> detection.set(false)
@@ -194,6 +197,10 @@ fun SettingsScreen(
                                 else -> dialog = SettingsDialog.DETECTION_ACCESS
                             }
                         })
+                    if (detection.lost && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) SolSettingRow(SolIcons.Info, categoryAccent("Salud"),
+                        "¿Android no te deja activarlo?",
+                        detail = "Si dice «Ajuste restringido», toca aquí, abre el menú ⋮ y elige «Permitir ajustes restringidos». Luego da el permiso.",
+                        onClick = { if (!context.tryStart(detection.access.appInfo())) scope.launch { snackbar.showSnackbar("No se pudieron abrir los ajustes del teléfono") } })
                     SolSettingRow(SolIcons.Inbox, categoryAccent("Entretenimiento"), "Por revisar",
                         detail = "Compras detectadas sin confirmar", onClick = onNavigateToInbox)
                     SolSettingRow(SolIcons.Store, categoryAccent("Hogar"), "Comercios aprendidos",
@@ -269,8 +276,9 @@ fun SettingsScreen(
             confirmLabel = "Abrir permisos",
             onConfirm = {
                 dialog = null
-                detection.awaitAccess()
-                if (!context.tryStart(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), Intent(Settings.ACTION_SETTINGS))) {
+                // La decisión se guarda ya: al volver con el permiso no queda nada por hacer.
+                detection.set(true)
+                if (!context.tryStart(*detection.access.settings())) {
                     scope.launch { snackbar.showSnackbar("No se pudieron abrir los ajustes del teléfono") }
                 }
             },
@@ -282,33 +290,23 @@ fun SettingsScreen(
 }
 
 /** La detección solo está activa si la persona la encendió y Android mantiene el permiso. */
-private class Detection(
-    val ready: Boolean,
-    val enabled: Boolean,
-    val hasAccess: Boolean,
-    val set: (Boolean) -> Unit,
-    val awaitAccess: () -> Unit,
-)
+private class Detection(val ready: Boolean, val wanted: Boolean, val hasAccess: Boolean, val access: NotificationAccess, val set: (Boolean) -> Unit) {
+    val enabled get() = wanted && hasAccess
+    val lost get() = wanted && !hasAccess
+}
 
 @Composable
 private fun rememberDetection(preferences: UserPreferencesRepository): Detection {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val access = remember { NotificationAccess(context.applicationContext) }
     val wanted by preferences.bankNotificationsEnabled.collectAsStateWithLifecycle(null)
-    var hasAccess by remember { mutableStateOf(NotificationListenerChecker.isNotificationServiceEnabled(context)) }
-    var awaiting by rememberSaveable { mutableStateOf(false) }
-    var away by rememberSaveable { mutableStateOf(false) }
+    var hasAccess by remember { mutableStateOf(access.granted()) }
     LifecycleResumeEffect(Unit) {
-        hasAccess = NotificationListenerChecker.isNotificationServiceEnabled(context)
-        // Solo se enciende si la persona fue a dar el permiso desde aquí. Si volvió sin darlo, ya no se espera.
-        if (awaiting && away) {
-            if (hasAccess) scope.launch { preferences.setBankNotificationsEnabled(true) }
-            awaiting = false
-        }
-        away = false
-        onPauseOrDispose { away = awaiting }
+        hasAccess = access.granted()
+        onPauseOrDispose { }
     }
-    return Detection(wanted != null, wanted == true && hasAccess, hasAccess, { scope.launch { preferences.setBankNotificationsEnabled(it) } }, { awaiting = true })
+    return Detection(wanted != null, wanted == true, hasAccess, access) { scope.launch { preferences.setBankNotificationsEnabled(it) } }
 }
 
 @Composable

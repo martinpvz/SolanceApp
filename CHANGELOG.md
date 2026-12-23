@@ -1,5 +1,17 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.3.2 (23 de diciembre, 2026)
+
+### Detección de compras
+- Si Android quita el permiso para leer avisos (puede pasar al instalar una versión nueva desde un archivo), Solance lo dice: con una notificación al actualizar, en Inicio y en Ajustes, con un botón para volver a darlo.
+- Ajustes explica qué hacer si Android responde «Ajuste restringido».
+- La opción queda guardada en cuanto se acepta. Antes, con el bloqueo de la app encendido, podía volver apagada aunque se hubiera dado el permiso.
+- Si el permiso se conserva al actualizar, la app pide que se reconecte el lector de avisos.
+
+### Ajustes
+- Un ajuste se termina de guardar aunque se cierre la pantalla o se bloquee la app en ese instante.
+- Si falla la lectura de los ajustes, se sigue intentando en vez de quedarse con los de fábrica hasta reiniciar.
+
 ## Versión 2.3.1 (23 de diciembre, 2026)
 
 ### Cálculos

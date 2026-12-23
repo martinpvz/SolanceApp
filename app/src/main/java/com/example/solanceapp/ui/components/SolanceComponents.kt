@@ -547,6 +547,7 @@ fun SolSettingRow(
     labelColor: Color = SolanceDesign.text,
     last: Boolean = false,
     enabled: Boolean = true,
+    detailColor: Color = SolanceDesign.textDim,
 ) {
     val iconTint = SolanceDesign.ink(iconBg)
     Column(modifier) {
@@ -569,7 +570,7 @@ fun SolSettingRow(
             IconBadge(icon, iconTint, size = 40.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(label, color = labelColor, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp))
-                if (detail != null) Text(detail, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
+                if (detail != null) Text(detail, color = detailColor, style = MaterialTheme.typography.bodySmall)
             }
             if (value != null) Text(value, color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
             if (toggle != null) SolToggle(on = toggle)

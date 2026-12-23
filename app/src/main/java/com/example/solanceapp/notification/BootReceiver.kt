@@ -1,5 +1,10 @@
 package com.example.solanceapp.notification
 
+import kotlinx.coroutines.CancellationException
+import android.util.Log
+import kotlinx.coroutines.flow.first
+import com.example.solanceapp.utils.NotificationAccess
+import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -16,6 +21,9 @@ class BootReceiver : BroadcastReceiver() {
     interface BootReceiverEntryPoint {
         fun creditCardDao(): CreditCardDao
         fun planningAlarm(): PlanningScheduler
+        fun preferences(): UserPreferencesRepository
+        fun notifier(): PurchaseNotifier
+        fun access(): NotificationAccess
     }
 
     private companion object {
@@ -35,10 +43,23 @@ class BootReceiver : BroadcastReceiver() {
         // La base cifrada se abre al pedir estos objetos: todo va fuera del hilo principal.
         inBackground("reprogramar los recordatorios") {
             val entry = EntryPointAccessors.fromApplication(context.applicationContext, BootReceiverEntryPoint::class.java)
+            if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) entry.checkDetection()
             entry.planningAlarm().schedule()
             val notificationHelper = NotificationHelper(context.applicationContext)
             entry.creditCardDao().getAllCardsOnce().filter { it.notificationsEnabled }
                 .forEach { notificationHelper.scheduleNotification(it) }
+        }
+    }
+
+    /** Actualizar puede quitar el permiso o dejar el servicio sin conectar. Si falla, los recordatorios siguen. */
+    private suspend fun BootReceiverEntryPoint.checkDetection() {
+        try {
+            if (!preferences().bankNotificationsEnabled.first()) return
+            if (access().granted()) access().reconnect() else notifier().showDetectionLost()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.e("BootReceiver", "No fue posible revisar la detección", error)
         }
     }
 }

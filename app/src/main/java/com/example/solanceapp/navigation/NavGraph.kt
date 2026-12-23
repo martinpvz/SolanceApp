@@ -1,5 +1,8 @@
 package com.example.solanceapp.navigation
 
+import com.example.solanceapp.utils.tryStart
+import com.example.solanceapp.utils.NotificationAccess
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.mutableStateOf
@@ -182,6 +185,7 @@ fun SolanceNavGraph(
 
     // Inicio, Análisis, Por revisar, Suscripciones y Presupuestos muestran los mismos datos: se calculan una sola vez.
     val planning = hiltViewModel<PlanningViewModel>()
+    val context = LocalContext.current
     // También al cambiar de pantalla: la app puede seguir abierta pasada la medianoche.
     LifecycleResumeEffect(planning, entry?.id) { planning.onResume(); onPauseOrDispose { } }
 
@@ -243,6 +247,11 @@ fun SolanceNavGraph(
                                         is HomeAlert.Duplicate -> nav.go(Screen.TransactionDetail.createRoute(alert.card.id, alert.purchase.id))
                                         is HomeAlert.Fee -> nav.go(Screen.CardDetail.createRoute(alert.card.id))
                                         is HomeAlert.Backup -> nav.switchTab(MainTab.SETTINGS)
+                                        // En Ajustes está el permiso y la ayuda por si Android lo restringe.
+                                        HomeAlert.Detection -> {
+                                            nav.switchTab(MainTab.SETTINGS)
+                                            context.tryStart(*NotificationAccess(context.applicationContext).settings())
+                                        }
                                     }
                                 },
                                 onDismissAlert = planning::dismissAlert,

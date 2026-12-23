@@ -1,5 +1,8 @@
 package com.example.solanceapp.viewmodel
 
+import com.example.solanceapp.utils.NotificationAccess
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.solanceapp.data.model.CreditCard
@@ -86,6 +89,9 @@ sealed interface HomeAlert {
     /** [days] es nulo si nunca se ha respaldado. */
     data class Backup(val days: Int?, override val key: String) : HomeAlert
 
+    /** La persona pidió leer avisos y Android ya no lo permite. Descartarlo apaga la opción. */
+    data object Detection : HomeAlert { override val key = "detection" }
+
     companion object {
         const val BACKUP_DAYS = 30
         private const val DUPLICATE_DAYS = 14L
@@ -124,10 +130,12 @@ class PlanningViewModel @Inject constructor(
     private val finance: FinanceRepository,
     private val preferences: UserPreferencesRepository,
     @ComputationDispatcher private val computation: CoroutineDispatcher = Dispatchers.Main,
+    private val access: NotificationAccess? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(PlanningUiState())
     val uiState: StateFlow<PlanningUiState> = _uiState.asStateFlow()
     private val today = MutableStateFlow(LocalDate.now())
+    private val canRead = MutableStateFlow(access?.granted() ?: true)
     private val accepted = mutableSetOf<Pair<Long, String>>()
 
     init {
@@ -135,7 +143,9 @@ class PlanningViewModel @Inject constructor(
         val seen = combine(preferences.dismissedSuggestionsFlow, preferences.dismissedAlertsFlow, preferences.lastBackupFlow, ::Triple)
         val plans = combine(planning.pending, planning.recurring, planning.budgets, seen, planning.savedDetections, ::Plans)
         viewModelScope.launch {
-            combine(finances, plans, today) { (cards, transactions, payments), plan, day ->
+            val detectionLost = if (access == null) flowOf(false)
+                else combine(preferences.bankNotificationsEnabled, canRead) { wanted, allowed -> wanted && !allowed }.distinctUntilChanged()
+            combine(finances, plans, today, detectionLost) { (cards, transactions, payments), plan, day, lost ->
                 val byId = cards.associateBy { it.id }
                 val month = YearMonth.from(day)
                 val spent = BudgetCalculator.statuses(
@@ -151,7 +161,7 @@ class PlanningViewModel @Inject constructor(
                         .map { RecurringItem(it, byId[it.cardId]) },
                     monthlyCost = MoneyMath.sumMajor(plan.recurring.filter { it.active }.map { it.monthlyCost }),
                     budgets = BudgetCalculator.statuses(plan.budgets, transactions, month, payments = payments),
-                    alerts = HomeAlert.find(cards, transactions, payments, plan.recurring, plan.pending, plan.seen.second, plan.seen.third, day,
+                    alerts = listOfNotNull(HomeAlert.Detection.takeIf { lost }) + HomeAlert.find(cards, transactions, payments, plan.recurring, plan.pending, plan.seen.second, plan.seen.third, day,
                         confirmed = plan.saved.mapNotNullTo(HashSet()) { it.transactionId }),
                     advice = if (cards.size > 1) AdvisorData.of(cards, transactions, payments).rank().filter { it.fits } else emptyList(),
                     projection = FutureCommitments.project(cards, transactions, payments, plan.recurring),
@@ -176,7 +186,10 @@ class PlanningViewModel @Inject constructor(
         val saved: List<DetectedPurchase>,
     )
 
-    fun onResume() { today.value = LocalDate.now() }
+    fun onResume() {
+        today.value = LocalDate.now()
+        if (access != null) canRead.value = access.granted()
+    }
 
     fun save(item: PendingPurchase) = act {
         if (planning.savePending(item.purchase.id) != null) {
@@ -222,8 +235,11 @@ class PlanningViewModel @Inject constructor(
 
     fun dismissAlert(alert: HomeAlert) = act {
         // "Está bien" se guarda en la compra: así también se quita la marca en Movimientos y viaja en el respaldo.
-        if (alert is HomeAlert.Duplicate) finance.updateTransaction(alert.purchase.copy(duplicateReviewed = true))
-        else preferences.dismissAlert(alert.key)
+        when (alert) {
+            is HomeAlert.Duplicate -> finance.updateTransaction(alert.purchase.copy(duplicateReviewed = true))
+            HomeAlert.Detection -> preferences.setBankNotificationsEnabled(false)
+            else -> preferences.dismissAlert(alert.key)
+        }
     }
 
     fun saveBudget(category: String, limit: Double) = act { planning.saveBudget(category, limit) }

@@ -11,12 +11,13 @@ import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.withContext
 
 private val Context.dataStore by preferencesDataStore(
     "user_preferences",
@@ -61,18 +62,23 @@ data class AutoBackupSettings(val folder: String? = null, val files: List<String
 
 class UserPreferencesRepository(private val context: Context) {
 
-    /** Un fallo al leer se reintenta; si no cede, valen los ajustes de fábrica en vez de cerrar la app. */
+    /** Un fallo al leer se reintenta; mientras no cede, valen los ajustes de fábrica en vez de cerrar la app. */
     private val preferences: Flow<Preferences> = context.dataStore.data
-        .retryWhen { cause, attempt -> (cause is IOException && attempt < 3).also { if (it) delay(150) } }
-        .catch { cause ->
-            if (cause !is IOException) throw cause
-            emit(preferencesOf(BIOMETRIC_ENABLED_KEY to true, ONBOARDING_SEEN_KEY to true))
+        .retryWhen { cause, attempt ->
+            if (cause !is IOException) return@retryWhen false
+            if (attempt == 3L) emit(preferencesOf(BIOMETRIC_ENABLED_KEY to true, ONBOARDING_SEEN_KEY to true))
+            // Se sigue intentando: en cuanto se pueda leer, vuelven los ajustes de la persona.
+            delay(if (attempt < 3) 150 else 5_000)
+            true
         }
 
-    /** Si el teléfono no deja escribir (sin espacio, por ejemplo), el ajuste se queda como estaba. */
+    /**
+     * Si el teléfono no deja escribir (sin espacio, por ejemplo), el ajuste se queda como estaba.
+     * No se cancela: salir de la pantalla, o que se bloquee la app, no debe dejar un ajuste a medias.
+     */
     private suspend fun save(change: (MutablePreferences) -> Unit) {
         try {
-            context.dataStore.edit { change(it) }
+            withContext(NonCancellable) { context.dataStore.edit { change(it) } }
         } catch (error: IOException) {
             Log.e("UserPreferences", "No se pudo guardar un ajuste", error)
         }
