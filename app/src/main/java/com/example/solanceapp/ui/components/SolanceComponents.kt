@@ -191,7 +191,8 @@ fun SolChip(
     ) {
         if (dot != null) Box(
             Modifier.size(12.dp).clip(CircleShape).background(dot)
-                .border(if (selected) 1.5.dp else 1.dp, if (selected) fg else fg.copy(alpha = .3f), CircleShape),
+                // El borde separa del fondo a los colores claros.
+                .border(1.5.dp, if (selected) fg else fg.copy(alpha = .6f), CircleShape),
         )
         if (icon != null) Icon(icon, null, Modifier.size(16.dp), tint = fg)
         Text(label, color = fg, style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp), maxLines = 1)
@@ -345,16 +346,18 @@ fun MoneyDisplay(
     }
     val f = fraction.value
     val shown = if (f >= 1f) settled else from + (settled - from) * f
-    BigAmount(if (hidden) HIDDEN_AMOUNT else amountText(shown, cents), modifier, size, color,
+    // Los centavos se ven, o no, según la cifra final: mientras cuenta no aparecen y desaparecen.
+    val minor = cents && MoneyMath.toMinor(amount) % 100 != 0L
+    BigAmount(if (hidden) HIDDEN_AMOUNT else if (f >= 1f) amountText(shown, cents) else amountText(shown, minor, fixed = minor), modifier, size, color,
         // El tamaño lo decide la cifra final: mientras cuenta no crece ni se encoge.
         reserve = if (hidden) HIDDEN_AMOUNT else amountText(amount, cents), spoken = if (hidden) "Monto oculto" else FormatUtils.formatCurrency(amount))
 }
 
 /** "$1,234.50", y sin centavos cuando son cero. */
-private fun amountText(amount: Double, cents: Boolean = true): String {
+private fun amountText(amount: Double, cents: Boolean = true, fixed: Boolean = false): String {
     val minor = MoneyMath.toMinor(abs(amount)).let { if (cents) it else (it + 50) / 100 * 100 }
     val whole = (if (amount < 0) "-$" else "$") + "%,d".format(java.util.Locale.US, minor / 100)
-    return if (minor % 100 == 0L) whole else whole + ".%02d".format(java.util.Locale.US, minor % 100)
+    return if (minor % 100 == 0L && !fixed) whole else whole + ".%02d".format(java.util.Locale.US, minor % 100)
 }
 
 /** Monto corto y sin centavos, para frases y mosaicos. */

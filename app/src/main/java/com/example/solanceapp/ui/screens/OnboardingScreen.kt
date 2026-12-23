@@ -95,7 +95,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     val current = posters[pager.currentPage]
     val ink by animateColorAsState(current.title, tween(SolMotion.MEDIUM), label = "posterInk")
     val fill by animateColorAsState(current.field, tween(SolMotion.MEDIUM), label = "posterFill")
-    StatusBarOver(current.field)
+    StatusBarOver(current.field, current.field)
 
     Column(
         Modifier.fillMaxSize().drawBehind {
@@ -129,7 +129,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         else -> Badge()
                     }
                 }
-                Text(pages[page].first, color = posters[page].title, style = MaterialTheme.typography.displayMedium.copy(fontSize = 68.sp, lineHeight = 63.sp))
+                Text(pages[page].first, color = posters[page].title, style = MaterialTheme.typography.displayMedium.copy(fontSize = 68.sp, lineHeight = 67.sp))
                 Text(pages[page].second, Modifier.padding(top = 14.dp), color = posters[page].ink, style = MaterialTheme.typography.titleMedium)
             }
         }

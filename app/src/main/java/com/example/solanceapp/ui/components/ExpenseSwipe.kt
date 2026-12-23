@@ -148,7 +148,8 @@ fun ExpenseSwipe(transaction: Transaction, remaining: Double, modifier: Modifier
             detectHorizontalDragGestures(
                 onDragStart = { settling[0]?.cancel() },
                 onDragEnd = {
-                    if (offset.floatValue >= trigger) pay() else if (offset.floatValue <= -trigger) delete()
+                    // Pudo pagarse por otro lado mientras se deslizaba.
+                    if (offset.floatValue >= trigger) { if (payable) pay() } else if (offset.floatValue <= -trigger) delete()
                     settle()
                 },
                 // Si Android interrumpe el gesto, nadie soltó la fila: solo regresa.

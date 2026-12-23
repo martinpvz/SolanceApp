@@ -88,7 +88,9 @@ class FutureViewModel @Inject constructor(
 
     private fun simulate(data: Data, input: SimulationInput): Simulation? {
         val card = data.cards.firstOrNull { it.id == input.cardId } ?: return null
-        val amount = input.amount.toDoubleOrNull()?.takeIf(MoneyMath::isValidPositiveMajor) ?: return null
+        val amount = input.amount.toDoubleOrNull()?.takeIf(MoneyMath::isValidPositiveMajor)
+            // Menos de un centavo por mes no se puede diferir.
+            ?.takeIf { MoneyMath.toMinor(it) >= input.months } ?: return null
         val purchase = Transaction(
             id = SIMULATED, cardId = card.id, description = "Simulación", amount = amount, date = System.currentTimeMillis(),
             isInstallment = true, installmentMonths = input.months, installmentMonthlyAmount = MoneyMath.installmentAmount(amount, input.months, 1),

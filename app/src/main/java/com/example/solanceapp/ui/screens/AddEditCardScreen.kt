@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.cardSwatch
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -9,12 +10,8 @@ import com.example.solanceapp.ui.components.ColorScreen
 import com.example.solanceapp.ui.components.litTone
 import com.example.solanceapp.ui.components.toneInk
 import com.example.solanceapp.ui.components.cardColor
-import com.example.solanceapp.ui.theme.SolMotion
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.animateColorAsState
-import com.example.solanceapp.ui.components.cardFace
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -91,7 +88,7 @@ fun AddEditCardScreen(
     val gutter = Modifier.padding(horizontal = 16.dp)
     val chips = PaddingValues(horizontal = 16.dp)
     // La pantalla se pinta del color que se va eligiendo.
-    val fill by animateColorAsState(cardColor(state.customGradientId), tween(SolMotion.LONG), label = "cardFill")
+    val fill = cardColor(state.customGradientId)
     val tone = remember(fill) { CardTone.of(fill) }
 
     Box(Modifier.fillMaxSize()) {
@@ -170,7 +167,7 @@ private fun ColorPicker(selected: String?, onSelect: (String?) -> Unit) {
                     .selectable(active, role = Role.RadioButton) { onSelect(id) }
                     .semantics { contentDescription = "Color $name" }
                     .border(3.dp, if (active) toneInk else Color.Transparent, CircleShape)
-                    .padding(6.dp).clip(CircleShape).cardFace(id).border(2.dp, Color.White.copy(alpha = .5f), CircleShape),
+                    .padding(6.dp).clip(CircleShape).cardSwatch(id).border(2.dp, Color.White.copy(alpha = .5f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (active) Icon(SolIcons.Check, null, Modifier.size(22.dp), tint = litTone(cardColor(id)).ink)

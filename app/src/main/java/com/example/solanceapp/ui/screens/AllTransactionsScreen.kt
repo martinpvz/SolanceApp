@@ -120,7 +120,7 @@ fun AllTransactionsScreen(
     var searching by rememberSaveable { mutableStateOf(autoFocusSearch) }
     // Nada registrado todavía: la pantalla entera es del sol.
     val empty = !payments && !state.isLoading && state.error == null && state.allTransactions.isEmpty() && state.allPayments.isEmpty()
-    if (empty) StatusBarOver(emptyField)
+    if (empty) StatusBarOver(emptyField, emptyField)
 
     Column(
         Modifier.fillMaxSize().background(if (empty) emptyField else SolanceDesign.bg)
@@ -169,11 +169,11 @@ fun AllTransactionsScreen(
                 icon = SolIcons.NoResults, actionLabel = "Limpiar filtros", onAction = viewModel::clearFilters)
             payments && state.filteredPayments.isEmpty() -> MessageState(
                 "Aún no hay pagos", "Los abonos a todas tus tarjetas aparecerán aquí.", icon = SolIcons.Payment)
-            payments -> PaymentList(state, onEditPayment, viewModel::updateFilters)
+            payments -> PaymentList(state, !showBack, onEditPayment, viewModel::updateFilters)
             state.filteredTransactions.isEmpty() -> MessageState(
                 "Aún no hay movimientos", "Tus compras aparecerán aquí cuando las registres.",
                 icon = SolIcons.Movements)
-            else -> TransactionList(state, onViewTransactionDetail, viewModel::updateFilters)
+            else -> TransactionList(state, !showBack, onViewTransactionDetail, viewModel::updateFilters)
         }
     }
 
@@ -200,10 +200,10 @@ private fun <T> group(items: List<T>, sort: SortOption, date: (T) -> Long, amoun
 }
 
 @Composable
-private fun movementsPadding() = PaddingValues(bottom = SolanceDesign.tabBarSpace + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+private fun movementsPadding(tab: Boolean) = PaddingValues(bottom = (if (tab) SolanceDesign.tabBarSpace else 28.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
 
 @Composable
-private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long) -> Unit, onFilters: (AllTransactionFilters) -> Unit) {
+private fun TransactionList(state: AllTransactionsUiState, tab: Boolean, onClick: (Long, Long) -> Unit, onFilters: (AllTransactionFilters) -> Unit) {
     val items = state.filteredTransactions
     val today = LocalDate.now()
     // El mosaico cuenta la semana completa: con una búsqueda o un filtro diría otra cosa.
@@ -212,7 +212,7 @@ private fun TransactionList(state: AllTransactionsUiState, onClick: (Long, Long)
     // Lo que ya se ve en el mosaico no se repite abajo; el total de cada mes sí lo cuenta.
     val tiled = remember(week) { week.take(MOSAIC).mapTo(HashSet()) { it.transaction.id } }
     val groups = remember(items, state.filters.sortBy) { group(items, state.filters.sortBy, { it.transaction.date }, { it.transaction.amount }) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = movementsPadding()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = movementsPadding(tab)) {
         item(key = "hero") {
             val total = "Total de " + if (items.size == 1) "1 compra" else "${items.size} compras"
             if (week.isEmpty()) MovementsHero(null, state.totalAmount, total, state.refundedTotal)
@@ -360,11 +360,11 @@ private fun MonthHeader(month: YearMonth?, total: Double, today: LocalDate, modi
 
 /** Los pagos de todas las tarjetas, agrupados igual que las compras. */
 @Composable
-private fun PaymentList(state: AllTransactionsUiState, onEdit: (Long, Long) -> Unit, onFilters: (AllTransactionFilters) -> Unit) {
+private fun PaymentList(state: AllTransactionsUiState, tab: Boolean, onEdit: (Long, Long) -> Unit, onFilters: (AllTransactionFilters) -> Unit) {
     val items = state.filteredPayments
     val groups = remember(items, state.filters.sortBy) { group(items, state.filters.sortBy, { it.payment.date }, { if (it.payment.isPayment) it.payment.amount else 0.0 }) }
     val today = LocalDate.now()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = movementsPadding()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = movementsPadding(tab)) {
         item(key = "hero") {
             MovementsHero(null, state.paymentsTotal, if (state.paymentCount == 1) "Total de 1 pago" else "Total de ${state.paymentCount} pagos", 0.0)
             Box(Modifier.padding(horizontal = 24.dp)) { RefundsNote(state.creditsTotal) }

@@ -101,7 +101,6 @@ import com.example.solanceapp.ui.theme.screenInsets
 import com.example.solanceapp.utils.BankPurchaseParser
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.NotificationAccess
-import com.example.solanceapp.utils.ParsedBankPurchase
 import com.example.solanceapp.utils.tryStart
 import com.example.solanceapp.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
@@ -343,7 +342,7 @@ private fun ProfileTile(name: String, email: String, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().springTap(onClickLabel = "Editar perfil", onClick = onClick).clip(TileShape).background(field).height(184.dp)) {
         SunFace(SunMood.UP, Modifier.align(Alignment.BottomEnd).requiredSize(176.dp).graphicsLayer { translationX = 34.dp.toPx(); translationY = 38.dp.toPx(); rotationZ = -10f })
         Column(Modifier.fillMaxHeight().padding(22.dp).fillMaxWidth(.6f), verticalArrangement = Arrangement.SpaceBetween) {
-            Text(name.ifBlank { "Agrega tu nombre" }, color = solBrand.pop, style = MaterialTheme.typography.displaySmall.copy(fontSize = 50.sp, lineHeight = 46.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(name.ifBlank { "Agrega tu nombre" }, color = solBrand.pop, style = MaterialTheme.typography.displaySmall.copy(fontSize = 50.sp, lineHeight = 49.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(email.ifBlank { "Tus datos personales" }, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -413,10 +412,11 @@ private fun PasswordField(label: String, value: String, error: String?, onChange
 
 @Composable
 private fun DetectionTestSheet(onDismiss: () -> Unit) {
-    var title by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
-    var checked by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<ParsedBankPurchase?>(null) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var body by rememberSaveable { mutableStateOf("") }
+    var checked by rememberSaveable { mutableStateOf(false) }
+    // Cambiar el texto quita el resultado, así que siempre corresponde a lo que se ve.
+    val result = remember(checked) { if (checked) BankPurchaseParser.parse(title, body) ?: BankPurchaseParser.parseWallet(title, body) else null }
     SolSheet("Probar con un texto", onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Pega el texto de un aviso de tu banco para ver qué entiende Solance. No se guarda nada.",
@@ -434,7 +434,7 @@ private fun DetectionTestSheet(onDismiss: () -> Unit) {
                     }
                 }
             }
-            BigButton("Probar", { result = BankPurchaseParser.parse(title, body) ?: BankPurchaseParser.parseWallet(title, body); checked = true },
+            BigButton("Probar", { checked = true },
                 Modifier.fillMaxWidth(), enabled = body.isNotBlank())
         }
     }

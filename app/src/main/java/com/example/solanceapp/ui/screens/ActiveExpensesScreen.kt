@@ -142,7 +142,7 @@ internal fun ActiveExpensesContent(
     val list = rememberLazyListState()
     val field = fieldColor
     val pop = solBrand.pop
-    StatusBarOver(field)
+    StatusBarOver(field, field)
     CompositionLocalProvider(LocalTone provides CardTone(field, Color.White)) {
         Column(Modifier.fillMaxSize().background(field).screenInsets()) {
             SolTopBar("Todos tus gastos activos", onBack)

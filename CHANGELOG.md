@@ -1,5 +1,35 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.5.1 (23 de diciembre, 2026)
+
+### Cálculos
+- Dos devoluciones del mismo día sobre la misma compra se ven como dos renglones en el estado de cuenta. Antes la segunda desaparecía de la lista.
+- Una devolución en una compra a meses cancela las últimas mensualidades. Antes el registro interno la aplicaba a las primeras y la contaba como pago adelantado.
+- Las alertas de subida de precio encuentran bien el cobro anterior de lo que se cobra el día 31.
+- Pagar desde su fila una compra con fecha futura ya no da error: todavía no se debe.
+- Marcar todos los renglones del estado de cuenta pide volver a darlo por revisado.
+- Al quitar la anualidad de una tarjeta se olvida también el gasto para evitarla. Un importe en otra moneda sin su moneda no se guarda.
+- El simulador ya no muestra «$0.00 al mes», y «La mitad» no aparece si solo debes un centavo.
+- En el PDF, el título «Movimientos» no se queda solo al pie de la hoja.
+
+### Lectura
+- Las marcas de arriba de cada tarjeta se leen sobre cualquier zona de su textura, y las series secundarias de las gráficas se distinguen mejor.
+- Los iconos de Android de arriba y de abajo toman el color que se lee sobre cada pantalla.
+- Los títulos de varias líneas tienen más aire para que las letras no toquen los acentos.
+- Con letra grande o en un teléfono chico, el monto y el teclado dejan ver lo demás.
+- Los centavos ya no aparecen y desaparecen mientras un monto cuenta.
+
+### Teléfono acostado y al girar
+- Al pagar o agregar una compra, el teclado se pone al lado del formulario.
+- Inicio respeta la cámara y los botones de Android que quedan a los lados.
+- Girar el teléfono conserva los filtros a medio elegir, el mes que ibas a exportar, la prueba de avisos y la celebración.
+
+### Detalles
+- Deslizar otra vez mientras se confirma un pago no lo repite.
+- Una compra devuelta por completo ya no ofrece cobrársela a alguien.
+- En el bloqueo, el error va en un recuadro y el botón de ajustes ya no lleva una huella.
+- Los colores para elegir en una tarjeta usan muestras pequeñas en lugar de la textura completa, y las gráficas, el sol y los cambios de color trabajan menos en cada cuadro.
+
 ## Versión 2.5.0 (23 de diciembre, 2026)
 
 ### Diseño nuevo en toda la app

@@ -1,5 +1,11 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import android.graphics.BitmapFactory
+import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
@@ -68,8 +74,26 @@ internal fun Modifier.cardFace(gradientId: String?, fill: Color = cardColor(grad
     val texture = CardColorPalette.texture(gradientId)
     // La textura cromada, multiplicada por el color, da reflejos del mismo tono.
     return background(fill).paint(painterResource(texture ?: R.drawable.holo_chrome), contentScale = ContentScale.Crop,
-        colorFilter = if (texture == null) remember(fill) { ColorFilter.tint(lerp(fill, Color.White, .12f), BlendMode.Modulate) } else null)
+        colorFilter = if (texture == null) remember(fill) { metal(fill) } else null)
 }
+
+/** Muestras de textura para los círculos de color: se leen una vez y ocupan muy poco. */
+private val swatches = ConcurrentHashMap<Int, ImageBitmap>()
+
+/** La misma cara de la tarjeta en un círculo pequeño, sin cargar la textura completa por cada color. */
+@Composable
+internal fun Modifier.cardSwatch(gradientId: String?): Modifier {
+    val fill = cardColor(gradientId)
+    val texture = CardColorPalette.texture(gradientId)
+    val resources = LocalContext.current.resources
+    val id = texture ?: R.drawable.holo_chrome
+    val painter = remember(id) {
+        BitmapPainter(swatches.getOrPut(id) { BitmapFactory.decodeResource(resources, id, BitmapFactory.Options().apply { inSampleSize = 4; inScaled = false }).asImageBitmap() })
+    }
+    return background(fill).paint(painter, contentScale = ContentScale.Crop, colorFilter = if (texture == null) remember(fill) { metal(fill) } else null)
+}
+
+private fun metal(fill: Color) = ColorFilter.tint(lerp(fill, Color.White, .12f), BlendMode.Modulate)
 
 /**
  * Tarjeta de crédito: solo lo que dice una tarjeta de verdad. Los montos van fuera, enormes.
@@ -106,7 +130,7 @@ private fun CardFront(cardWithStats: CardWithStats, modifier: Modifier, tilt: ()
             }
             .clip(CardShape)
             .cardFace(card.customGradientId, fill)
-            .cardFinish(tilt)
+            .cardFinish(tilt, top)
             .border(2.dp, Color.White.copy(alpha = .5f), CardShape)
             .padding(horizontal = 22.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -129,8 +153,13 @@ private fun CardFront(cardWithStats: CardWithStats, modifier: Modifier, tilt: ()
 
 private val CardShape = RoundedCornerShape(30.dp)
 
-/** Reflejo que se desplaza con la inclinación y la sombra que deja leer lo escrito abajo. */
-private fun Modifier.cardFinish(tilt: () -> Offset) = drawWithCache {
+/**
+ * Reflejo que se desplaza con la inclinación, la sombra que deja leer lo escrito abajo y una luz arriba para que
+ * las marcas de color [ink] no se pierdan en las zonas oscuras de la textura (o claras, si la tinta es blanca).
+ */
+private fun Modifier.cardFinish(tilt: () -> Offset, ink: Color) = drawWithCache {
+    val light = if (ink == Color.White) Color(0xFF1A0420) else Color.White
+    val veil = Brush.verticalGradient(0f to light.copy(alpha = .42f), .3f to light.copy(alpha = .38f), .52f to light.copy(alpha = 0f))
     val shade = Brush.verticalGradient(.45f to Color.Transparent, 1f to Color(0xE61A0420))
     // El reflejo es siempre el mismo y solo se recorre: no hace falta crearlo en cada cuadro.
     val gloss = Brush.linearGradient(
@@ -155,6 +184,7 @@ private fun Modifier.cardFinish(tilt: () -> Offset) = drawWithCache {
             drawRect(gloss, Offset(-x, 0f))
             drawRect(hologram, Offset(-x, 0f), blendMode = BlendMode.Plus)
         }
+        drawRect(veil)
         drawRect(shade)
         drawContent()
     }

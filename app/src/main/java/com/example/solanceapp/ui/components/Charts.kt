@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.stateDescription
 import com.example.solanceapp.ui.theme.SolLilac
@@ -85,9 +87,10 @@ fun PaceChart(
     val max = maxOf(current.maxOfOrNull { it.amount } ?: 0.0, previous.maxOfOrNull { it.amount } ?: 0.0).coerceAtLeast(1.0)
     val progress = rememberChartProgress(current)
     var scrubbed by remember(current) { mutableStateOf<Int?>(null) }
-    val day = scrubbed ?: (current.size - 1).coerceAtLeast(0)
+    val today = (current.size - 1).coerceAtLeast(0)
+    val day = scrubbed ?: today
     val line = toneAccent
-    val neutral = LocalTone.current?.ink?.copy(alpha = .55f) ?: SolanceDesign.chartNeutral
+    val neutral = LocalTone.current?.ink?.copy(alpha = .62f) ?: SolanceDesign.chartNeutral
     val grid = toneInk.copy(alpha = .12f)
     val surface = LocalTone.current?.fill ?: SolanceDesign.bg
 
@@ -106,7 +109,7 @@ fun PaceChart(
         }
         val description = "Gasto acumulado: ${money(current.lastOrNull()?.amount ?: 0.0)} al día ${current.size}. " +
             "Mes anterior completo: ${money(previous.lastOrNull()?.amount ?: 0.0)}."
-        Canvas(
+        Spacer(
             Modifier.fillMaxWidth().height(170.dp)
                 .semantics { contentDescription = description }
                 .pointerInput(days) {
@@ -125,46 +128,51 @@ fun PaceChart(
                         change.consume()
                         scrubbed = (change.position.x / size.width * days).toInt().coerceIn(0, days - 1)
                     }
-                },
-        ) {
-            val top = 8.dp.toPx()
-            val h = size.height - top - 2.dp.toPx()
-            fun point(index: Int, amount: Double) =
-                Offset(size.width * (index + 0.5f) / days, top + h * (1f - (amount / max).toFloat()))
-            repeat(3) { i ->
-                val y = top + h * i / 2f
-                drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-            }
-            fun path(points: List<ConsumptionBucket>) = Path().apply {
-                points.forEachIndexed { i, p -> point(i, p.amount).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
-            }
-            clipRect(right = size.width * progress.value) {
-                if (previous.isNotEmpty()) drawPath(
-                    path(previous), neutral,
-                    style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))),
-                )
-                if (current.isNotEmpty()) {
+                }
+                // Los trazos se arman una vez; al animar o recorrer con el dedo solo se vuelven a pintar.
+                .drawWithCache {
+                    val top = 8.dp.toPx()
+                    val h = size.height - top - 2.dp.toPx()
+                    fun point(index: Int, amount: Double) = Offset(size.width * (index + 0.5f) / days, top + h * (1f - (amount / max).toFloat()))
+                    fun path(points: List<ConsumptionBucket>) = Path().apply {
+                        points.forEachIndexed { i, p -> point(i, p.amount).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
+                    }
+                    val before = path(previous)
                     val trace = path(current)
                     val area = Path().apply {
+                        if (current.isEmpty()) return@apply
                         addPath(trace)
                         lineTo(point(current.lastIndex, 0.0).x, top + h)
                         lineTo(point(0, 0.0).x, top + h)
                         close()
                     }
-                    drawPath(area, Brush.verticalGradient(listOf(line.copy(alpha = .28f), Color.Transparent), top, top + h))
-                    drawPath(trace, line, style = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                }
-            }
-            if (scrubbed != null) {
-                val x = size.width * (day + 0.5f) / days
-                drawLine(neutral, Offset(x, top), Offset(x, top + h), 1.dp.toPx())
-            }
-            current.getOrNull(day)?.takeIf { progress.value > 0.95f || scrubbed != null }?.let {
-                val p = point(day, it.amount)
-                drawCircle(surface, 7.dp.toPx(), p)
-                drawCircle(line, 5.dp.toPx(), p)
-            }
-        }
+                    val shade = Brush.verticalGradient(listOf(line.copy(alpha = .28f), Color.Transparent), top, top + h)
+                    val dashes = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())))
+                    val solid = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    onDrawBehind {
+                        repeat(3) { i ->
+                            val y = top + h * i / 2f
+                            drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                        }
+                        clipRect(right = size.width * progress.value) {
+                            drawPath(before, neutral, style = dashes)
+                            drawPath(area, shade)
+                            drawPath(trace, line, style = solid)
+                        }
+                        val chosen = scrubbed
+                        val shown = chosen ?: today
+                        if (chosen != null) {
+                            val x = size.width * (shown + 0.5f) / days
+                            drawLine(neutral, Offset(x, top), Offset(x, top + h), 1.dp.toPx())
+                        }
+                        current.getOrNull(shown)?.takeIf { progress.value > 0.95f || chosen != null }?.let {
+                            val p = point(shown, it.amount)
+                            drawCircle(surface, 7.dp.toPx(), p)
+                            drawCircle(line, 5.dp.toPx(), p)
+                        }
+                    }
+                },
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf("Día 1", "${days / 2}", "$days").forEach {
                 Text(it, color = toneSoft, style = MaterialTheme.typography.labelSmall)
@@ -180,7 +188,7 @@ fun MonthlyChart(series: List<MonthlyActivity>, modifier: Modifier = Modifier, m
     val max = series.maxOfOrNull { maxOf(it.purchases, it.payments) }?.coerceAtLeast(1.0) ?: 1.0
     val progress = rememberChartProgress(series.size)
     val purchase = toneAccent
-    val payment = LocalTone.current?.ink?.copy(alpha = .4f) ?: SolanceDesign.chartNeutral
+    val payment = LocalTone.current?.ink?.copy(alpha = .55f) ?: SolanceDesign.chartNeutral
     val current = series.getOrNull(selected)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -211,6 +219,7 @@ fun MonthlyChart(series: List<MonthlyActivity>, modifier: Modifier = Modifier, m
                         .padding(horizontal = 3.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    val shape = remember { Path() }
                     Canvas(Modifier.weight(1f).widthIn(max = 34.dp).fillMaxWidth()) {
                         val gap = 2.dp.toPx()
                         val w = (size.width - gap) / 2
@@ -221,13 +230,14 @@ fun MonthlyChart(series: List<MonthlyActivity>, modifier: Modifier = Modifier, m
                                 val height = bar.coerceAtLeast(3.dp.toPx())
                                 val x = i * (w + gap)
                                 // Solo se redondea el extremo del dato; la base queda recta.
-                                drawPath(Path().apply {
+                                drawPath(shape.apply {
+                                    rewind()
                                     addRoundRect(androidx.compose.ui.geometry.RoundRect(
                                         x, size.height - height, x + w, size.height,
                                         topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(r),
                                         topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(r),
                                     ))
-                                }, color, alpha = if (active) 1f else .72f)
+                                }, color, alpha = if (active || i == 1) 1f else .78f)
                             }
                         }
                     }

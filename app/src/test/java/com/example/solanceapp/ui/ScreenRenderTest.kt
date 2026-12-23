@@ -1,5 +1,10 @@
 package com.example.solanceapp.ui
 
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.performScrollTo
+import com.example.solanceapp.ui.screens.FilterBottomSheet
+import com.example.solanceapp.viewmodel.AllTransactionFilters
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -534,3 +539,75 @@ class BrandRenderTest : ScreenRenderer() {
         show(dark = false) { HomeScreen(vm, {}, {}) }; capture("home_repeated")
     }
 }
+
+/** Teléfono acostado y letra al doble: nada truena, y lo que hace falta para terminar sigue a la vista. */
+class TightRenderTest : ScreenRenderer() {
+    private fun home() = CardsViewModel(repository, preferences, mockk(relaxed = true))
+    private fun pay() = AddPaymentViewModel(repository, handle("cardId" to 1L))
+
+    @Test @Config(qualifiers = LANDSCAPE) fun landscapeHome() {
+        val vm = home(); show(dark = false) { MainScaffold(MainTab.HOME, {}) { HomeScreen(vm, {}, {}) } }; capture("land_home")
+    }
+
+    @Test @Config(qualifiers = LANDSCAPE) fun landscapeAnalysis() {
+        val vm = home(); show(dark = false) { AnalysisScreen(vm, {}, {}) }; capture("land_analysis")
+    }
+
+    /** Dentro de una ventana queda todavía menos alto. */
+    @Test @Config(qualifiers = "w640dp-h260dp-land-xhdpi") fun landscapeOverview() {
+        val vm = home(); show(dark = false) { HomeScreen(vm, {}, {}) }
+        compose.onNodeWithText("Debes en total", substring = true).performClick(); settle(); capture("land_overview")
+        compose.onNodeWithText("Panorama financiero").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = LANDSCAPE) fun landscapePay() {
+        val vm = pay(); show(dark = false) { AddPaymentScreen(vm, {}) }; capture("land_pay")
+        compose.onNodeWithContentDescription("Registrar pago").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Tecla 1").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Monto: ${'$'}1 pesos").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = LANDSCAPE) fun landscapeCelebration() {
+        show { Celebration("¡En ceros!", "Pagaste ${'$'}2,867.25.", CardTone.of(cardColor("blue_electric")), {}, {}) }; capture("land_celebration")
+        compose.onNodeWithText("Qué paz").assertIsDisplayed()
+    }
+
+    @Test @Config(fontScale = 2f) fun hugeTextPay() {
+        val vm = pay(); show(dark = false) { AddPaymentScreen(vm, {}) }; capture("huge_pay")
+        compose.onNodeWithContentDescription("Registrar pago").assertIsDisplayed()
+        compose.onNodeWithText("Debes", substring = true).assertIsDisplayed()
+    }
+
+    @Test @Config(fontScale = 2f) fun hugeTextHome() {
+        val vm = home(); show(dark = false) { MainScaffold(MainTab.HOME, {}) { HomeScreen(vm, {}, {}) } }; capture("huge_home")
+    }
+
+    @Test fun lockProblem() {
+        show(dark = false) { BiometricLockScreen({}, "Este teléfono no tiene PIN, patrón ni huella. Ponle uno para volver a entrar.", "Abrir ajustes del teléfono", canUnlock = false) }
+        capture("lock_problem")
+    }
+
+    /** Girar el teléfono con los filtros a medio elegir no los borra. */
+    @Test fun filtersSurviveRotation() {
+        val tester = StateRestorationTester(compose)
+        tester.setContent { SolanceAppTheme(darkTheme = true) { FilterBottomSheet(AllTransactionFilters(), SampleData.cards, listOf("Transporte", "Salud"), {}) } }
+        settle()
+        compose.onNodeWithText("Transporte").performScrollTo().performClick()
+        tester.emulateSavedInstanceStateRestore()
+        settle()
+        compose.onNodeWithText("Transporte").assertIsSelected()
+    }
+
+    /** Un peso no es lo mismo que la mitad de un centavo. */
+    @Test fun oneCentHasNoHalf() {
+        every { repository.getAllTransactions() } returns flowOf(emptyList())
+        every { repository.getTransactionsByCard(1) } returns flowOf(listOf(SampleData.transactions[0].copy(id = 1, cardId = 1, amount = 0.01, isInstallment = false, installmentMonths = 0)))
+        every { repository.getPaymentsByCard(1) } returns flowOf(emptyList())
+        io.mockk.coEvery { repository.calculateCardFinancialSnapshot(any(), any()) } returns
+            com.example.solanceapp.utils.FinanceCalculator.calculate(SampleData.cards[0], listOf(SampleData.transactions[0].copy(id = 1, cardId = 1, amount = 0.01, isInstallment = false, installmentMonths = 0)), emptyList())
+        val vm = pay(); show { AddPaymentScreen(vm, {}) }
+        compose.onNodeWithText("La mitad").assertDoesNotExist()
+    }
+}
+
+private const val LANDSCAPE = "w891dp-h411dp-land-xhdpi"

@@ -1,10 +1,10 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.example.solanceapp.data.model.CreditCard
@@ -28,7 +28,7 @@ fun FilterBottomSheet(
     availableTags: List<String> = emptyList(),
     hasReceivables: Boolean = false,
 ) {
-    var draft by remember { mutableStateOf(currentFilters) }
+    var draft by rememberSaveable { mutableStateOf(currentFilters) }
 
     SolSheet(title = "Filtrar movimientos", onDismiss = onDismiss) {
         ChipGroup("Período") {

@@ -117,7 +117,7 @@ class StatementViewModel @Inject constructor(
     }
 
     fun checkAll() {
-        _uiState.update { it.copy(checked = it.review?.lines?.map { line -> line.key }.orEmpty().toSet()) }
+        _uiState.update { it.copy(checked = it.review?.lines?.map { line -> line.key }.orEmpty().toSet(), finished = false) }
         save()
     }
 

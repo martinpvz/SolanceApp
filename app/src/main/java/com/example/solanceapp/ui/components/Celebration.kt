@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui.components
 
+import kotlin.math.hypot
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.layout.Spacer
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -8,7 +11,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -49,13 +52,16 @@ import kotlinx.coroutines.launch
 @Composable
 fun Celebration(title: String, message: String, tone: CardTone, onDone: () -> Unit, onUndo: (() -> Unit)?) {
     BackHandler(onBack = onDone)
-    StatusBarOver(tone.fill)
+    StatusBarOver(tone.fill, tone.fill)
     val haptics = LocalHapticFeedback.current
+    // Con el teléfono acostado el título cede lugar al sol.
+    val low = LocalConfiguration.current.screenHeightDp < 480
     val still = animationsDisabled()
     val enter = remember { Animatable(if (still) 1f else 0f) }
     val glasses = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (still) return@LaunchedEffect
         launch { enter.animateTo(1f, spring(.5f, 170f)) }
         glasses.animateTo(1f, tween(460, delayMillis = 520))
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -66,13 +72,14 @@ fun Celebration(title: String, message: String, tone: CardTone, onDone: () -> Un
         Modifier.fillMaxSize().background(tone.fill)
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
     ) {
-        val ray = remember { Path() }
-        Canvas(Modifier.fillMaxSize()) {
+        val pale = tone.pale(.26f)
+        Spacer(Modifier.fillMaxSize().drawWithCache {
+            // Se arma de nuevo si cambia el tamaño, y alcanza la esquina más lejana en cualquier orientación.
             val center = Offset(size.width / 2, size.height * .36f)
-            val reach = size.height
-            if (ray.isEmpty) ray.apply { moveTo(center.x, center.y); lineTo(center.x - reach * .085f, center.y - reach); lineTo(center.x + reach * .085f, center.y - reach); close() }
-            repeat(12) { rotate(it * 30f + 15f + turn, center) { drawPath(ray, tone.pale(.26f)) } }
-        }
+            val reach = hypot(size.width / 2, size.height)
+            val ray = Path().apply { moveTo(center.x, center.y); lineTo(center.x - reach * .085f, center.y - reach); lineTo(center.x + reach * .085f, center.y - reach); close() }
+            onDrawBehind { repeat(12) { rotate(it * 30f + 15f + turn, center) { drawPath(ray, pale) } } }
+        })
         Confetti()
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
@@ -81,7 +88,7 @@ fun Celebration(title: String, message: String, tone: CardTone, onDone: () -> Un
                 }, glasses = { glasses.value })
             }
             Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(title, Modifier.shrinkToFit(), color = tone.ink, style = MaterialTheme.typography.displayLarge.copy(fontSize = 136.sp, lineHeight = 122.sp), maxLines = 1, softWrap = false)
+                Text(title, Modifier.shrinkToFit(), color = tone.ink, style = MaterialTheme.typography.displayLarge.copy(fontSize = if (low) 84.sp else 136.sp, lineHeight = if (low) 78.sp else 122.sp), maxLines = 1, softWrap = false)
                 Text(message, Modifier.padding(top = 6.dp, bottom = 28.dp), color = tone.ink, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp), textAlign = TextAlign.Center)
             }
             BigButton("Qué paz", onDone, Modifier.fillMaxWidth(), color = tone.ink, ink = tone.fill)

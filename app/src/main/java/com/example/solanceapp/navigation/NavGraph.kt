@@ -1,5 +1,6 @@
 package com.example.solanceapp.navigation
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.solanceapp.ui.components.LocalHolderName
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -273,7 +274,7 @@ fun SolanceNavGraph(
                     }
 
                     screen(Screen.Analysis.route) {
-                        var exporting by remember { mutableStateOf<YearMonth?>(null) }
+                        var exporting by rememberSaveable { mutableStateOf<YearMonth?>(null) }
                         val plan by planning.uiState.collectAsStateWithLifecycle()
                         AnalysisScreen(
                             viewModel = hiltViewModel<CardsViewModel>(),

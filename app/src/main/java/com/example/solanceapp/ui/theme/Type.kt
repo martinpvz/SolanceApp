@@ -59,8 +59,8 @@ private fun style(weight: FontWeight, size: Int, line: Int, spacing: TextUnit = 
 
 val Typography = Typography(
     displayLarge = display(112, 98),
-    displayMedium = display(76, 68),
-    displaySmall = display(56, 52),
+    displayMedium = display(76, 75),
+    displaySmall = display(56, 55),
     headlineLarge = display(42, 42),
     headlineMedium = display(34, 35),
     headlineSmall = display(28, 30),

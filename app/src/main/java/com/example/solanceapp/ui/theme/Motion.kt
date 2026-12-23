@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.MeasureResult
@@ -86,6 +89,13 @@ fun Modifier.appear(index: Int = 0, list: LazyListState? = null): Modifier = com
         alpha = progress.value
         translationY = (1f - progress.value) * 22.dp.toPx()
     }
+}
+
+/** Fondo que pasa de un color a otro. Solo se vuelve a dibujar: la pantalla no se compone en cada cuadro. */
+@Composable
+fun Modifier.fadingBackground(color: Color): Modifier {
+    val shown = animateColorAsState(color, tween(SolMotion.MEDIUM), label = "field")
+    return drawBehind { drawRect(shown.value) }
 }
 
 /** Avance de 0 a 1 para dibujar gráficas. Se repite cuando cambia [key], no al volver a pasar por la gráfica. */
@@ -195,6 +205,8 @@ fun rememberDeviceTilt(enabled: Boolean = true): State<Offset> {
     val owner = LocalLifecycleOwner.current
     val tilt = remember { mutableStateOf(Offset.Zero) }
     DisposableEffect(context, owner, enabled) {
+        // Sin sensor la pieza queda derecha, no en la última inclinación.
+        if (!enabled) tilt.value = Offset.Zero
         val animationsOff = Settings.Global.getFloat(
             context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
         ) == 0f

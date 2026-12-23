@@ -114,6 +114,9 @@ class FeatureViewModelsTest {
         assertEquals(500.0, saved.last().bankTotal!!, 0.0)
         assertEquals(setOf("t1"), saved.last().checkedKeys)
         assertNotNull(saved.last().finishedAt)
+        // Marcar todo es otro cambio: hay que volver a darlo por terminado.
+        vm.checkAll()
+        assertFalse(vm.uiState.value.finished)
 
         // Al volver se recupera lo guardado; un renglón que ya no existe no cuenta.
         stub(listOf(card), listOf(Transaction(1, 1, "Súper", 500.0, date = inside)), checks = listOf(saved.last().copy(checked = "t1 t2")))

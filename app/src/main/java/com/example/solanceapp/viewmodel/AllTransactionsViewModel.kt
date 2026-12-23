@@ -46,7 +46,7 @@ data class AllTransactionFilters(
     val selectedTag: String? = null,
     /** Solo lo que falta por cobrar. */
     val receivable: Boolean = false,
-)
+) : java.io.Serializable
 
 data class TransactionWithCard(
     val transaction: Transaction,

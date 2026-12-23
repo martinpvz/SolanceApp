@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,10 +66,13 @@ fun MessageDialog(title: String, message: String, onDismiss: () -> Unit) =
 
 /** Una ventana aparte no hereda el color de los iconos de Android: sin esto quedan claros sobre claro. */
 @Composable
-internal fun DialogSystemBars() {
+internal fun DialogSystemBars(
+    /** Color de la ventana detrás de los iconos, si no es el fondo del tema. */
+    background: Color = SolanceDesign.bg,
+) {
     val view = LocalView.current
     val window = (view.parent as? DialogWindowProvider)?.window ?: return
-    val light = !SolanceDesign.isDark
+    val light = background.luminance() > .3f
     SideEffect {
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = light

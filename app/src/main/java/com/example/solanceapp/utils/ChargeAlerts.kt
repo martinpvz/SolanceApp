@@ -3,7 +3,6 @@ package com.example.solanceapp.utils
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.DetectedPurchase
 import com.example.solanceapp.data.model.RecurringExpense
-import com.example.solanceapp.data.model.RecurringFrequency
 import com.example.solanceapp.data.model.Transaction
 import java.time.Instant
 import java.time.LocalDate
@@ -28,7 +27,7 @@ object PriceWatch {
         ignored: Set<String> = emptySet(), zone: ZoneId = ZoneId.systemDefault(), confirmed: Set<Long> = emptySet(),
     ): List<PriceRise> = recurring.filter { it.active }.mapNotNull { expense ->
         val next = LocalDate.ofEpochDay(expense.nextDate)
-        listOf(next, previous(next, expense)).firstNotNullOfOrNull { charge(expense, recurring, transactions, pending, it, zone, confirmed) }
+        listOf(next, RecurringPlanner.previous(next, expense.frequency, expense.anchorDay)).firstNotNullOfOrNull { charge(expense, recurring, transactions, pending, it, zone, confirmed) }
             ?.takeIf { it.key !in ignored }
     }
 
@@ -57,13 +56,6 @@ object PriceWatch {
         val notice = notices.filter { raised(it.amount) }.maxByOrNull { it.postedAt }
         val purchase = purchases.filter { raised(it.amount) }.maxByOrNull { it.date }
         return (notice?.amount ?: purchase?.amount)?.let { PriceRise(expense, it, notice) }
-    }
-
-    private fun previous(next: LocalDate, expense: RecurringExpense): LocalDate = when (expense.frequency) {
-        RecurringFrequency.WEEKLY -> next.minusWeeks(1)
-        RecurringFrequency.MONTHLY -> next.minusMonths(1)
-        RecurringFrequency.BIMONTHLY -> next.minusMonths(2)
-        RecurringFrequency.YEARLY -> next.minusYears(1)
     }
 }
 

@@ -246,7 +246,7 @@ fun SolanceApp(
                     if (noScreenLock) activity.tryStart(Intent(Settings.ACTION_SECURITY_SETTINGS), Intent(Settings.ACTION_SETTINGS))
                     // Al volver de Ajustes se pregunta solo.
                     else authenticate()
-                }, error, if (noScreenLock) "Abrir ajustes del teléfono" else "Desbloquear",
+                }, error, if (noScreenLock) "Abrir ajustes del teléfono" else "Desbloquear", canUnlock = !noScreenLock,
             )
             Gate.ONBOARDING -> OnboardingScreen { scope.launch { preferencesRepository.setOnboardingSeen(true) } }
             Gate.OPEN -> saved.SaveableStateProvider("app") {

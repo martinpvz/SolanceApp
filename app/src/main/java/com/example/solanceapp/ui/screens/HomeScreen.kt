@@ -1,5 +1,11 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.animationsDisabled
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import com.example.solanceapp.ui.components.PillButton
 import com.example.solanceapp.ui.components.roundMoney
 import androidx.compose.ui.text.font.FontWeight
@@ -216,6 +222,7 @@ private fun HomeContent(
     // Encabezado y total, después una placa por tarjeta y al final la hoja con lo demás.
     val sheetStart = 2 + slabs.size
     val statusBar = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+    val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
     val statusBarPx = with(LocalDensity.current) { statusBar.toPx() }
     // Arriba siempre hay un solo color, el de la placa que va pasando: así la hora se lee y nada se le encima.
     val topColor by remember(slabs, field, sheet, statusBarPx) {
@@ -224,12 +231,14 @@ private fun HomeContent(
             if (index < 2) field else slabs.getOrNull(index - 2)?.tone?.fill ?: sheet
         }
     }
-    StatusBarOver(topColor)
+    HomeStatusBar { topColor }
 
     LazyColumn(
         state = list,
         modifier = Modifier.fillMaxSize().fieldAndSheet(list, sheetStart, field, sheet),
-        contentPadding = PaddingValues(bottom = navigationBarInset() + SolanceDesign.tabBarSpace),
+        // Con el teléfono acostado, la cámara y los botones de Android quedan a los lados.
+        contentPadding = PaddingValues(start = sides.calculateStartPadding(LocalLayoutDirection.current), end = sides.calculateEndPadding(LocalLayoutDirection.current),
+            bottom = navigationBarInset() + SolanceDesign.tabBarSpace),
     ) {
         item(key = "top") {
             HomeTopBar(state.userName, LocalHideAmounts.current, onToggleAmounts,
@@ -271,6 +280,10 @@ private fun HomeContent(
     Box(Modifier.fillMaxWidth().height(statusBar).drawBehind { drawRect(topColor) })
 }
 
+/** Aparte de la lista: el color cambia al deslizar, y así solo se vuelve a componer esto. */
+@Composable
+private fun HomeStatusBar(color: () -> Color) = StatusBarOver(color())
+
 /** Una tarjeta en Inicio. [due] solo lo lleva la que toca pagar primero: es la única desplegada. */
 private class HomeSlab(val card: CardWithStats, val tone: CardTone, val due: DashboardCard?)
 
@@ -287,7 +300,8 @@ private fun homeSlabs(cards: List<CardWithStats>, upcoming: List<DashboardCard>,
 /** Las placas suben una tras otra la primera vez que se abre Inicio. */
 private fun Modifier.rise(index: Int): Modifier = composed {
     var shown by rememberSaveable { mutableStateOf(false) }
-    val progress = remember { Animatable(if (shown) 1f else 0f) }
+    val still = animationsDisabled()
+    val progress = remember { Animatable(if (shown || still) 1f else 0f) }
     LaunchedEffect(Unit) { shown = true; if (progress.value < 1f) { delay(index.coerceAtMost(6) * 55L); progress.animateTo(1f, spring(.74f, 240f)) } }
     graphicsLayer { translationY = (1f - progress.value) * 180.dp.toPx() }
 }
@@ -412,7 +426,7 @@ private fun DashboardSummary.upcomingPayments(): List<DashboardCard> = cards
 private fun EmptyHome(onAddCardClick: () -> Unit, onOpenSettings: () -> Unit) {
     val field = fieldColor
     val pop = solBrand.pop
-    StatusBarOver(field)
+    StatusBarOver(field, field)
     Column(
         Modifier.fillMaxSize().background(field).verticalScroll(rememberScrollState()).safeDrawingPadding().padding(horizontal = 24.dp).padding(top = 28.dp, bottom = SolanceDesign.tabBarSpace),
     ) {

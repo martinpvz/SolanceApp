@@ -1,5 +1,6 @@
 package com.example.solanceapp.utils
 
+import com.example.solanceapp.data.model.RecurringFrequency
 import com.example.solanceapp.data.model.BankType
 import com.example.solanceapp.data.model.CardType
 import com.example.solanceapp.data.model.Cashback
@@ -145,6 +146,14 @@ class FeatureCalculatorsTest {
         assertTrue("Otra fecha no es su cobro", PriceWatch.find(listOf(spotify), listOf(buy(1, 149.0, "2026-12-26", "Spotify")), emptyList(), zone = zone).isEmpty())
     }
 
+    @Test fun `a charge on the 31st looks back to the 31st`() {
+        val february = LocalDate.parse("2027-02-28")
+        assertEquals(LocalDate.parse("2027-01-31"), RecurringPlanner.previous(february, RecurringFrequency.MONTHLY, 31))
+        assertEquals(LocalDate.parse("2026-12-31"), RecurringPlanner.previous(february, RecurringFrequency.BIMONTHLY, 31))
+        assertEquals(LocalDate.parse("2027-02-21"), RecurringPlanner.previous(february, RecurringFrequency.WEEKLY, 31))
+        assertEquals(LocalDate.parse("2027-03-31"), RecurringPlanner.next(february, RecurringFrequency.MONTHLY, 31))
+    }
+
     @Test fun `two equal charges in two days are suspicious except for transport and coffee`() {
         fun suspects(vararg list: Transaction) = DuplicateCharges.find(list.toList()).keys
         val first = buy(1, 850.0, "2026-12-10", "Liverpool")
@@ -169,6 +178,16 @@ class FeatureCalculatorsTest {
         assertEquals(0.0, review.difference(500.0), 0.0)
         assertEquals("Al banco le falta la mensualidad", "t2", review.explains(400.0, emptySet())?.key)
         assertNull(review.explains(400.0, setOf("t2")))
+    }
+
+    @Test fun `two refunds on the same day are two lines`() {
+        val purchase = buy(1, 1_000.0, "2026-12-01")
+        val refunds = listOf(300.0, 400.0).mapIndexed { index, amount -> Payment(index + 1L, 1, transactionId = 1, amount = amount, date = at("2026-12-04"), kind = PaymentKind.REFUND) }
+        val period = BillingPeriodUtils.getPeriodForTransaction(at("2026-12-10"), card.cutoffDay, card.paymentDueDay)
+        val review = StatementReviewer.build(card, listOf(purchase), refunds, period)
+        assertEquals(setOf("t1", "p1", "p2"), review.lines.map { it.key }.toSet())
+        assertEquals(300.0, review.total, 0.0)
+        assertEquals("Los renglones suman lo que dice el corte", review.total, review.previousBalance + review.lines.sumOf { it.amount }, 0.0)
     }
 
     // --- Etiquetas

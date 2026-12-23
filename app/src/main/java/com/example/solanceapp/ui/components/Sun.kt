@@ -67,6 +67,9 @@ private class Glasses {
     val open = path("M-20 36h44q-2 28-22 28t-22-28z")
     val smile = path("M-17 40q17 15 34 0")
 
+    /** El blanco del ojo, para que el párpado no se salga de él. */
+    val white = Path().apply { addOval(androidx.compose.ui.geometry.Rect(-26f, -34f, 26f, 34f)) }
+
     private fun path(data: String) = PathParser().parsePathString(data).toPath()
 }
 
@@ -98,7 +101,7 @@ fun SunFace(mood: SunMood, modifier: Modifier = Modifier, look: () -> Offset = {
                     SunMood.COOL -> {
                         val down = glasses()
                         drawPath(parts.mouth, SolInk); drawPath(parts.tongue, Color(0xFFFF4B2B))
-                        if (down < 1f) { eye(-29f, Offset(0f, -13f * (1f - down)), 0f); eye(29f, Offset(0f, -13f * (1f - down)), 0f) }
+                        if (down < 1f) { eye(parts.white, -29f, Offset(0f, -13f * (1f - down)), 0f); eye(parts.white, 29f, Offset(0f, -13f * (1f - down)), 0f) }
                         if (down > 0f) translate(0f, (1f - down) * -330f) {
                             drawLine(SolInk, Offset(-104f, -44f), Offset(104f, -44f), 11f, StrokeCap.Round)
                             drawPath(parts.lenses, SolInk); drawPath(parts.shine, Color.White)
@@ -108,7 +111,7 @@ fun SunFace(mood: SunMood, modifier: Modifier = Modifier, look: () -> Offset = {
                         val rest = if (mood == SunMood.UP) Offset(1f, -13f) else Offset(9f, 2f)
                         val gaze = look()
                         val pupil = Offset((rest.x + gaze.x * 11f).coerceIn(-12f, 12f), (rest.y + gaze.y * 14f).coerceIn(-15f, 15f))
-                        eye(-29f, pupil, lid.value); eye(29f, pupil, lid.value)
+                        eye(parts.white, -29f, pupil, lid.value); eye(parts.white, 29f, pupil, lid.value)
                         if (mood == SunMood.UP) drawPath(parts.smile, SolInk, style = Stroke(9f, cap = StrokeCap.Round))
                         else drawPath(parts.open, SolInk)
                     }
@@ -118,12 +121,11 @@ fun SunFace(mood: SunMood, modifier: Modifier = Modifier, look: () -> Offset = {
     }
 }
 
-private fun DrawScope.eye(x: Float, pupil: Offset, lid: Float) = translate(x, -14f) {
+private fun DrawScope.eye(white: Path, x: Float, pupil: Offset, lid: Float) = translate(x, -14f) {
     drawOval(Color.White, Offset(-25f, -33f), Size(50f, 66f))
     drawOval(SolInk, Offset(pupil.x - 13f, pupil.y - 17f), Size(26f, 34f))
     drawCircle(Color.White, 4.5f, Offset(pupil.x + 4f, pupil.y - 7f))
     if (lid > 0f) {
-        val white = Path().apply { addOval(androidx.compose.ui.geometry.Rect(-26f, -34f, 26f, 34f)) }
         clipPath(white) { drawRect(SolSun, Offset(-28f, -36f), Size(56f, 72f * lid)) }
         if (lid > .8f) drawLine(SolInk, Offset(-20f, 4f), Offset(20f, 4f), 7f, StrokeCap.Round)
     }

@@ -105,7 +105,7 @@ import java.time.format.TextStyle
 @Composable
 fun FutureScreen(viewModel: FutureViewModel, onNavigateBack: () -> Unit, onCardClick: (Long) -> Unit, onPurchaseClick: (Long, Long) -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    ColorScreen("Próximos meses", onNavigateBack, screenTone(SolSky), Modifier.imePadding(), subtitle = "Lo que ya tienes comprometido") {
+    ColorScreen("Próximos meses", onNavigateBack, screenTone(SolSky), Modifier.imePadding(), subtitle = "Lo que ya tienes comprometido", bottom = SolanceDesign.bg) {
         when {
             state.isLoading -> LoadingIndicator()
             state.cards.isEmpty() -> MessageState("Aún no hay nada que proyectar", state.error ?: "Agrega una tarjeta y sus compras para ver cuánto pagarás cada mes.")

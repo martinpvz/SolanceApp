@@ -14,7 +14,6 @@ import com.example.solanceapp.utils.DuplicateCharges
 import com.example.solanceapp.utils.FeeWaiver
 import com.example.solanceapp.utils.InstallmentManager
 import com.example.solanceapp.utils.FinanceCalculator
-import com.example.solanceapp.utils.MoneyMath
 import com.example.solanceapp.utils.PaymentAllocationCalculator
 import com.example.solanceapp.utils.WaiverProgress
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -55,7 +54,7 @@ data class TransactionFilters(
     val selectedCategory: String? = null,
     val selectedPeriod: BillingPeriod? = null,
     val paymentStatus: PaymentStatusFilter = PaymentStatusFilter.ALL
-)
+) : java.io.Serializable
 
 data class CardDetailUiState(
     val card: CreditCard? = null,

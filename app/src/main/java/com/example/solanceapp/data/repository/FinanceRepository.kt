@@ -219,6 +219,8 @@ class FinanceRepository(
     suspend fun settleTransaction(transactionId: Long): SettledExpense? = database.withTransaction {
         val transaction = transactionDao.getTransactionByIdOnce(transactionId) ?: return@withTransaction null
         val now = System.currentTimeMillis()
+        // Una compra con fecha futura todavía no se debe, y un pago no puede ser anterior a su compra.
+        if (BillingPeriodUtils.isBeforeCalendarDay(now, transaction.date)) return@withTransaction null
         val remaining = PaymentAllocationCalculator.allocate(
             transactionDao.getTransactionsByCardOnce(transaction.cardId), paymentDao.getPaymentsByCardOnce(transaction.cardId), now,
         ).getValue(transactionId).remainingAmount
@@ -269,7 +271,8 @@ class FinanceRepository(
         val records = mutableListOf<InstallmentPayment>()
 
         paymentDao.getPaymentsByTransactionOnce(transaction.id)
-            .sortedWith(compareBy<Payment> { it.date }.thenBy { it.id })
+            // Lo devuelto va primero y desde el último mes: cancela lo que ya no se cobrará, no lo que sigue.
+            .sortedWith(compareBy<Payment> { it.isPayment }.thenBy { it.date }.thenBy { it.id })
             .forEach { payment ->
                 var remainingMinor = MoneyMath.toMinor(payment.amount)
                 val period = BillingPeriodUtils.getCurrentBillingPeriodAt(
@@ -284,7 +287,8 @@ class FinanceRepository(
                     card.paymentDueDay,
                 )
 
-                for (month in 1..transaction.installmentMonths) {
+                val months = 1..transaction.installmentMonths
+                for (month in if (payment.isPayment) months else months.reversed()) {
                     if (remainingMinor <= 0L) break
                     val targetMinor = MoneyMath.toMinor(
                         InstallmentManager.getInstallmentTargetAmount(transaction, month)
@@ -301,7 +305,7 @@ class FinanceRepository(
                         periodEndDate = period.endDate,
                         monthNumber = month,
                         amount = MoneyMath.fromMinor(assigned),
-                        isPrepayment = periodMonth?.let { month > it } ?: false,
+                        isPrepayment = payment.isPayment && periodMonth != null && month > periodMonth,
                     )
                     paidByMonth[month] = alreadyPaid + assigned
                     remainingMinor -= assigned
@@ -405,8 +409,10 @@ class FinanceRepository(
         val goal = MoneyMath.requireValidMajor(card.waiverSpend, "gasto para no pagarla")
         require(fee >= 0 && goal >= 0) { "La anualidad no puede ser negativa" }
         return card.copy(
-            cardNickname = nickname, creditLimit = limit, annualFee = fee, waiverSpend = goal,
-            annualFeeMonth = card.annualFeeMonth.takeIf { fee > 0 }, waiverPeriod = card.waiverPeriod.takeIf { goal > 0 },
+            cardNickname = nickname, creditLimit = limit, annualFee = fee,
+            // Sin anualidad no hay nada que perdonar.
+            waiverSpend = if (fee > 0) goal else 0.0,
+            annualFeeMonth = card.annualFeeMonth.takeIf { fee > 0 }, waiverPeriod = card.waiverPeriod.takeIf { fee > 0 && goal > 0 },
             cashback = Cashback.format(Cashback.parse(card.cashback)),
         )
     }
@@ -422,7 +428,12 @@ class FinanceRepository(
                 "El monto MSI no alcanza para repartir al menos un centavo por mes"
             }
         }
+        // El importe en otra moneda es informativo: si llega incompleto se omite, no se pierde la compra.
+        val currency = transaction.originalCurrency?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+        val foreign = transaction.originalAmount?.takeIf { it.isFinite() && it > 0 && currency != null }
         return transaction.copy(
+            originalAmount = foreign,
+            originalCurrency = currency.takeIf { foreign != null },
             description = description,
             notes = transaction.notes.trim(),
             amount = amount,

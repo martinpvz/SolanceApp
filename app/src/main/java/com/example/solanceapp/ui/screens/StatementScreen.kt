@@ -84,7 +84,7 @@ fun StatementScreen(viewModel: StatementViewModel, onNavigateBack: () -> Unit, o
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val card = state.card
     val review = state.review
-    ColorScreen("Estado de cuenta", onNavigateBack, if (card != null) cardTone(card) else screenTone(SolLilac), subtitle = card?.let { "${it.cardNickname} · ${it.lastFourDigits}" }) {
+    ColorScreen("Estado de cuenta", onNavigateBack, if (card != null) cardTone(card) else screenTone(SolLilac), subtitle = card?.let { "${it.cardNickname} · ${it.lastFourDigits}" }, bottom = SolanceDesign.bg) {
         when {
             state.isLoading -> LoadingIndicator()
             card == null || review == null -> MessageState("No encontramos este corte", state.error ?: "Es posible que hayas eliminado la tarjeta.",

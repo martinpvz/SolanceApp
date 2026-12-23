@@ -1,5 +1,7 @@
 package com.example.solanceapp.data.repository
 
+import com.example.solanceapp.data.model.WaiverPeriod
+import com.example.solanceapp.utils.InstallmentManager
 import android.app.Application
 import androidx.room.Room
 import com.example.solanceapp.data.database.AppDatabase
@@ -242,6 +244,34 @@ class PlanningRepositoryTest {
         assertEquals(0, back.installmentsPaid)
         assertTrue(back.markedAsPaid)
         assertEquals(5L, back.markedAsPaidDate)
+    }
+
+    @Test fun `a purchase dated tomorrow has nothing to settle yet`() = runBlocking {
+        val id = finance.insertTransaction(Transaction(cardId = cardId, description = "Hotel", amount = 900.0, date = now + 3 * 86_400_000L))
+        assertNull(finance.settleTransaction(id))
+        assertTrue(finance.getAllPayments().first().isEmpty())
+    }
+
+    @Test fun `a refund cancels the last months and payments cover the first`() = runBlocking {
+        val id = finance.insertTransaction(Transaction(cardId = cardId, description = "Pantalla", amount = 3_000.0, date = now,
+            isInstallment = true, installmentMonths = 6))
+        finance.savePaymentAtomic(Payment(cardId = cardId, transactionId = id, amount = 1_000.0, date = now, kind = PaymentKind.REFUND))
+        finance.savePaymentAtomic(Payment(cardId = cardId, transactionId = id, amount = 500.0, date = now))
+        val months = db.installmentPaymentDao().getInstallmentPaymentsByTransaction(id).first().map { it.monthNumber }.sorted()
+        assertEquals(listOf(1, 5, 6), months)
+        val saved = finance.getTransactionById(id).first()!!
+        assertEquals(3, saved.installmentsPaid)
+        assertEquals(InstallmentManager.fullyPaidMonths(saved, 1_500.0, 1_000.0), saved.installmentsPaid)
+        assertEquals("Una devolución no es un pago adelantado", 0, saved.installmentsPrepaid)
+    }
+
+    @Test fun `half filled details are cleaned before saving`() = runBlocking {
+        val id = finance.insertTransaction(Transaction(cardId = cardId, description = "Libro", amount = 200.0, date = now, originalAmount = 10.0))
+        assertNull(finance.getTransactionById(id).first()!!.originalAmount)
+        val abroad = finance.insertTransaction(Transaction(cardId = cardId, description = "Libro", amount = 200.0, date = now, originalAmount = 10.0, originalCurrency = " usd "))
+        assertEquals("USD", finance.getTransactionById(abroad).first()!!.originalCurrency)
+        finance.updateCard(finance.getCardById(cardId).first()!!.copy(annualFee = 0.0, waiverSpend = 500.0, waiverPeriod = WaiverPeriod.MONTHLY))
+        finance.getCardById(cardId).first()!!.let { assertEquals(0.0, it.waiverSpend, 0.0); assertNull(it.waiverPeriod) }
     }
 
     // --- Versión 2.3

@@ -132,7 +132,7 @@ fun TransactionDetailScreen(
                     item(key = "duplicate") { DuplicateNotice(first, Modifier.animateItem(), viewModel::confirmNotDuplicate) { confirmDelete = true } }
                 }
                 if (transaction.isInstallment) item(key = "msi") { InstallmentGrid(transaction, state.totalPaid, state.refunded, tone) }
-                item(key = "money-back") {
+                if (state.stillOwed(transaction) > 0 || transaction.reimbursedAt != null) item(key = "money-back") {
                     MoneyBackPanel(state, transaction, viewModel::setReimbursable, viewModel::setReimbursed) { onRefund(card.id, transaction.id) }
                 }
                 item(key = "details") { DetailsPanel(transaction, card, onOpenTag) }
@@ -278,13 +278,16 @@ private fun DuplicateNotice(first: Transaction, modifier: Modifier, onKeep: () -
     }
 }
 
+/** Lo que la compra sigue costando. En cero ya no hay nada que devolver ni que cobrarle a nadie. */
+private fun TransactionDetailUiState.stillOwed(transaction: Transaction) = MoneyMath.normalize(transaction.amount - refunded).coerceAtLeast(0.0)
+
 /** Lo que regresa a tu bolsa: el comercio que devuelve o la persona que te debe. */
 @Composable
 private fun MoneyBackPanel(
     state: TransactionDetailUiState, transaction: Transaction,
     onReimbursable: (Boolean) -> Unit, onReimbursed: (Boolean) -> Unit, onRefund: () -> Unit,
 ) {
-    val owed = MoneyMath.normalize(transaction.amount - state.refunded).coerceAtLeast(0.0)
+    val owed = state.stillOwed(transaction)
     TileRow {
         val half = Modifier.weight(1f).fillMaxHeight()
         if (owed > 0) MoneyBackTile(SolIcons.Undo, "¿Te devolvieron dinero?", "Baja el saldo sin contarlo como pago", "Registrar", half, onRefund) {}

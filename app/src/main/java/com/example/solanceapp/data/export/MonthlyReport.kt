@@ -101,7 +101,8 @@ class MonthlyReport private constructor(
                 space(18f); y += 16f
                 left(name, MARGIN, 300f, normal); right(FormatUtils.formatCurrency(amount), end, normal)
             }
-            space(60f); y += 34f; left("Movimientos", MARGIN, 400f, heading); y += 8f
+            // El título nunca se queda solo al pie de la hoja.
+            space(34f + 8f + 30f); y += 34f; left("Movimientos", MARGIN, 400f, heading); y += 8f
             report.rows.forEach { row ->
                 space(30f); y += 16f
                 left(row.date, MARGIN, 58f, soft)

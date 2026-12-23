@@ -63,7 +63,7 @@ val SolDarkPalette = SolPalette(
     positive = Color(0xFF4FE38A),
     warning = Color(0xFFFFB224),
     danger = Color(0xFFFF6B81),
-    chartNeutral = Color(0xFF6C6790),
+    chartNeutral = Color(0xFF807AA6),
 )
 
 val SolLightPalette = SolPalette(
@@ -80,5 +80,5 @@ val SolLightPalette = SolPalette(
     positive = Color(0xFF0B7A3E),
     warning = Color(0xFF935900),
     danger = Color(0xFFC01C3A),
-    chartNeutral = Color(0xFF9A94BC),
+    chartNeutral = Color(0xFF7A73A3),
 )

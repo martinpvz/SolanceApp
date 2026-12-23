@@ -14,24 +14,25 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private class StatusRequest(val dark: Boolean)
+private class StatusRequest(val dark: Boolean, val darkBottom: Boolean?)
 
-/** Pantallas con fondo propio que piden el color de los iconos de arriba. Manda la última que entró. */
+/** Pantallas con fondo propio que piden el color de los iconos de Android. Manda la última que entró. */
 private val statusRequests = mutableStateListOf<StatusRequest>()
 
-/** Iconos de la barra de estado para esta pantalla: oscuros si [dark], claros si no. */
+/**
+ * Iconos de Android según lo que tienen detrás: [background] arriba y [bottom] abajo. Sin [bottom], los de
+ * abajo siguen al tema, porque ahí hay una hoja o la barra de la app.
+ */
 @Composable
-fun StatusBarIcons(dark: Boolean) {
-    DisposableEffect(dark) {
-        val request = StatusRequest(dark)
+fun StatusBarOver(background: Color, bottom: Color? = null) {
+    val dark = background.luminance() > .3f
+    val darkBottom = bottom?.let { it.luminance() > .3f }
+    DisposableEffect(dark, darkBottom) {
+        val request = StatusRequest(dark, darkBottom)
         statusRequests += request
         onDispose { statusRequests -= request }
     }
 }
-
-/** Iconos de arriba según el [background] que tienen detrás. */
-@Composable
-fun StatusBarOver(background: Color) = StatusBarIcons(dark = background.luminance() > .3f)
 
 @Composable
 fun SolanceAppTheme(
@@ -87,12 +88,14 @@ fun SolanceAppTheme(
 private fun SystemBars(darkTheme: Boolean) {
     val view = LocalView.current
     val window = (view.context as? Activity)?.window
-    val darkIcons = statusRequests.lastOrNull()?.dark ?: !darkTheme
+    val request = statusRequests.lastOrNull()
+    val darkIcons = request?.dark ?: !darkTheme
+    val darkBottom = request?.darkBottom ?: !darkTheme
     if (window != null) {
         SideEffect {
             WindowCompat.getInsetsController(window, view).apply {
                 isAppearanceLightStatusBars = darkIcons
-                isAppearanceLightNavigationBars = !darkTheme
+                isAppearanceLightNavigationBars = darkBottom
             }
         }
     }

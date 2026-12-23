@@ -12,13 +12,18 @@ import kotlin.math.abs
 
 /** Fechas de los gastos recurrentes y búsqueda de patrones en las compras. */
 object RecurringPlanner {
-    fun next(date: LocalDate, frequency: RecurringFrequency, anchorDay: Int): LocalDate {
+    fun next(date: LocalDate, frequency: RecurringFrequency, anchorDay: Int): LocalDate = step(date, frequency, anchorDay, 1)
+
+    /** El cobro anterior a [date]. Quien cobra el 31 regresa al 31 aunque febrero lo haya adelantado. */
+    fun previous(date: LocalDate, frequency: RecurringFrequency, anchorDay: Int): LocalDate = step(date, frequency, anchorDay, -1)
+
+    private fun step(date: LocalDate, frequency: RecurringFrequency, anchorDay: Int, sign: Int): LocalDate {
         fun months(count: Long) = YearMonth.from(date).plusMonths(count).let { it.atDay(anchorDay.coerceAtMost(it.lengthOfMonth())) }
         return when (frequency) {
-            RecurringFrequency.WEEKLY -> date.plusWeeks(1)
-            RecurringFrequency.MONTHLY -> months(1)
-            RecurringFrequency.BIMONTHLY -> months(2)
-            RecurringFrequency.YEARLY -> months(12)
+            RecurringFrequency.WEEKLY -> date.plusWeeks(1L * sign)
+            RecurringFrequency.MONTHLY -> months(1L * sign)
+            RecurringFrequency.BIMONTHLY -> months(2L * sign)
+            RecurringFrequency.YEARLY -> months(12L * sign)
         }
     }
 

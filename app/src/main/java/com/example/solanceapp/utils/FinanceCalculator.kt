@@ -181,9 +181,13 @@ object FinanceCalculator {
                 }
                 if (charge > 0L) charges[purchase.id] = charge
                 val total = billed(purchase, period, period.endDate)
-                var left = net(purchase, total, period.startDate - 1)
+                val amount = MoneyMath.toMinor(purchase.amount)
+                // Se acumula una por una: dos devoluciones del mismo día son dos renglones.
+                var returned = refunded(purchase, period.startDate - 1)
+                var left = minOf(total, amount - returned)
                 refunds[purchase.id].orEmpty().filter { it.date in period.startDate..end }.forEach { refund ->
-                    val after = net(purchase, total, refund.date)
+                    returned += MoneyMath.toMinor(refund.amount)
+                    val after = minOf(total, amount - returned)
                     if (left > after) credits[refund.id] = (credits[refund.id] ?: 0L) + left - after
                     left = after
                 }

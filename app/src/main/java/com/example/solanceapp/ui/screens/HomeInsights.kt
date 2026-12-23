@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.ui.unit.coerceAtLeast
 import com.example.solanceapp.ui.components.FillPill
 import com.example.solanceapp.ui.components.FillTile
 import com.example.solanceapp.ui.components.SelectSheet
@@ -145,7 +146,7 @@ fun AnalysisScreen(
     }
     val empty = state.cards.isEmpty() && !state.isLoading
     val field = if (empty) emptyField else fieldColor
-    StatusBarOver(field)
+    StatusBarOver(field, field.takeIf { empty })
     Column(
         Modifier.fillMaxSize().background(field)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
@@ -184,7 +185,7 @@ internal fun ConsumptionSheet(
     onCardClick: (Long) -> Unit = {},
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        DialogSystemBars()
+        DialogSystemBars(fieldColor)
         Column(Modifier.fillMaxSize().background(fieldColor).windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("financial-dashboard-header"),
@@ -303,7 +304,7 @@ private fun AnalysisContent(
     Column(verticalArrangement = Arrangement.spacedBy((-40).dp)) {
     MonthHero(summary, selectedMonth, onMonth)
     Column(
-        Modifier.fillMaxWidth().heightIn(min = height - 300.dp).clip(SlabShape).background(SolanceDesign.bg).padding(horizontal = 16.dp).padding(top = 26.dp, bottom = bottom),
+        Modifier.fillMaxWidth().heightIn(min = (height - 300.dp).coerceAtLeast(0.dp)).clip(SlabShape).background(SolanceDesign.bg).padding(horizontal = 16.dp).padding(top = 26.dp, bottom = bottom),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SectionTitle("En qué se fue", Modifier.padding(horizontal = 8.dp))

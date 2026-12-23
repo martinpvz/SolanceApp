@@ -1,12 +1,17 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.text.font.FontWeight
+import com.example.solanceapp.ui.theme.fadingBackground
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.TextUnit
 import com.example.solanceapp.ui.theme.SolInk
 import com.example.solanceapp.ui.theme.SolSun
 import androidx.compose.animation.animateColorAsState
@@ -82,9 +87,12 @@ fun groupThousands(raw: String): String {
 @Composable
 fun AmountEntry(
     amount: String, caption: String?, modifier: Modifier = Modifier, captionColor: Color = toneInk,
-    color: Color = toneInk, size: TextUnit = 150.sp,
+    color: Color = toneInk,
 ) {
     val shown = groupThousands(amount.ifBlank { "0" })
+    // Manda el alto de la pantalla: ni un teléfono chico ni la letra grande dejan sin lugar a lo demás.
+    val room = LocalConfiguration.current.screenHeightDp * .168f
+    val size = with(LocalDensity.current) { minOf(150f, room).coerceAtLeast(64f).dp.toSp() }
     val style = MaterialTheme.typography.displayLarge.copy(fontSize = size, lineHeight = size * 1.2f)
     val tone = if (amount.isBlank()) color.copy(alpha = .38f) else color
     Column(modifier.fillMaxWidth()) {
@@ -130,7 +138,7 @@ fun NumericKeypad(onPress: (String) -> Unit, modifier: Modifier = Modifier) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { key ->
                     Box(
-                        Modifier.weight(1f).height(54.dp)
+                        Modifier.weight(1f).height(if (LocalConfiguration.current.screenHeightDp < 700) 48.dp else 54.dp)
                             .semantics { contentDescription = if (key == "back") "Borrar" else "Tecla $key" }
                             .springTap {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -139,7 +147,7 @@ fun NumericKeypad(onPress: (String) -> Unit, modifier: Modifier = Modifier) {
                         contentAlignment = Alignment.Center,
                     ) {
                         if (key == "back") Icon(SolIcons.Backspace, null, Modifier.size(24.dp), tint = SolanceDesign.text)
-                        else Text(key, Modifier.clearAndSetSemantics { }, color = SolanceDesign.text, style = MaterialTheme.typography.headlineLarge)
+                        else CompactText { Text(key, Modifier.clearAndSetSemantics { }, color = SolanceDesign.text, style = MaterialTheme.typography.headlineLarge) }
                     }
                 }
             }
@@ -164,14 +172,21 @@ internal fun AmountScreen(
     title: String, onBack: () -> Unit, fill: Color, amount: String, caption: String?, subtitle: String? = null,
     actions: @Composable () -> Unit = {}, footer: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shown by animateColorAsState(fill, tween(SolMotion.LONG), label = "formFill")
-    val tone = remember(shown) { CardTone.of(shown) }
-    Column(Modifier.fillMaxSize()) {
-        ColorScreen(title, onBack, tone, Modifier.weight(1f), subtitle, actions) {
+    val tone = remember(fill) { CardTone.of(fill) }
+    val window = LocalConfiguration.current
+    val form: @Composable (Modifier) -> Unit = { modifier ->
+        ColorScreen(title, onBack, tone, modifier, subtitle, actions, bottom = SolanceDesign.bg) {
             AmountEntry(amount, caption, Modifier.padding(bottom = 8.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
-        Box(Modifier.background(shown)) { FormFooter { footer() } }
+    }
+    // Con el teléfono acostado el teclado va al lado: debajo no dejaría ver lo que se captura.
+    if (window.screenHeightDp < 480 && window.screenWidthDp >= 560) Row(Modifier.fillMaxSize().fadingBackground(fill)) {
+        form(Modifier.weight(1f).imePadding())
+        Box(Modifier.width(340.dp).fillMaxHeight().verticalScroll(rememberScrollState(), reverseScrolling = true), contentAlignment = Alignment.BottomCenter) { FormFooter { footer() } }
+    } else Column(Modifier.fillMaxSize()) {
+        form(Modifier.weight(1f))
+        Box(Modifier.fadingBackground(fill)) { FormFooter { footer() } }
     }
 }
 
@@ -244,7 +259,9 @@ fun SolField(
                         if (prefix != null) Text(prefix, color = dim, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp))
                         Box(Modifier.weight(1f)) {
                             if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, Modifier.clearAndSetSemantics { },
-                                color = toneSoft.copy(alpha = .62f), style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), maxLines = 1)
+                                color = toneSoft,
+                                // Se distingue de lo escrito por lo delgada, no por lo tenue.
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.Normal), maxLines = 1)
                             field()
                         }
                     }

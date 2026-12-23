@@ -1,5 +1,16 @@
 package com.example.solanceapp.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.onNodeWithTag
+import com.example.solanceapp.ui.components.CreditCardView
+import com.example.solanceapp.viewmodel.CardWithStats
 import com.example.solanceapp.ui.theme.SolSun
 import com.example.solanceapp.ui.theme.SolLilac
 import com.example.solanceapp.ui.theme.SolSky
@@ -108,8 +119,46 @@ class BrandTest {
         assertEquals("A medio camino tampoco", 0, confirmed)
         drag(620f)
         assertEquals(1, confirmed)
+        // El sol regresa a su lugar antes de aceptar otra confirmación.
+        compose.mainClock.advanceTimeBy(1_000)
         slide.performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertEquals("Con lector de pantalla basta activarlo", 2, confirmed)
+    }
+
+    @Test fun slidingAgainWhileItConfirmsDoesNothing() {
+        var confirmed = 0
+        compose.setContent { SolanceAppTheme(darkTheme = true) { SlideToConfirm("Desliza para registrar", "Registrar pago", { confirmed++ }, Modifier.width(360.dp)) } }
+        val slide = compose.onNodeWithContentDescription("Registrar pago")
+        fun drag() = slide.performTouchInput { down(Offset(60f, centerY)); repeat(10) { moveBy(Offset(62f, 0f)) }; up() }
+        compose.mainClock.autoAdvance = false
+        drag(); compose.mainClock.advanceTimeBy(200)
+        drag(); slide.performSemanticsAction(SemanticsActions.OnClick); compose.mainClock.advanceTimeBy(200)
+        assertEquals("El pago se registra una sola vez", 1, confirmed)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        drag(); compose.waitForIdle()
+        assertEquals("Después vuelve a responder", 2, confirmed)
+    }
+
+    /** Las marcas de arriba se leen sobre cualquier zona de la textura, y no solo sobre su color promedio. */
+    @Test fun theMarksOfEveryCardStandOut() {
+        var id by mutableStateOf<String?>(null)
+        compose.setContent {
+            SolanceAppTheme(darkTheme = true) {
+                CreditCardView(CardWithStats(SampleData.cards[0].copy(customGradientId = id), 0.0, 0.0, 0f), Modifier.width(360.dp).testTag("card"))
+            }
+        }
+        fills.forEach { (gradient, fill) ->
+            id = gradient
+            compose.waitForIdle()
+            val root = compose.onNodeWithTag("card").fetchSemanticsNode().root as ViewRootForTest
+            val image = compose.runOnIdle { Bitmap.createBitmap(root.view.width, root.view.height, Bitmap.Config.ARGB_8888).also { root.view.draw(Canvas(it)) } }
+            val ink = if (fill.luminance() > .2f) SolInk else Color.White
+            // La franja entre el sol y la marca de la red, a la misma altura que ellos: ahí solo hay textura.
+            val zone = buildList { for (x in (image.width * .1f).toInt() until 600 step 3) for (y in 40 until 145 step 3) if (x in 180..480) add(Color(image.getPixel(x, y))) }
+            val contrasts = zone.map { SolanceDesign.contrast(ink, it) }.sorted()
+            assertTrue("$gradient: ${contrasts[contrasts.size / 20]}", contrasts[contrasts.size / 20] >= 3f)
+        }
     }
 }

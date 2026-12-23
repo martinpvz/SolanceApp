@@ -7,7 +7,7 @@ data class BillingPeriod(
     val endDate: Long,
     val paymentDueDate: Long,
     val periodName: String
-)
+) : java.io.Serializable
 
 object BillingPeriodUtils {
     

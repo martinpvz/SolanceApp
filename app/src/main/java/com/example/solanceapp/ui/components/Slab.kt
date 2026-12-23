@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.components
 
+import com.example.solanceapp.ui.theme.fadingBackground
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.solanceapp.ui.theme.AmountStyle
 import androidx.compose.ui.graphics.lerp
@@ -98,11 +99,14 @@ val TileShape = RoundedCornerShape(36.dp)
 @Composable
 internal fun ColorScreen(
     title: String, onBack: (() -> Unit)?, tone: CardTone, modifier: Modifier = Modifier, subtitle: String? = null,
-    actions: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
+    actions: @Composable () -> Unit = {},
+    /** Lo que queda detrás de los botones de Android, si no es el mismo color. */
+    bottom: Color = tone.fill,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
-    StatusBarOver(tone.fill)
+    StatusBarOver(tone.fill, bottom)
     CompositionLocalProvider(LocalTone provides tone) {
-        Column(modifier.fillMaxSize().background(tone.fill).screenInsets()) {
+        Column(modifier.fillMaxSize().fadingBackground(tone.fill).screenInsets()) {
             SolTopBar(title, onBack, subtitle = subtitle, actions = actions)
             content()
         }
@@ -213,6 +217,9 @@ internal fun TileTitle(text: String) {
 fun TileRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
     Row(modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
 
+/** Lo justo para que la cola de una «p» no toque el acento de la línea de abajo. */
+private const val TITLE_LINE = .98f
+
 /** Título enorme en varias líneas; se encoge completo si una no cabe. */
 @Composable
 fun BigTitle(vararg lines: String, modifier: Modifier = Modifier, color: Color = toneInk, size: Int = 112) {
@@ -221,11 +228,11 @@ fun BigTitle(vararg lines: String, modifier: Modifier = Modifier, color: Color =
     BoxWithConstraints(modifier.clearAndSetSemantics { contentDescription = lines.joinToString(" "); heading() }) {
         val room = constraints.maxWidth
         // Todas las líneas van del mismo tamaño: el que permite la más larga.
-        val fit = remember(room, size, LocalDensity.current) {
-            val widest = lines.maxOf { measurer.measure(it, base.copy(fontSize = size.sp), softWrap = false, maxLines = 1).size.width }.coerceAtLeast(1)
+        val fit = remember(room, size, base, lines.toList(), LocalDensity.current) {
+            val widest = (lines.maxOfOrNull { measurer.measure(it, base.copy(fontSize = size.sp), softWrap = false, maxLines = 1).size.width } ?: 0).coerceAtLeast(1)
             minOf(1f, room / widest.toFloat() * .99f)
         }
-        Text(lines.joinToString("\n"), color = color, style = base.copy(fontSize = size.sp * fit, lineHeight = size.sp * fit * .92f), softWrap = false)
+        Text(lines.joinToString("\n"), color = color, style = base.copy(fontSize = size.sp * fit, lineHeight = size.sp * fit * TITLE_LINE), softWrap = false)
     }
 }
 
@@ -263,31 +270,35 @@ fun SlideToConfirm(label: String, spoken: String, onConfirm: () -> Unit, modifie
     // El dedo mueve la posición al instante; solo el regreso y el final van animados.
     var shift by remember { mutableFloatStateOf(0f) }
     var motion by remember { mutableStateOf<Job?>(null) }
+    // Desde que se suelta hasta que el sol empieza a regresar no se puede volver a confirmar.
+    var confirming by remember { mutableStateOf(false) }
     suspend fun slideTo(target: Float, spec: AnimationSpec<Float>) = animate(shift, target, animationSpec = spec) { value, _ -> shift = value }
     BoxWithConstraints(
         modifier.fillMaxWidth().height(84.dp).background(if (enabled) track else LocalTone.current?.panel ?: SolanceDesign.surfaceAlt, CircleShape).clearAndSetSemantics {
             contentDescription = spoken
             role = Role.Button
-            if (enabled) onClick { confirm(); true } else disabled()
+            if (enabled) onClick { if (!confirming) confirm(); true } else disabled()
         },
         contentAlignment = Alignment.CenterStart,
     ) {
-        val end = with(LocalDensity.current) { (maxWidth - 84.dp).toPx() }.coerceAtLeast(1f)
+        // Puede cambiar con la pantalla abierta: los gestos leen siempre el ancho actual.
+        val end by rememberUpdatedState(with(LocalDensity.current) { (maxWidth - 84.dp).toPx() }.coerceAtLeast(1f))
+        val ready = enabled && !confirming
         // Un toque no registra nada, pero enseña hacia dónde se desliza.
         fun hint() { motion?.cancel(); motion = scope.launch { slideTo(end * .16f, tween(140)); slideTo(0f, spring(.4f, 300f)) } }
         // El gesto vive en el riel, que no se mueve: así el sol sigue al dedo sin quedarse atrás.
         Box(
-            Modifier.fillMaxSize().pointerInput(enabled) { if (enabled) detectTapGestures { hint() } }.draggable(
+            Modifier.fillMaxSize().pointerInput(ready) { if (ready) detectTapGestures { hint() } }.draggable(
                 rememberDraggableState { delta -> shift = (shift + delta).coerceIn(0f, end) },
-                Orientation.Horizontal, enabled = enabled,
+                Orientation.Horizontal, enabled = ready,
                 onDragStarted = { motion?.cancel() },
                 onDragStopped = {
                     val done = shift > end * .82f
                     // Se confirma en cuanto se suelta: volver a tomar el sol no puede cancelarlo ni repetirlo.
-                    if (done) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); confirm() }
+                    if (done && !confirming) { confirming = true; haptics.performHapticFeedback(HapticFeedbackType.LongPress); confirm() }
                     motion = scope.launch {
                         // Si faltó algo por revisar, el sol regresa a su lugar.
-                        if (done) { slideTo(end, tween(90)); delay(450) }
+                        if (done) { slideTo(end, tween(90)); delay(450); confirming = false }
                         slideTo(0f, spring(.6f, 260f))
                     }
                 },
