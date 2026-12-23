@@ -112,5 +112,31 @@ object DatabaseMigrations {
         }
     }
 
-    val ALL = arrayOf(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+    /** Devoluciones, etiquetas, otras divisas, anualidad, comercios aprendidos y revisión de estados de cuenta. */
+    val MIGRATION_10_11 = object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            listOf(
+                "`payments` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'PAYMENT'",
+                "`payments` ADD COLUMN `category` TEXT",
+                "`transactions` ADD COLUMN `originalAmount` REAL",
+                "`transactions` ADD COLUMN `originalCurrency` TEXT",
+                "`transactions` ADD COLUMN `tags` TEXT NOT NULL DEFAULT ''",
+                "`transactions` ADD COLUMN `reimbursable` INTEGER NOT NULL DEFAULT 0",
+                "`transactions` ADD COLUMN `reimbursedAt` INTEGER",
+                "`transactions` ADD COLUMN `duplicateReviewed` INTEGER NOT NULL DEFAULT 0",
+                "`credit_cards` ADD COLUMN `annualFee` REAL NOT NULL DEFAULT 0",
+                "`credit_cards` ADD COLUMN `annualFeeMonth` INTEGER",
+                "`credit_cards` ADD COLUMN `waiverPeriod` TEXT",
+                "`credit_cards` ADD COLUMN `waiverSpend` REAL NOT NULL DEFAULT 0",
+                "`credit_cards` ADD COLUMN `cashback` TEXT NOT NULL DEFAULT ''",
+            ).forEach { db.execSQL("ALTER TABLE $it") }
+            db.execSQL("CREATE TABLE IF NOT EXISTS `merchant_rules` (`key` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+                "`category` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`key`))")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `statement_checks` (`cardId` INTEGER NOT NULL, `cutoffDate` INTEGER NOT NULL, " +
+                "`bankTotal` REAL, `checked` TEXT NOT NULL, `finishedAt` INTEGER, PRIMARY KEY(`cardId`, `cutoffDate`), " +
+                "FOREIGN KEY(`cardId`) REFERENCES `credit_cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+        }
+    }
+
+    val ALL = arrayOf(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
 }

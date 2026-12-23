@@ -11,6 +11,7 @@ import com.example.solanceapp.di.ComputationDispatcher
 import com.example.solanceapp.notification.NotificationHelper
 import com.example.solanceapp.utils.DashboardCalculator
 import com.example.solanceapp.utils.DashboardSummary
+import com.example.solanceapp.utils.NetSpending
 import com.example.solanceapp.utils.TransactionPaymentAllocation
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -133,7 +134,8 @@ class CardsViewModel @Inject constructor(
                 }
                 val byDay = transactions.sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.id })
                     .groupBy { Instant.ofEpochMilli(it.date).atZone(zone).toLocalDate() }
-                fun total(date: LocalDate) = MoneyMath.sumMajor(byDay[date].orEmpty().map { it.amount })
+                val netByDay = NetSpending.entries(transactions, payments).groupBy { Instant.ofEpochMilli(it.date).atZone(zone).toLocalDate() }
+                fun total(date: LocalDate) = MoneyMath.sumMajor(netByDay[date].orEmpty().map { it.amount }).coerceAtLeast(0.0)
                 HomeData(
                     cards = dashboard.cards.map { (card, financials) ->
                         CardWithStats(

@@ -105,3 +105,33 @@ data class CategoryBudget(
     val alertedMonth: String = "",
     val alertedLevel: Int = 0,
 )
+
+/** Cómo quiere la persona que se llame y clasifique un comercio en los siguientes avisos. [key] es el nombre que se detectó. */
+@Entity(tableName = "merchant_rules")
+data class MerchantRule(
+    @PrimaryKey val key: String,
+    val name: String,
+    val category: String,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** Revisión de un estado de cuenta contra el del banco. */
+@Entity(
+    tableName = "statement_checks",
+    primaryKeys = ["cardId", "cutoffDate"],
+    foreignKeys = [ForeignKey(
+        entity = CreditCard::class, parentColumns = ["id"], childColumns = ["cardId"], onDelete = ForeignKey.CASCADE,
+    )],
+)
+data class StatementCheck(
+    val cardId: Long,
+    /** Día epoch del corte. */
+    val cutoffDate: Long,
+    /** "Pago para no generar intereses" que dice el banco. */
+    val bankTotal: Double? = null,
+    /** Movimientos ya palomeados: "t12" es una compra y "p4" un pago, separados por espacios. */
+    val checked: String = "",
+    val finishedAt: Long? = null,
+) {
+    val checkedKeys: Set<String> get() = checked.split(' ').filterTo(LinkedHashSet()) { it.isNotBlank() }
+}

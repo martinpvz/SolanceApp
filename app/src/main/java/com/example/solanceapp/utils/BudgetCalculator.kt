@@ -1,6 +1,7 @@
 package com.example.solanceapp.utils
 
 import com.example.solanceapp.data.model.CategoryBudget
+import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Transaction
 import java.time.Instant
 import java.time.YearMonth
@@ -27,10 +28,12 @@ object BudgetCalculator {
         month: YearMonth = YearMonth.now(),
         now: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
+        /** Para descontar devoluciones y bonificaciones. */
+        payments: List<Payment> = emptyList(),
     ): List<BudgetStatus> {
-        val spent = transactions
-            .filter { it.date <= now && YearMonth.from(Instant.ofEpochMilli(it.date).atZone(zone)) == month }
-            .groupBy { it.category }.mapValues { (_, list) -> MoneyMath.sumMajor(list.map { it.amount }) }
+        val spent = NetSpending.entries(transactions, payments, now)
+            .filter { YearMonth.from(Instant.ofEpochMilli(it.date).atZone(zone)) == month }
+            .groupBy { it.category }.mapValues { (_, list) -> MoneyMath.sumMajor(list.map { it.amount }).coerceAtLeast(0.0) }
         return budgets.map { BudgetStatus(it.category, it.monthlyLimit, spent[it.category] ?: 0.0) }
             .sortedByDescending { it.progress }
     }

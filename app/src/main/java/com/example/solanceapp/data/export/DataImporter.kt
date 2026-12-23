@@ -3,9 +3,13 @@ package com.example.solanceapp.data.export
 import android.content.Context
 import android.net.Uri
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.PaymentKind
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.utils.BudgetCalculator
 import com.google.gson.Gson
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +38,7 @@ class DataImporter(
                 val jsonString = decodePayload(payload, password)
 
                 // Parse JSON
-                val exportData = gson.fromJson(jsonString, ExportData::class.java)
+                val exportData = gson.fromJson(withNewFields(jsonString), ExportData::class.java)
                     ?: throw Exception("Formato de archivo inválido")
 
                 if (exportData.version !in SUPPORTED_VERSIONS) {
@@ -55,6 +59,8 @@ class DataImporter(
                     var allocationsRebuilt = 0
 
                     val cardIdMap = mutableMapOf<Long, Long>()
+                    // "t12" y "p4": las compras y pagos palomeados cambian de número al importarse.
+                    val lineKeys = mutableMapOf<String, String>()
                     exportData.cards.forEach { cardData ->
                         val transactionIdMap = mutableMapOf<Long, Long>()
                         val newCardId = repository.insertCard(cardData.card.copy(id = 0))
@@ -65,11 +71,12 @@ class DataImporter(
                                 transaction.copy(id = 0, cardId = newCardId)
                             )
                             transactionIdMap[transaction.id] = newId
+                            lineKeys["t${transaction.id}"] = "t$newId"
                             transactionsImported++
                         }
 
                         cardData.payments.forEach { payment ->
-                            repository.insertPayment(
+                            lineKeys["p${payment.id}"] = "p" + repository.insertPayment(
                                 payment.copy(
                                     id = 0,
                                     cardId = newCardId,
@@ -88,8 +95,13 @@ class DataImporter(
                         recurring = exportData.recurring.orEmpty().map { it.copy(cardId = cardIdMap.getValue(it.cardId)) },
                         // Lo que el respaldo ya traía rebasado no es una novedad: no se avisa.
                         budgets = exportData.budgets.orEmpty().let { budgets ->
-                            val levels = BudgetCalculator.statuses(budgets, exportData.cards.flatMap { it.transactions }).associate { it.category to it.level }
+                            val levels = BudgetCalculator.statuses(budgets, exportData.cards.flatMap { it.transactions },
+                                payments = exportData.cards.flatMap { it.payments }).associate { it.category to it.level }
                             budgets.map { it.copy(alertedMonth = YearMonth.now().toString(), alertedLevel = levels[it.category] ?: 0) }
+                        },
+                        merchantRules = exportData.merchantRules.orEmpty(),
+                        statementChecks = exportData.statementChecks.orEmpty().mapNotNull { check ->
+                            cardIdMap[check.cardId]?.let { id -> check.copy(cardId = id, checked = check.checkedKeys.mapNotNull(lineKeys::get).joinToString(" ")) }
                         },
                     )
 
@@ -111,7 +123,7 @@ class DataImporter(
     }
 
     companion object {
-        private val SUPPORTED_VERSIONS = setOf("1.0", "1.1", "1.2", "1.3")
+        private val SUPPORTED_VERSIONS = setOf("1.0", "1.1", "1.2", "1.3", "1.4")
         private const val MAX_BACKUP_BYTES = 50 * 1024 * 1024
     }
 
@@ -134,6 +146,19 @@ class DataImporter(
         return payload
     }
 
+    /** Los respaldos anteriores a 1.4 no traen estos campos, y Gson los dejaría en null aunque la clase no lo admita. */
+    private fun withNewFields(json: String): JsonElement? {
+        val root = JsonParser.parseString(json)
+        fun JsonElement?.objects(name: String) = (this as? JsonObject)?.get(name)?.takeIf { it.isJsonArray }?.asJsonArray?.filterIsInstance<JsonObject>().orEmpty()
+        fun JsonObject.missingText(name: String, value: String) { if (!has(name)) addProperty(name, value) }
+        root.objects("cards").forEach { data ->
+            (data.get("card") as? JsonObject)?.missingText("cashback", "")
+            data.objects("transactions").forEach { it.missingText("tags", "") }
+            data.objects("payments").forEach { it.missingText("kind", PaymentKind.PAYMENT.name) }
+        }
+        return root
+    }
+
     /** Gson deja en null lo que falta en el archivo, aunque la clase no lo admita. */
     private fun missing(vararg values: Any?) = values.any { it == null }
 
@@ -141,9 +166,9 @@ class DataImporter(
         require(!missing(exportData.cards)) { "El respaldo no contiene tarjetas" }
         exportData.cards.forEach { data ->
             val card: CreditCard? = data?.card
-            require(!missing(data, card, card?.cardNickname, card?.lastFourDigits, card?.cardType, card?.bankType, data?.transactions, data?.payments)) { "Tarjeta incompleta" }
-            data.transactions.forEach { require(!missing(it, it?.description, it?.category, it?.notes)) { "Compra incompleta" } }
-            data.payments.forEach { require(!missing(it, it?.notes)) { "Pago incompleto" } }
+            require(!missing(data, card, card?.cardNickname, card?.lastFourDigits, card?.cardType, card?.bankType, card?.cashback, data?.transactions, data?.payments)) { "Tarjeta incompleta" }
+            data.transactions.forEach { require(!missing(it, it?.description, it?.category, it?.notes, it?.tags)) { "Compra incompleta" } }
+            data.payments.forEach { require(!missing(it, it?.notes, it?.kind)) { "Pago incompleto" } }
         }
         require(exportData.cards.map { it.card.id }.distinct().size == exportData.cards.size) {
             "El respaldo contiene tarjetas duplicadas"
@@ -195,6 +220,8 @@ class DataImporter(
             require(it.cardId in cardIds) { "Una suscripción referencia una tarjeta inexistente" }
             require(MoneyMath.isValidPositiveMajor(it.amount) && it.anchorDay in 1..31) { "Suscripción inválida" }
         }
+        exportData.merchantRules.orEmpty().forEach { require(!missing(it, it?.key, it?.name, it?.category)) { "Comercio aprendido incompleto" } }
+        exportData.statementChecks.orEmpty().forEach { require(!missing(it, it?.checked)) { "Revisión de estado de cuenta incompleta" } }
         exportData.budgets.orEmpty().forEach {
             require(!missing(it, it?.category)) { "Presupuesto incompleto" }
             require(it.category.isNotBlank() && MoneyMath.isValidPositiveMajor(it.monthlyLimit)) { "Presupuesto inválido" }

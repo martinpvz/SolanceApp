@@ -10,7 +10,9 @@ import com.example.solanceapp.data.dao.UserProfileDao
 import com.example.solanceapp.data.dao.InstallmentPaymentDao
 import com.example.solanceapp.data.model.Converters
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.MerchantRule
 import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.StatementCheck
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.model.UserProfile
 import com.example.solanceapp.data.model.InstallmentPayment
@@ -21,8 +23,8 @@ import com.example.solanceapp.data.dao.PlanningDao
 
 @Database(
     entities = [CreditCard::class, Transaction::class, Payment::class, UserProfile::class, InstallmentPayment::class,
-        DetectedPurchase::class, RecurringExpense::class, CategoryBudget::class],
-    version = 10,
+        DetectedPurchase::class, RecurringExpense::class, CategoryBudget::class, MerchantRule::class, StatementCheck::class],
+    version = 11,
     exportSchema = true
 )
 @TypeConverters(Converters::class)

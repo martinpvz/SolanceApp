@@ -1,0 +1,86 @@
+package com.example.solanceapp.utils
+
+import com.example.solanceapp.data.model.Cashback
+import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.data.model.WaiverPeriod
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+
+/** Cuánto falta gastar para que la tarjeta no cobre su comisión. */
+data class WaiverProgress(val spent: Double, val goal: Double, val fee: Double, val deadline: LocalDate, val period: WaiverPeriod) {
+    val missing: Double get() = MoneyMath.normalize(goal - spent).coerceAtLeast(0.0)
+    fun daysLeft(today: LocalDate): Int = ChronoUnit.DAYS.between(today, deadline).toInt()
+}
+
+object FeeWaiver {
+    /** Días antes del límite en que vale la pena avisar. */
+    const val WARNING_DAYS = 10
+
+    /** Próximo mes de aniversario; nulo si la comisión no es anual. */
+    fun nextFee(card: CreditCard, today: LocalDate = LocalDate.now()): LocalDate? {
+        val month = card.annualFeeMonth?.takeIf { card.annualFee > 0 } ?: return null
+        val candidate = LocalDate.of(today.year, month, 1)
+        return if (candidate > today) candidate else candidate.plusYears(1)
+    }
+
+    fun progress(
+        card: CreditCard, transactions: List<Transaction>, payments: List<Payment>,
+        today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault(),
+    ): WaiverProgress? {
+        val rule = card.waiverPeriod?.takeIf { card.waiverSpend > 0 } ?: return null
+        fun day(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+        val (start, end) = when (rule) {
+            WaiverPeriod.MONTHLY -> BillingPeriodUtils.getOpenBillingPeriodAt(card.cutoffDay, card.paymentDueDay,
+                today.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()).let { day(it.startDate) to day(it.endDate) }
+            // El año corre de aniversario a aniversario; sin mes elegido, es el año natural.
+            WaiverPeriod.YEARLY -> (nextFee(card, today) ?: LocalDate.of(today.year + 1, 1, 1)).let { it.minusYears(1) to it.minusDays(1) }
+        }
+        val spent = NetSpending.entries(transactions.filter { it.cardId == card.id }, payments.filter { it.cardId == card.id })
+            .filter { it.transaction != null && day(it.date) in start..end }.map { it.amount }
+        return WaiverProgress(MoneyMath.sumMajor(spent), card.waiverSpend, card.annualFee, end, rule)
+    }
+
+    fun shouldWarn(progress: WaiverProgress, today: LocalDate = LocalDate.now()): Boolean =
+        progress.missing > 0 && progress.daysLeft(today) in 0..WARNING_DAYS
+}
+
+/** Qué se gana al pagar hoy con una tarjeta. */
+data class CardAdvice(val card: CreditCard, val days: Int, val dueDate: Long, val cashbackPercent: Double, val waiver: WaiverProgress?, val fits: Boolean) {
+    fun reason(category: String?): String = listOfNotNull(
+        "$days días para pagar",
+        cashbackPercent.takeIf { it > 0 }?.let { "${percentText(it)} de cashback" + if (category != null && category in Cashback.parse(card.cashback)) " en $category" else "" },
+        waiver?.takeIf { it.missing > 0 }?.let { "te ayuda a no pagar comisión" },
+    ).joinToString(" · ")
+
+    companion object {
+        fun percentText(value: Double): String = value.toBigDecimal().stripTrailingZeros().toPlainString() + "%"
+    }
+}
+
+/** Ordena las tarjetas de la que más conviene a la que menos para una compra de hoy. */
+object CardAdvisor {
+    /** Tener el dinero un día más vale cerca de 0.03 % (11 % al año): así se comparan los días contra el cashback. */
+    private const val PERCENT_PER_DAY = 0.03
+    private const val WAIVER_BONUS = 1.0
+
+    fun rank(
+        cards: List<CreditCard>, availableByCard: Map<Long, Double>, waivers: Map<Long, WaiverProgress>,
+        amount: Double? = null, category: String? = null, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault(),
+    ): List<CardAdvice> {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        return cards.map { card ->
+            val due = BillingPeriodUtils.getPeriodForTransaction(now, card.cutoffDay, card.paymentDueDay).paymentDueDate
+            val available = availableByCard[card.id] ?: card.creditLimit
+            CardAdvice(
+                card, ChronoUnit.DAYS.between(today, Instant.ofEpochMilli(due).atZone(zone).toLocalDate()).toInt(), due,
+                Cashback.percent(card.cashback, category), waivers[card.id], available > 0 && available >= (amount ?: 0.0),
+            )
+        }.sortedWith(compareByDescending<CardAdvice> { it.fits }.thenByDescending {
+            it.days * PERCENT_PER_DAY + it.cashbackPercent + if ((it.waiver?.missing ?: 0.0) > 0) WAIVER_BONUS else 0.0
+        }.thenBy { it.card.id })
+    }
+}

@@ -6,14 +6,18 @@ import com.example.solanceapp.data.model.CategoryBudget
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.DetectedPurchase
 import com.example.solanceapp.data.model.DetectionStatus
+import com.example.solanceapp.data.model.MerchantRule
 import com.example.solanceapp.data.model.PurchaseReport
 import com.example.solanceapp.data.model.RecurringExpense
+import com.example.solanceapp.data.model.StatementCheck
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.utils.BudgetCalculator
 import com.example.solanceapp.utils.BudgetStatus
 import com.example.solanceapp.utils.DetectedCardMatcher
 import com.example.solanceapp.utils.MerchantCatalog
 import com.example.solanceapp.utils.MoneyMath
+import com.example.solanceapp.utils.PriceRise
+import com.example.solanceapp.utils.PriceWatch
 import com.example.solanceapp.utils.PurchaseMatcher
 import com.example.solanceapp.utils.RecurringPlanner
 import kotlinx.coroutines.flow.Flow
@@ -57,15 +61,21 @@ class PlanningRepository @Inject constructor(
 
     suspend fun detected(id: Long): DetectedPurchase? = dao.detectedPurchase(id)
 
-    suspend fun record(report: PurchaseReport): DetectionOutcome = detectionLock.withLock {
+    suspend fun record(notice: PurchaseReport): DetectionOutcome = detectionLock.withLock {
         database.withTransaction {
+            val rules = dao.merchantRulesOnce().associateBy { it.key }
+            // El nombre aprendido se pone desde el principio: así dos avisos de la misma compra se siguen reconociendo.
+            val rule = rules[ruleKey(MerchantCatalog.resolve(notice.merchant).name)]
+            val report = if (rule == null) notice else notice.copy(merchant = rule.name)
             dao.pruneDetected(report.postedAt - RETENTION_MILLIS)
             val cards = database.creditCardDao().getAllCardsOnce()
             val known = dao.detectedSince(report.postedAt - RECENT_MILLIS)
             when (val match = PurchaseMatcher.match(report, known)) {
                 is PurchaseMatcher.Match.Repeated -> DetectionOutcome.Ignored
                 is PurchaseMatcher.Match.SamePurchase -> {
-                    val merged = PurchaseMatcher.merge(match.purchase, report).withCard(cards)
+                    val merged = PurchaseMatcher.merge(match.purchase, report).let { joined ->
+                        (rule ?: rules[ruleKey(joined.merchant)])?.let { joined.copy(merchant = it.name, category = it.category) } ?: joined
+                    }.withCard(cards)
                     dao.updateDetected(merged)
                     if (merged.status == DetectionStatus.PENDING) {
                         DetectionOutcome.Merged(merged, cards.find { it.id == merged.cardId }, duplicateOf(merged))
@@ -76,8 +86,8 @@ class PlanningRepository @Inject constructor(
                     val purchase = DetectedPurchase(
                         amount = MoneyMath.normalize(report.amount),
                         currencyCode = report.currencyCode.uppercase(),
-                        merchant = merchant.name,
-                        category = merchant.category ?: "General",
+                        merchant = rule?.name ?: merchant.name,
+                        category = rule?.category ?: merchant.category ?: "General",
                         cardLastDigits = report.cardLastDigits,
                         bankName = report.bankName,
                         installmentMonths = report.installmentMonths,
@@ -133,13 +143,38 @@ class PlanningRepository @Inject constructor(
     }
 
     /** La persona la guardó desde el formulario, quizá con cambios. Falso si ya se había guardado, por ejemplo desde su aviso. */
-    suspend fun saveReviewed(id: Long, transaction: Transaction): Boolean = database.withTransaction {
+    suspend fun saveReviewed(id: Long, transaction: Transaction, remember: Boolean = false): Boolean = database.withTransaction {
         val purchase = dao.detectedPurchase(id)
         if (purchase?.status == DetectionStatus.SAVED) return@withTransaction false
         val transactionId = finance.insertTransaction(transaction)
-        if (purchase != null) dao.updateDetected(purchase.copy(status = DetectionStatus.SAVED, transactionId = transactionId))
+        if (purchase != null) {
+            dao.updateDetected(purchase.copy(status = DetectionStatus.SAVED, transactionId = transactionId))
+            if (remember) learn(purchase.merchant, transaction.description.trim(), transaction.category)
+        }
         true
     }
+
+    // --- Comercios aprendidos
+
+    val merchantRules: Flow<List<MerchantRule>> get() = dao.merchantRules()
+
+    suspend fun deleteRule(rule: MerchantRule) = dao.deleteMerchantRule(rule.key)
+
+    private fun ruleKey(name: String) = MerchantCatalog.key(name)
+
+    private suspend fun learn(detected: String, name: String, category: String) {
+        val key = ruleKey(detected)
+        if (key.isBlank() || key == "compra detectada" || name.isBlank()) return
+        // Quien corrige un nombre ya aprendido corrige también las reglas que llevaban a él.
+        val chained = dao.merchantRulesOnce().filter { ruleKey(it.name) == key }.map { it.copy(name = name, category = category) }
+        dao.upsertMerchantRules((chained + MerchantRule(key, name, category)).associateBy { it.key }.values.toList())
+    }
+
+    // --- Estados de cuenta
+
+    fun statementChecks(cardId: Long): Flow<List<StatementCheck>> = dao.statementChecks(cardId)
+
+    suspend fun saveStatementCheck(check: StatementCheck) = dao.upsertStatementCheck(check)
 
     suspend fun dismiss(id: Long) = setStatus(id, DetectionStatus.DISMISSED)
 
@@ -173,6 +208,22 @@ class PlanningRepository @Inject constructor(
         dao.upsertRecurring(expense.copy(description = description, amount = MoneyMath.normalize(expense.amount)))
     }
 
+    /**
+     * La suscripción sube a su precio nuevo. Si ya se había registrado sola con el anterior, se corrige
+     * esa compra y el aviso del banco queda unido a ella.
+     */
+    suspend fun acceptPrice(rise: PriceRise) = database.withTransaction {
+        val expense = dao.recurringById(rise.expense.id) ?: return@withTransaction
+        dao.upsertRecurring(expense.copy(amount = MoneyMath.normalize(rise.newAmount)))
+        val notice = rise.detected?.let { dao.detectedPurchase(it.id) }?.takeIf { it.status == DetectionStatus.PENDING } ?: return@withTransaction
+        val registered = expense.lastTransactionId?.let { database.transactionDao().getTransactionByIdOnce(it) } ?: return@withTransaction
+        val same = MoneyMath.toMinor(registered.amount) == MoneyMath.toMinor(expense.amount) &&
+            kotlin.math.abs(registered.date - notice.postedAt) <= (PurchaseMatcher.RECURRING_WINDOW_DAYS + 1) * DAY
+        if (!same || database.paymentDao().getPaymentsByTransactionOnce(registered.id).isNotEmpty()) return@withTransaction
+        finance.updateTransaction(registered.copy(amount = rise.newAmount))
+        dao.updateDetected(notice.copy(status = DetectionStatus.SAVED, transactionId = registered.id))
+    }
+
     suspend fun deleteRecurring(expense: RecurringExpense) = dao.deleteRecurring(expense)
 
     /**
@@ -183,6 +234,7 @@ class PlanningRepository @Inject constructor(
         database.withTransaction {
             val registered = mutableListOf<SavedPurchase>()
             val toReview = mutableListOf<DetectedPurchase>()
+            val all = dao.recurringOnce()
             dao.recurringDue(today.toEpochDay()).forEach { expense ->
                 val card = database.creditCardDao().getCardByIdOnce(expense.cardId) ?: return@forEach
                 val transactions = database.transactionDao().getTransactionsByCardOnce(expense.cardId)
@@ -206,6 +258,8 @@ class PlanningRepository @Inject constructor(
                     val waiting = PurchaseMatcher.match(report, candidates) !is PurchaseMatcher.Match.New
                     when {
                         existing != null -> lastTransaction = existing.id
+                        // Ya llegó, pero más caro: se avisa del aumento en vez de anotar otro cargo con el precio viejo.
+                        PriceWatch.charge(expense, all, transactions, candidates.filter { it.status == DetectionStatus.PENDING }, date) != null -> Unit
                         waiting -> Unit
                         expense.autoRegister -> {
                             val transaction = Transaction(cardId = card.id, description = expense.description,
@@ -236,7 +290,7 @@ class PlanningRepository @Inject constructor(
     suspend fun saveBudget(category: String, limit: Double) {
         require(MoneyMath.isValidPositiveMajor(limit)) { "Ingresa un monto válido" }
         val budget = CategoryBudget(category, MoneyMath.normalize(limit))
-        val status = BudgetCalculator.statuses(listOf(budget), finance.getAllTransactions().first()).single()
+        val status = BudgetCalculator.statuses(listOf(budget), finance.getAllTransactions().first(), payments = finance.getAllPayments().first()).single()
         dao.upsertBudget(budget.copy(alertedMonth = YearMonth.now().toString(), alertedLevel = status.level))
     }
 

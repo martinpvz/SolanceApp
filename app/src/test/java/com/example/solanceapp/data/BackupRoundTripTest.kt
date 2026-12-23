@@ -11,7 +11,11 @@ import com.example.solanceapp.data.model.BankType
 import com.example.solanceapp.data.model.CardType
 import com.example.solanceapp.data.model.CategoryBudget
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.MerchantRule
+import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.PaymentKind
 import com.example.solanceapp.data.model.RecurringExpense
+import com.example.solanceapp.data.model.StatementCheck
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.security.BackupCrypto
@@ -108,5 +112,32 @@ class BackupRoundTripTest {
         val noBudget = Gson().toJsonTree(full).asJsonObject.apply { getAsJsonArray("budgets").first().asJsonObject.remove("category") }
         assertEquals("Presupuesto incompleto", restore(noBudget.toString()).exceptionOrNull()?.message)
         assertEquals("Actual", finance.getAllCards().first().single().cardNickname)
+    }
+
+    @Test fun `the new data travels too and older backups still open`() = runBlocking {
+        val day = System.currentTimeMillis()
+        val spent = Transaction(4, 8, "Hotel", 950.0, category = "Viajes", date = day, tags = "viaje", originalAmount = 50.0, originalCurrency = "USD", reimbursable = true)
+        val refund = Payment(6, 8, transactionId = 4, amount = 100.0, date = day, kind = PaymentKind.REFUND)
+        val full = backup.copy(cards = listOf(CardData(card.copy(cashback = "*=2", annualFee = 700.0, annualFeeMonth = 5), listOf(spent), listOf(refund))), recurring = null,
+            merchantRules = listOf(MerchantRule("upr", "Uber", "Transporte")), statementChecks = listOf(StatementCheck(8, 20_000, 850.0, "t4 p6 t99")))
+        restore(Gson().toJson(full)).getOrThrow()
+        val saved = finance.getAllTransactions().first().single()
+        val back = finance.getAllPayments().first().single()
+        assertEquals(listOf("viaje", "USD", true), listOf(saved.tags, saved.originalCurrency, saved.reimbursable))
+        assertEquals(PaymentKind.REFUND, back.kind)
+        val snapshot = finance.createBackupSnapshot()
+        assertEquals("*=2", snapshot.cards.single().card.cashback)
+        assertEquals("Uber", snapshot.merchantRules.single().name)
+        assertEquals("t${saved.id} p${back.id}", snapshot.statementChecks.single().checked)
+
+        val old = Gson().toJsonTree(full.copy(version = "1.3", merchantRules = null, statementChecks = null)).asJsonObject.apply {
+            getAsJsonArray("cards").single().asJsonObject.apply {
+                getAsJsonObject("card").remove("cashback")
+                getAsJsonArray("transactions").single().asJsonObject.remove("tags")
+                getAsJsonArray("payments").single().asJsonObject.remove("kind")
+            }
+        }
+        restore(old.toString()).getOrThrow()
+        assertEquals(PaymentKind.PAYMENT, finance.getAllPayments().first().single().kind)
     }
 }

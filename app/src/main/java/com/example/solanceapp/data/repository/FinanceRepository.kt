@@ -7,10 +7,14 @@ import com.example.solanceapp.data.dao.TransactionDao
 import com.example.solanceapp.data.dao.UserProfileDao
 import com.example.solanceapp.data.dao.InstallmentPaymentDao
 import com.example.solanceapp.data.database.AppDatabase
+import com.example.solanceapp.data.model.Cashback
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.MerchantRule
 import com.example.solanceapp.data.model.RecurringExpense
 import com.example.solanceapp.data.model.CategoryBudget
 import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.StatementCheck
+import com.example.solanceapp.data.model.Tags
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.model.UserProfile
 import com.example.solanceapp.data.model.InstallmentPayment
@@ -74,6 +78,8 @@ class FinanceRepository(
     suspend fun deleteTransaction(transaction: Transaction) = database.withTransaction {
         // Un pago es un movimiento real de la cuenta y transactionId solo es contexto.
         // La FK SET_NULL conserva esos pagos como movimientos generales de la tarjeta.
+        // Una devolución, en cambio, no existe sin su compra: si quedara suelta, restaría de más.
+        paymentDao.getPaymentsByTransactionOnce(transaction.id).filterNot { it.isPayment }.forEach { paymentDao.deletePaymentById(it.id) }
         transactionDao.deleteTransaction(transaction)
     }
 
@@ -120,11 +126,16 @@ class FinanceRepository(
             },
             recurring = database.planningDao().recurringOnce(),
             budgets = database.planningDao().budgetsOnce(),
+            merchantRules = database.planningDao().merchantRulesOnce(),
+            statementChecks = database.planningDao().statementChecksOnce(),
         )
     }
 
     /** Suscripciones y presupuestos de un respaldo, con los ids de tarjeta que recibieron al importarse. */
-    suspend fun restorePlanning(recurring: List<RecurringExpense>, budgets: List<CategoryBudget>) {
+    suspend fun restorePlanning(recurring: List<RecurringExpense>, budgets: List<CategoryBudget>,
+        merchantRules: List<MerchantRule> = emptyList(), statementChecks: List<StatementCheck> = emptyList()) {
+        database.planningDao().upsertMerchantRules(merchantRules)
+        statementChecks.forEach { database.planningDao().upsertStatementCheck(it) }
         recurring.forEach { database.planningDao().upsertRecurring(
             it.copy(id = 0, lastTransactionId = null, description = it.description.trim(), amount = MoneyMath.normalize(it.amount)),
         ) }
@@ -155,6 +166,13 @@ class FinanceRepository(
             }
             require(!BillingPeriodUtils.isBeforeCalendarDay(normalized.date, transaction.date)) {
                 "La fecha del pago no puede ser anterior a la compra"
+            }
+            if (!normalized.isPayment) {
+                val returned = MoneyMath.sumMinor(paymentDao.getPaymentsByTransactionOnce(transactionId)
+                    .filter { !it.isPayment && it.id != normalized.id }.map { it.amount })
+                require(returned + MoneyMath.toMinor(normalized.amount) <= MoneyMath.toMinor(transaction.amount)) {
+                    "No te pueden devolver más de lo que costó la compra"
+                }
             }
         }
 
@@ -358,6 +376,8 @@ class FinanceRepository(
             deleteAllDetected()
             deleteAllRecurring()
             deleteAllBudgets()
+            deleteAllMerchantRules()
+            deleteAllStatementChecks()
         }
         installmentPaymentDao.deleteAllInstallments()
         paymentDao.deleteAllPayments()
@@ -380,7 +400,15 @@ class FinanceRepository(
         require(card.daysBeforeCutoff in 0..31 && card.daysBeforePayment in 0..31) {
             "Los días de anticipación de las alertas no son válidos"
         }
-        return card.copy(cardNickname = nickname, creditLimit = limit)
+        require(card.annualFeeMonth == null || card.annualFeeMonth in 1..12) { "El mes de la anualidad no es válido" }
+        val fee = MoneyMath.requireValidMajor(card.annualFee, "monto de la anualidad")
+        val goal = MoneyMath.requireValidMajor(card.waiverSpend, "gasto para no pagarla")
+        require(fee >= 0 && goal >= 0) { "La anualidad no puede ser negativa" }
+        return card.copy(
+            cardNickname = nickname, creditLimit = limit, annualFee = fee, waiverSpend = goal,
+            annualFeeMonth = card.annualFeeMonth.takeIf { fee > 0 }, waiverPeriod = card.waiverPeriod.takeIf { goal > 0 },
+            cashback = Cashback.format(Cashback.parse(card.cashback)),
+        )
     }
 
     private fun normalizeTransaction(transaction: Transaction): Transaction {
@@ -398,6 +426,8 @@ class FinanceRepository(
             description = description,
             notes = transaction.notes.trim(),
             amount = amount,
+            tags = Tags.join(transaction.tagList),
+            reimbursedAt = transaction.reimbursedAt.takeIf { transaction.reimbursable },
             installmentMonthlyAmount = if (transaction.isInstallment) {
                 MoneyMath.installmentAmount(amount, transaction.installmentMonths, 1)
             } else {
@@ -412,7 +442,7 @@ class FinanceRepository(
     private fun normalizePayment(payment: Payment): Payment {
         val amount = MoneyMath.requireValidMajor(payment.amount)
         require(amount > 0.0) { "El pago debe ser mayor a cero" }
-        return payment.copy(amount = amount, notes = payment.notes.trim())
+        return payment.copy(amount = amount, notes = payment.notes.trim(), category = payment.category.takeUnless { payment.isPayment })
     }
 
     private fun normalizeProfile(profile: UserProfile): UserProfile {
@@ -446,6 +476,8 @@ data class FinanceBackupSnapshot(
     val cards: List<CardBackupSnapshot>,
     val recurring: List<RecurringExpense> = emptyList(),
     val budgets: List<CategoryBudget> = emptyList(),
+    val merchantRules: List<MerchantRule> = emptyList(),
+    val statementChecks: List<StatementCheck> = emptyList(),
 )
 
 data class CardBackupSnapshot(

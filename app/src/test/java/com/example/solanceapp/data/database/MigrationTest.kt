@@ -17,10 +17,14 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class MigrationTest {
-    @Test fun `version 9 data survives the update to version 10`() {
+    @Test fun `version 9 data survives the update`() = migrates(from = 9)
+
+    @Test fun `version 10 data survives the update`() = migrates(from = 10)
+
+    private fun migrates(from: Int) {
         val context = RuntimeEnvironment.getApplication()
         val file = context.getDatabasePath("migration.db").apply { parentFile?.mkdirs(); delete() }
-        val schema = JSONObject(File("schemas/com.example.solanceapp.data.database.AppDatabase/9.json").readText()).getJSONObject("database")
+        val schema = JSONObject(File("schemas/com.example.solanceapp.data.database.AppDatabase/$from.json").readText()).getJSONObject("database")
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
             val entities = schema.getJSONArray("entities")
             for (i in 0 until entities.length()) {
@@ -33,7 +37,7 @@ class MigrationTest {
             }
             val setup = schema.getJSONArray("setupQueries")
             for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
-            db.version = 9
+            db.version = from
             val columns = entities.let { all -> (0 until all.length()).map(all::getJSONObject).first { it.getString("tableName") == "credit_cards" } }
                 .getJSONArray("fields")
             // Rellena cada columna obligatoria según su tipo para no depender del modelo actual.
@@ -49,8 +53,9 @@ class MigrationTest {
             .allowMainThreadQueries().build()
         try {
             val db = room.openHelper.writableDatabase
+            db.query("SELECT annualFee, cashback FROM credit_cards").use { it.moveToFirst(); assertEquals(0.0, it.getDouble(0), 0.0); assertEquals("", it.getString(1)) }
             db.query("SELECT cardNickname FROM credit_cards").use { assertTrue(it.moveToFirst()); assertEquals("Vieja", it.getString(0)) }
-            listOf("detected_purchases", "recurring_expenses", "category_budgets").forEach { table ->
+            listOf("detected_purchases", "recurring_expenses", "category_budgets", "merchant_rules", "statement_checks").forEach { table ->
                 db.query("SELECT COUNT(*) FROM $table").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }
             }
         } finally { room.close() }

@@ -1,5 +1,6 @@
 package com.example.solanceapp.data.model
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
@@ -27,8 +28,34 @@ data class CreditCard(
     val daysBeforePayment: Int = 3,
     
     // Colores personalizados (opcional, si es null usa colores por defecto del banco/tipo)
-    val customGradientId: String? = null
+    val customGradientId: String? = null,
+
+    /** Anualidad o comisión de la tarjeta. Sin [annualFeeMonth] se cobra cada mes. Cero = no cobra. */
+    @ColumnInfo(defaultValue = "0") val annualFee: Double = 0.0,
+    val annualFeeMonth: Int? = null,
+    /** Cada cuánto hay que gastar [waiverSpend] para que no la cobren. */
+    val waiverPeriod: WaiverPeriod? = null,
+    @ColumnInfo(defaultValue = "0") val waiverSpend: Double = 0.0,
+    /** Cashback por categoría, ver [Cashback]. */
+    @ColumnInfo(defaultValue = "") val cashback: String = "",
 )
+
+enum class WaiverPeriod(val label: String) { MONTHLY("Cada mes"), YEARLY("En el año") }
+
+/** Porcentajes de cashback guardados como "*=1;Supermercado=5": el asterisco es el de todas las compras. */
+object Cashback {
+    const val BASE = "*"
+
+    fun parse(stored: String): Map<String, Double> = stored.split(';').mapNotNull { rule ->
+        val name = rule.substringBefore('=')
+        rule.substringAfter('=', "").toDoubleOrNull()?.takeIf { name.isNotBlank() && it > 0 && it <= 100 }?.let { name to it }
+    }.toMap()
+
+    fun format(rules: Map<String, Double>): String = rules.filterValues { it > 0 }.entries
+        .joinToString(";") { (name, percent) -> "$name=${percent.toBigDecimal().stripTrailingZeros().toPlainString()}" }
+
+    fun percent(stored: String, category: String?): Double = parse(stored).let { it[category] ?: it[BASE] ?: 0.0 }
+}
 
 class Converters {
     @TypeConverter

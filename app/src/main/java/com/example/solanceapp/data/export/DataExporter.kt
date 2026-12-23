@@ -52,6 +52,8 @@ class DataExporter(
                 cards = cardDataList,
                 recurring = snapshot.recurring,
                 budgets = snapshot.budgets,
+                merchantRules = snapshot.merchantRules,
+                statementChecks = snapshot.statementChecks,
             )
 
             // Convertir a JSON

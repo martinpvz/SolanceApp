@@ -8,9 +8,11 @@ import com.example.solanceapp.data.model.CardType
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.DetectionStatus
 import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.PaymentKind
 import com.example.solanceapp.data.model.PurchaseReport
 import com.example.solanceapp.data.model.RecurringExpense
 import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.utils.PriceWatch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
@@ -240,5 +242,52 @@ class PlanningRepositoryTest {
         assertEquals(0, back.installmentsPaid)
         assertTrue(back.markedAsPaid)
         assertEquals(5L, back.markedAsPaidDate)
+    }
+
+    // --- Versión 2.3
+
+    @Test fun `a corrected merchant is remembered for the next notice`() = runBlocking {
+        val first = planning.record(report(BANK, "MERPAGO*FONDA LUPITA")) as DetectionOutcome.New
+        planning.saveReviewed(first.purchase.id, Transaction(cardId = cardId, description = "Doña Lupita", amount = 89.0, category = "Comida y Bebidas"), remember = true)
+        val later = now + 3 * 60 * 60 * 1000L
+        val second = planning.record(report(BANK, "MERPAGO*FONDA LUPITA", amount = 120.0, at = later)) as DetectionOutcome.New
+        assertEquals("Doña Lupita", second.purchase.merchant)
+        assertEquals("Comida y Bebidas", second.purchase.category)
+        // La cartera avisa de la misma compra con otro nombre parecido: se une y conserva lo aprendido.
+        planning.record(report(WALLET, "Fonda Lupita", amount = 120.0, at = later + 5_000))
+        assertEquals("Doña Lupita", planning.pending.first().single().merchant)
+        // Corregir lo ya aprendido cambia la regla original.
+        planning.saveReviewed(second.purchase.id, Transaction(cardId = cardId, description = "Fondita", amount = 120.0, category = "General"), remember = true)
+        val third = planning.record(report(BANK, "MERPAGO*FONDA LUPITA", amount = 60.0, at = later + 9_000_000)) as DetectionOutcome.New
+        assertEquals("Fondita", third.purchase.merchant)
+    }
+
+    @Test fun `a dearer subscription is updated together with the charge it had registered`() = runBlocking {
+        planning.saveRecurring(RecurringExpense(cardId = cardId, description = "Spotify", amount = 129.0, nextDate = LocalDate.now().toEpochDay()))
+        planning.processDue()
+        val notice = planning.record(report(BANK, "SPOTIFY", amount = 149.0)) as DetectionOutcome.New
+        val rise = PriceWatch.find(planning.recurring.first(), transactions(), planning.pending.first()).single()
+        assertEquals(notice.purchase.id, rise.detected?.id)
+        planning.acceptPrice(rise)
+        assertEquals(149.0, planning.recurring.first().single().amount, 0.0)
+        assertEquals(listOf(149.0), transactions().map { it.amount })
+        assertTrue(planning.pending.first().isEmpty())
+    }
+
+    @Test fun `a dearer charge that came first is not registered twice`() = runBlocking {
+        planning.record(report(BANK, "SPOTIFY", amount = 149.0))
+        planning.saveRecurring(RecurringExpense(cardId = cardId, description = "Spotify", amount = 129.0, nextDate = LocalDate.now().toEpochDay()))
+        assertTrue(planning.processDue().registered.isEmpty())
+        assertEquals(1, PriceWatch.find(planning.recurring.first(), transactions(), planning.pending.first()).size)
+    }
+
+    @Test fun `refunds cannot exceed the purchase and leave with it`() = runBlocking {
+        val id = finance.insertTransaction(Transaction(cardId = cardId, description = "Tenis", amount = 900.0, date = now - 1_000))
+        fun refund(amount: Double) = Payment(cardId = cardId, transactionId = id, amount = amount, date = now, kind = PaymentKind.REFUND)
+        finance.savePaymentAtomic(refund(600.0))
+        assertTrue(runCatching { finance.savePaymentAtomic(refund(400.0)) }.isFailure)
+        finance.savePaymentAtomic(Payment(cardId = cardId, transactionId = id, amount = 100.0, date = now))
+        finance.deleteTransaction(transactions().single())
+        assertEquals("Queda el pago, no la devolución", listOf(100.0), finance.getAllPayments().first().map { it.amount })
     }
 }

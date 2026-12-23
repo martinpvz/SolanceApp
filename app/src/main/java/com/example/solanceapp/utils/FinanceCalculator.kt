@@ -171,6 +171,20 @@ object FinanceCalculator {
         }
     }
 
+    /** Lo facturado hasta el corte de [period] menos lo ya pagado: lo que habrá que cubrir si no se paga nada más. */
+    fun dueThroughMinor(card: CreditCard, transactions: List<Transaction>, payments: List<Payment>, period: BillingPeriod, now: Long): Long =
+        (transactions.sumOf { billedAmountThroughPeriodMinor(card, it, period, period.endDate) } -
+            MoneyMath.sumMinor(payments.filter { it.date <= now }.map { it.amount })).coerceAtLeast(0L)
+
+    /** Saldo al corte de [period]; negativo si quedó a favor. */
+    fun signedBalanceAt(card: CreditCard, transactions: List<Transaction>, payments: List<Payment>, period: BillingPeriod): Double =
+        MoneyMath.fromMinor(transactions.sumOf { billedAmountThroughPeriodMinor(card, it, period, period.endDate) } -
+            MoneyMath.sumMinor(payments.filter { it.date <= period.endDate }.map { it.amount }))
+
+    /** Mensualidades MSI que caen en ese corte. */
+    fun installmentsInMinor(card: CreditCard, transactions: List<Transaction>, period: BillingPeriod): Long =
+        chargesForPeriodMinor(card, transactions.filter { it.isInstallment }, period, Long.MAX_VALUE)
+
     private fun billedAmountThroughPeriodMinor(
         card: CreditCard,
         transaction: Transaction,

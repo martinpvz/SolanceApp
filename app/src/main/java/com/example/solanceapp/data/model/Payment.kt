@@ -1,5 +1,6 @@
 package com.example.solanceapp.data.model
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -35,5 +36,13 @@ data class Payment(
     val transactionId: Long? = null,
     val amount: Double,
     val date: Long = System.currentTimeMillis(),
-    val notes: String = ""
-)
+    val notes: String = "",
+    /** Una devolución o bonificación baja el saldo igual que un pago, pero no es dinero que hayas pagado. */
+    @ColumnInfo(defaultValue = "PAYMENT") val kind: PaymentKind = PaymentKind.PAYMENT,
+    /** Categoría a la que se descuenta cuando no pertenece a una compra. */
+    val category: String? = null,
+) {
+    val isPayment: Boolean get() = kind == PaymentKind.PAYMENT
+}
+
+enum class PaymentKind(val label: String) { PAYMENT("Pago"), REFUND("Devolución"), CASHBACK("Bonificación") }
