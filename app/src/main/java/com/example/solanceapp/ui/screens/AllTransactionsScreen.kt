@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.NetworkMark
 import androidx.compose.ui.semantics.Role
 import com.example.solanceapp.ui.components.merchantIcon
 import com.example.solanceapp.ui.theme.shrinkToFit
@@ -230,14 +231,13 @@ private fun TransactionList(state: AllTransactionsUiState, tab: Boolean, onClick
                     ExpenseSwipe(tx, item.allocation.remainingAmount) { actions ->
                         SolanceTxRow(
                             description = tx.description, category = tx.category, dateMillis = tx.date, amount = tx.amount,
-                            cardAccent = cardFill(item.card), cardLast4 = item.card.lastFourDigits,
+                            card = item.card,
                             remainingAmount = item.allocation.remainingAmount,
                             isMsi = tx.isInstallment,
                             msiPaid = InstallmentManager.fullyPaidMonths(tx, item.allocation.totalPaid, item.allocation.refunded),
                             msiMonths = tx.installmentMonths,
                             isPaid = item.allocation.remainingAmount <= 0.0,
                             isReserved = tx.markedAsPaid && item.allocation.remainingAmount > 0.0,
-                            showCard = false,
                             duplicate = tx.id in state.duplicates,
                             modifier = actions,
                             onClick = { onClick(item.card.id, tx.id) },
@@ -312,7 +312,7 @@ private fun WeekMosaic(shown: List<TransactionWithCard>, onClick: (Long, Long) -
         rows.forEachIndexed { line, count ->
             val from = start
             start += count
-            val height = when { count == 3 -> 96.dp; line == 0 && count == 1 -> 204.dp; else -> 180.dp }
+            val height = when { count == 3 -> 108.dp; line == 0 && count == 1 -> 204.dp; else -> 180.dp }
             Row(Modifier.fillMaxWidth().heightIn(min = height).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val part = shown.subList(from, from + count)
                 val sum = part.sumOf { it.transaction.amount }.coerceAtLeast(.01)
@@ -339,9 +339,12 @@ private fun PurchaseTile(item: TransactionWithCard, turn: Int, perRow: Int, modi
             .padding(horizontal = if (small) 16.dp else 20.dp, vertical = if (small) 14.dp else 20.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(tx.description, Modifier.weight(1f), color = base.ink, style = MaterialTheme.typography.titleMedium.copy(fontSize = if (small) 14.sp else 17.sp),
-                maxLines = if (small) 1 else 2, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(tx.description, color = base.ink, style = MaterialTheme.typography.titleMedium.copy(fontSize = if (small) 14.sp else 17.sp),
+                    maxLines = if (small) 1 else 2, overflow = TextOverflow.Ellipsis)
+                NetworkMark(item.card.cardType, if (small) 10.sp else 12.sp, base.ink, Modifier.padding(top = 5.dp))
+            }
             if (!small) Icon(merchantIcon(tx.description, tx.category), null, Modifier.size(if (perRow == 1) 34.dp else 28.dp), tint = base.ink)
         }
         val amount = money(tx.amount)

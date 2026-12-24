@@ -407,7 +407,7 @@ class AppFlowTest {
         waitFor("Próximos meses")
         compose.onNodeWithText("Próximos meses").performScrollTo().performClick()
         waitFor("Lo que ya tienes comprometido")
-        compose.onNode(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(hasText("Compras a meses"))
+        scrollTo("Compras a meses")
         compose.onNodeWithContentDescription("Volver").performClick()
         waitFor("Comercios aprendidos")
         // Se baja un poco más para que la fila no quede detrás de la barra flotante.

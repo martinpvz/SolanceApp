@@ -164,7 +164,7 @@ internal fun LazyListScope.weekSection(
             ExpenseSwipe(tx, item.allocation.remainingAmount) { actions ->
                 SolanceTxRow(
                     description = tx.description, category = tx.category, dateMillis = tx.date, amount = tx.amount,
-                    cardAccent = cardFill(item.card), cardLast4 = item.card.lastFourDigits,
+                    card = item.card,
                     modifier = actions,
                     remainingAmount = item.allocation.remainingAmount,
                     isMsi = tx.isInstallment,
@@ -172,7 +172,7 @@ internal fun LazyListScope.weekSection(
                     msiMonths = tx.installmentMonths,
                     isPaid = item.allocation.remainingAmount <= 0.0,
                     isReserved = tx.markedAsPaid && item.allocation.remainingAmount > 0.0,
-                    showDate = day == null, showCard = false,
+                    showDate = day == null,
                     onClick = { onTxClick(item.card.id, tx.id) },
                 )
             }

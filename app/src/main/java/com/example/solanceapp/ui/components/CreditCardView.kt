@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.height
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Spacer
@@ -51,12 +50,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.solanceapp.data.model.CardType
 import com.example.solanceapp.data.model.CardColorPalette
 import com.example.solanceapp.ui.theme.SolInk
 import com.example.solanceapp.ui.theme.rememberDeviceTilt
@@ -139,7 +135,7 @@ private fun CardFront(cardWithStats: CardWithStats, modifier: Modifier, tilt: ()
             Box(Modifier.size(54.dp).background(top, SunShape))
             Spacer(Modifier.weight(1f))
             if (hint) Icon(SolIcons.Flip, null, Modifier.padding(end = 14.dp).size(22.dp), tint = top)
-            NetworkMark(card.cardType, top)
+            NetworkMark(card.cardType, 22.sp, top)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
@@ -237,20 +233,5 @@ private fun CardBack(cardWithStats: CardWithStats, modifier: Modifier) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun NetworkMark(type: CardType, ink: Color) {
-    when (type) {
-        CardType.MASTERCARD -> Canvas(Modifier.padding(top = 2.dp).size(width = 40.dp, height = 25.dp)) {
-            val r = size.height / 2
-            drawCircle(ink.copy(alpha = 0.92f), r, Offset(r, r))
-            drawCircle(ink.copy(alpha = 0.45f), r, Offset(size.width - r, r))
-        }
-        CardType.VISA -> Text(
-            "VISA", color = ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic,
-        )
-        CardType.AMERICAN_EXPRESS -> Text("AMEX", color = ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
     }
 }

@@ -184,4 +184,18 @@ class BrandTest {
         assertTrue("$sizes", sizes.size <= 1)
         compose.onNodeWithContentDescription("$9,446.00").assertExists()
     }
+
+    /** Android lee mal un arco con las banderas pegadas ("0 01-1.8") y el logotipo sale deforme. */
+    @Test fun logosHaveNoCompactArcs() {
+        val number = Regex("[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[+-]?\\d+)?")
+        val sources = listOf("BrandGlyphs.kt", "NetworkMark.kt").map { java.io.File("src/main/java/com/example/solanceapp/ui/components/$it").readText() }
+        val arcs = sources.flatMap { Regex("\"([Mm][^\"]{20,})\"").findAll(it).map { path -> path.groupValues[1] } }
+            .flatMap { path -> Regex("[aA]([^a-zA-Z]*)").findAll(path).map { it.groupValues[1] } }
+        assertTrue(arcs.isNotEmpty())
+        arcs.forEach { arc ->
+            val values = number.findAll(arc).map { it.value }.toList()
+            assertEquals(arc, 0, values.size % 7)
+            values.chunked(7).forEach { assertTrue(arc, it[3] in setOf("0", "1") && it[4] in setOf("0", "1")) }
+        }
+    }
 }

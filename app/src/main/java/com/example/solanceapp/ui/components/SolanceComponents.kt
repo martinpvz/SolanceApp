@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.components
 
+import com.example.solanceapp.data.model.CreditCard
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.drawText
 import androidx.compose.runtime.mutableStateOf
@@ -477,8 +478,7 @@ fun SolanceTxRow(
     category: String,
     dateMillis: Long,
     amount: Double,
-    cardAccent: Color,
-    cardLast4: String,
+    card: CreditCard?,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     remainingAmount: Double? = null,
@@ -487,6 +487,7 @@ fun SolanceTxRow(
     msiMonths: Int = 0,
     isPaid: Boolean = false,
     isReserved: Boolean = false,
+    /** Falso donde ya se sabe de qué tarjeta es. */
     showCard: Boolean = true,
     showDate: Boolean = true,
     /** Se parece demasiado a otro cobro reciente. */
@@ -499,15 +500,15 @@ fun SolanceTxRow(
         duplicate -> "¿Cobro doble?"
         isPaid -> "Pagada"
         isReserved -> "Apartada"
-        isMsi && msiMonths > 0 -> "$msiPaid de $msiMonths meses"
+        isMsi && msiMonths > 0 -> if (showCard && card != null) "$msiPaid/$msiMonths MSI" else "$msiPaid de $msiMonths meses"
         partiallyPaid -> "Falta"
         else -> null
     }
     FlatRow(
         title = description,
-        detail = listOfNotNull(date.takeIf { showDate }, cardLast4.takeIf { showCard }?.let { "•• $it" }, status).joinToString(" · "),
+        detail = listOfNotNull(date.takeIf { showDate }, status).joinToString(" · "), card = card.takeIf { showCard },
         modifier = modifier, onClick = onClick, detailColor = if (duplicate) SolanceDesign.warning else toneSoft,
-        leading = { MerchantBadge(description, category, fill = tileFill(cardAccent)) },
+        leading = { MerchantBadge(description, category, fill = tileFill(cardFill(card))) },
     ) {
         Text(money(if (partiallyPaid) remaining!! else amount), color = if (isPaid) toneSoft else toneInk, style = AmountStyle, maxLines = 1)
     }
@@ -523,6 +524,8 @@ fun FlatRow(
     onClickLabel: String? = null,
     detailColor: Color = toneSoft,
     detailLines: Int = 1,
+    /** Tarjeta cuya red va antes del detalle, en su color. */
+    card: CreditCard? = null,
     leading: @Composable (() -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
 ) {
@@ -534,7 +537,10 @@ fun FlatRow(
         leading?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, color = toneInk, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!detail.isNullOrEmpty()) Text(detail, color = detailColor, style = MaterialTheme.typography.bodyMedium, maxLines = detailLines, overflow = TextOverflow.Ellipsis)
+            if (card != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                NetworkMark(card.cardType, 11.sp, SolanceDesign.ink(cardFill(card)))
+                if (!detail.isNullOrEmpty()) Text(" · $detail", color = detailColor, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else if (!detail.isNullOrEmpty()) Text(detail, color = detailColor, style = MaterialTheme.typography.bodyMedium, maxLines = detailLines, overflow = TextOverflow.Ellipsis)
         }
         trailing()
     }

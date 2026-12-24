@@ -1,5 +1,12 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.5.3 (24 de diciembre, 2026)
+
+- En Inicio, cada tarjeta lleva junto a su nombre el logotipo de Visa, Mastercard o American Express, en su mismo color. Un nombre largo se encoge un poco antes de cortarse.
+- Cada compra muestra ese logotipo en el color de la tarjeta con la que se pagó.
+- La tarjeta dibujada usa los mismos logotipos.
+- Los logotipos de Starbucks, KFC, Apple Music, Discord, Epic Games, NordVPN y Platzi ya no salen deformes.
+
 ## Versión 2.5.2 (24 de diciembre, 2026)
 
 ### Movimiento

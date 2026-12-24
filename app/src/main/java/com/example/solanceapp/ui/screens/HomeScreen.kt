@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.CardHeading
 import androidx.compose.animation.core.tween
 import com.example.solanceapp.ui.theme.alreadyLaidOut
 import com.example.solanceapp.ui.theme.SolMotion
@@ -343,7 +344,7 @@ private fun CardSlab(slab: HomeSlab, behind: Color, today: LocalDate, modifier: 
             if (due == null) {
                 val credit = card.creditBalance > 0
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(card.card.cardNickname, Modifier.weight(1f), color = tone.ink, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 38.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    CardHeading(card.card, tone.ink, Modifier.weight(1f))
                     if (credit) Text("a favor", color = tone.ink, style = MaterialTheme.typography.titleSmall)
                     StillAmount(if (credit) card.creditBalance else card.outstandingBalance, 38.sp, tone.ink, cents = false)
                 }
@@ -351,7 +352,7 @@ private fun CardSlab(slab: HomeSlab, behind: Color, today: LocalDate, modifier: 
                 val statement = due.financials.nextStatement
                 val days = FormatUtils.daysUntil(statement.period.paymentDueDate, today)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(card.card.cardNickname, Modifier.weight(1f), color = tone.ink, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 38.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    CardHeading(card.card, tone.ink, Modifier.weight(1f))
                     Text("•• ${card.card.lastFourDigits}", color = tone.ink, style = MaterialTheme.typography.titleMedium)
                 }
                 MoneyDisplay(statement.amountToAvoidInterest, Modifier.padding(top = 10.dp, bottom = 12.dp), size = 134.sp, color = tone.ink)

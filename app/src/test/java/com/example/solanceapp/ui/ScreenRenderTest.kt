@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui
 
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertIsSelected
@@ -202,6 +204,13 @@ class HomeRenderTest : ScreenRenderer() {
         compose.onNodeWithContentDescription("Elegir mes").performClick(); settle(); capture("month_sheet")
         compose.onAllNodes(hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.Selected, false) and hasAnyAncestor(isRoot())).onLast().performClick(); settle(); capture("analysis_past")
         compose.onNodeWithText("Tu posición actual").assertDoesNotExist()
+    }
+
+    /** Cada compra lleva la red de su tarjeta, también para un lector de pantalla. */
+    @Test @Config(qualifiers = TALL) fun purchasesShowTheirNetwork() {
+        val vm = viewModel(); show { HomeScreen(vm, {}, {}) }
+        compose.onNodeWithTag("active-preview-3").assert(hasContentDescription("American Express", substring = true))
+        compose.onNodeWithTag("active-preview-5").assert(hasContentDescription("Mastercard", substring = true))
     }
 
     /** Al bajar rápido, lo que entra en pantalla se ve desde el primer cuadro. */

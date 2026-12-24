@@ -93,7 +93,7 @@ internal fun LazyListScope.activeExpenses(
         val card = cardById[expense.transaction.cardId]
         Box(Modifier.animateItem().appear(4, list).padding(horizontal = 24.dp).then(if (index == 0) Modifier.testTag("active-expenses-preview") else Modifier)) {
             ExpenseSwipe(expense.transaction, expense.remaining) { actions ->
-                ExpenseRow(expense, card, actions.testTag("active-preview-${expense.transaction.id}"), onTxClick)
+                ExpenseRow(expense, card, actions.testTag("active-preview-${expense.transaction.id}"), onTxClick, showCard = true)
             }
         }
     }
@@ -112,15 +112,15 @@ fun ActiveExpensesScreen(viewModel: CardsViewModel, onNavigateBack: () -> Unit, 
 }
 
 @Composable
-private fun ExpenseRow(expense: ActiveExpense, card: CreditCard?, modifier: Modifier, onClick: (Long, Long) -> Unit) {
+private fun ExpenseRow(expense: ActiveExpense, card: CreditCard?, modifier: Modifier, onClick: (Long, Long) -> Unit, showCard: Boolean = false) {
     val tx = expense.transaction
     SolanceTxRow(
         description = tx.description, category = tx.category, dateMillis = tx.date,
         amount = tx.amount, remainingAmount = expense.remaining,
-        cardAccent = cardFill(card), cardLast4 = card?.lastFourDigits.orEmpty(),
+        card = card,
         isMsi = tx.isInstallment,
         msiPaid = InstallmentManager.fullyPaidMonths(tx, (tx.amount - expense.remaining).coerceAtLeast(0.0), expense.refunded),
-        msiMonths = tx.installmentMonths, showCard = false, isReserved = tx.markedAsPaid,
+        msiMonths = tx.installmentMonths, showCard = showCard, isReserved = tx.markedAsPaid,
         modifier = modifier, onClick = { onClick(tx.cardId, tx.id) },
     )
 }

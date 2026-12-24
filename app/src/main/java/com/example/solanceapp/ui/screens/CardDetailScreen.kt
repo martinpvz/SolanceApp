@@ -290,7 +290,7 @@ private fun TransactionItem(
     val paid = detail.remainingAmount <= 0.0
     SolanceTxRow(
         description = tx.description, category = tx.category, dateMillis = tx.date, amount = tx.amount,
-        cardAccent = cardFill(card), cardLast4 = card.lastFourDigits,
+        card = card,
         remainingAmount = detail.remainingAmount,
         isMsi = tx.isInstallment, msiPaid = detail.paidInstallments, msiMonths = tx.installmentMonths,
         isPaid = paid, isReserved = tx.markedAsPaid && !paid, showCard = false, duplicate = duplicate,
