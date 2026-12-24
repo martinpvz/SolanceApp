@@ -1,5 +1,11 @@
 package com.example.solanceapp.ui
 
+import androidx.compose.runtime.snapshots.Snapshot
+import com.example.solanceapp.ui.components.MoneyDisplay
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntSize
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.runtime.getValue
@@ -160,5 +166,22 @@ class BrandTest {
             val contrasts = zone.map { SolanceDesign.contrast(ink, it) }.sorted()
             assertTrue("$gradient: ${contrasts[contrasts.size / 20]}", contrasts[contrasts.size / 20] >= 3f)
         }
+    }
+
+    /** Al entrar y al cambiar sus cifras, el monto no cambia de tamaño: lo de abajo no brinca. */
+    @Test fun anAmountNeverMovesWhatIsAroundIt() {
+        val sizes = mutableSetOf<IntSize>()
+        var amount by mutableStateOf(9_746.0)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            SolanceAppTheme(darkTheme = true) { Box(Modifier.width(300.dp)) { MoneyDisplay(amount, Modifier.onSizeChanged { sizes += it }, size = 200.sp) } }
+        }
+        repeat(60) { compose.mainClock.advanceTimeByFrame() }
+        assertEquals("$sizes", 1, sizes.size)
+        sizes.clear()
+        compose.runOnUiThread { amount = 9_446.0; Snapshot.sendApplyNotifications() }
+        repeat(60) { compose.mainClock.advanceTimeByFrame() }
+        assertTrue("$sizes", sizes.size <= 1)
+        compose.onNodeWithContentDescription("$9,446.00").assertExists()
     }
 }

@@ -1,5 +1,12 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.drawText
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.text.TextLayoutResult
 import kotlin.math.ceil
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -56,7 +63,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -312,9 +318,26 @@ private fun rememberAnimatedValue(target: Float): androidx.compose.runtime.State
     return value.asState()
 }
 
+/** Cifras que cambian: las de [from] se van hacia arriba y las nuevas llegan desde abajo. Las iguales no se mueven. */
+private class DigitRoll(val from: String, val to: String, start: Float) {
+    val progress = Animatable(start)
+    private val sameLength = from.length == to.length
+    private val first = if (sameLength) to.indices.firstOrNull { to[it] != from[it] } ?: to.length else 0
+
+    fun moves(index: Int) = index >= first && (!sameLength || from[index] != to[index])
+
+    /** Avance de la cifra [index]: cambian una tras otra, de izquierda a derecha. */
+    fun of(index: Int): Float {
+        val delay = (index - first) * ROLL_SPREAD / (to.length - first).coerceAtLeast(1)
+        return SolMotion.Emphasized.transform(((progress.value - delay) / (1f - ROLL_SPREAD)).coerceIn(0f, 1f))
+    }
+}
+
+private const val ROLL_SPREAD = .35f
+
 /**
- * Monto principal: sube de cero la primera vez y después corre del valor anterior al nuevo.
- * El lector de pantalla recibe siempre el valor final.
+ * Monto principal. Al entrar a una pantalla ya está en su lugar; si después cambia, solo se mueven las cifras
+ * distintas. El tamaño es siempre el de la cifra final: nada de lo que está alrededor se mueve.
  */
 @Composable
 fun MoneyDisplay(
@@ -322,42 +345,44 @@ fun MoneyDisplay(
     modifier: Modifier = Modifier,
     size: TextUnit = 84.sp,
     color: Color = toneInk,
-    animate: Boolean = true,
-    /** Falso en contenido que se descubre al deslizar: contar desde cero ahí solo estorba. */
-    countUp: Boolean = true,
     /** Falso en los totales enormes: ahí los centavos solo le quitan tamaño a la cifra. */
     cents: Boolean = true,
 ) {
     val hidden = LocalHideAmounts.current
-    var settled by rememberSaveable { mutableDoubleStateOf(if (animate && countUp) 0.0 else amount) }
-    val fraction = remember { Animatable(1f) }
-    var from by remember { mutableDoubleStateOf(settled) }
-    LaunchedEffect(amount) {
-        // Con el monto oculto no hay nada que ver contar.
-        if (!animate || hidden || settled == amount) {
-            settled = amount
-            return@LaunchedEffect
-        }
-        // Si cambia a media animación, sigue desde la cifra que se está viendo.
-        from += (settled - from) * fraction.value
-        fraction.snapTo(0f)
-        settled = amount
-        fraction.animateTo(1f, tween(900, easing = SolMotion.Emphasized))
+    val text = if (hidden) HIDDEN_AMOUNT else amountText(amount, cents)
+    val still = animationsDisabled()
+    var last by rememberSaveable { mutableStateOf(text) }
+    // Ocultar o mostrar los montos es inmediato.
+    val roll = remember(text) { DigitRoll(last, text, if (still || hidden || last == HIDDEN_AMOUNT || last == text) 1f else 0f) }
+    LaunchedEffect(roll) {
+        last = text
+        if (roll.progress.value < 1f) roll.progress.animateTo(1f, tween(520, easing = LinearEasing))
     }
-    val f = fraction.value
-    val shown = if (f >= 1f) settled else from + (settled - from) * f
-    // Los centavos se ven, o no, según la cifra final: mientras cuenta no aparecen y desaparecen.
-    val minor = cents && MoneyMath.toMinor(amount) % 100 != 0L
-    BigAmount(if (hidden) HIDDEN_AMOUNT else if (f >= 1f) amountText(shown, cents) else amountText(shown, minor, fixed = minor), modifier, size, color,
-        // El tamaño lo decide la cifra final: mientras cuenta no crece ni se encoge.
-        reserve = if (hidden) HIDDEN_AMOUNT else amountText(amount, cents), spoken = if (hidden) "Monto oculto" else FormatUtils.formatCurrency(amount))
+    BigAmount(text, modifier, size, color, spoken = if (hidden) "Monto oculto" else FormatUtils.formatCurrency(amount), roll = roll)
+}
+
+/** Dibuja el cambio de cifras. [start] es la posición de la primera dentro del monto completo; [old], lo que había antes. */
+private fun Modifier.rolling(roll: DigitRoll?, start: Int, color: Color, layout: Array<TextLayoutResult?>, old: TextLayoutResult?): Modifier = if (roll == null) this else this then Modifier.drawWithContent {
+    val measured = layout[0]
+    if (roll.progress.value >= 1f || measured == null) { drawContent(); return@drawWithContent }
+    // Un recorrido corto y sin recorte arriba ni abajo: se desvanecen, no se ven cortadas ni pisan lo de abajo.
+    fun digit(text: TextLayoutResult, index: Int, shift: Float, alpha: Float) {
+        val box = text.getBoundingBox(index)
+        clipRect(box.left, -size.height, box.right, size.height * 2) { drawText(text, color, Offset(0f, shift * size.height * .1f), alpha = alpha) }
+    }
+    for (index in 0 until measured.layoutInput.text.length) {
+        val moves = roll.moves(start + index)
+        val shown = if (moves) roll.of(start + index) else 1f
+        if (shown > 0f) digit(measured, index, 1f - shown, shown)
+        if (moves && shown < 1f && old != null && index < old.layoutInput.text.length) digit(old, index, -shown, 1f - shown)
+    }
 }
 
 /** "$1,234.50", y sin centavos cuando son cero. */
-private fun amountText(amount: Double, cents: Boolean = true, fixed: Boolean = false): String {
+private fun amountText(amount: Double, cents: Boolean = true): String {
     val minor = MoneyMath.toMinor(abs(amount)).let { if (cents) it else (it + 50) / 100 * 100 }
     val whole = (if (amount < 0) "-$" else "$") + "%,d".format(java.util.Locale.US, minor / 100)
-    return if (minor % 100 == 0L && !fixed) whole else whole + ".%02d".format(java.util.Locale.US, minor % 100)
+    return if (minor % 100 == 0L) whole else whole + ".%02d".format(java.util.Locale.US, minor % 100)
 }
 
 /** Monto corto y sin centavos, para frases y mosaicos. */
@@ -376,18 +401,31 @@ fun StillAmount(amount: Double, size: TextUnit, color: Color, modifier: Modifier
  * lo que se ve de los números, sin el aire que la letra trae arriba y abajo, para poder pegarla a lo demás.
  */
 @Composable
-fun BigAmount(text: String, modifier: Modifier = Modifier, size: TextUnit, color: Color, reserve: String = text, spoken: String = text) {
+fun BigAmount(text: String, modifier: Modifier = Modifier, size: TextUnit, color: Color, spoken: String = text) = BigAmount(text, modifier, size, color, spoken, null)
+
+@Composable
+private fun BigAmount(text: String, modifier: Modifier, size: TextUnit, color: Color, spoken: String, roll: DigitRoll?) {
     val style = MaterialTheme.typography.displayLarge.copy(fontSize = size, lineHeight = size * 1.2f)
     val minor = style.copy(fontSize = size * CENTS, lineHeight = size * CENTS * 1.2f)
     val measurer = rememberTextMeasurer()
-    val wanted = remember(reserve, size, LocalDensity.current) {
-        measurer.measure(reserve.substringBefore('.'), style, maxLines = 1, softWrap = false).size.width +
-            if ('.' in reserve) measurer.measure("." + reserve.substringAfter('.'), minor, maxLines = 1, softWrap = false).size.width else 0
+    val whole = text.substringBefore('.')
+    val wanted = remember(text, size, LocalDensity.current) {
+        measurer.measure(whole, style, maxLines = 1, softWrap = false).size.width +
+            if ('.' in text) measurer.measure("." + text.substringAfter('.'), minor, maxLines = 1, softWrap = false).size.width else 0
     }
+    // Lo que había antes, para verlo irse. Con otro número de cifras ya no coincide en tamaño: solo entra lo nuevo.
+    val before = roll?.from?.takeIf { it != text && it.length == text.length }
+    val old = remember(before, size, LocalDensity.current) {
+        before?.let {
+            measurer.measure(it.substringBefore('.'), style, maxLines = 1, softWrap = false) to
+                if ('.' in it) measurer.measure("." + it.substringAfter('.'), minor, maxLines = 1, softWrap = false) else null
+        }
+    }
+    val layouts = remember { Array(2) { arrayOfNulls<TextLayoutResult>(1) } }
     Layout(
         content = {
-            Text(text.substringBefore('.'), color = color, style = style, maxLines = 1, softWrap = false)
-            if ('.' in text) Text("." + text.substringAfter('.'), color = color, style = minor, maxLines = 1, softWrap = false)
+            Text(whole, Modifier.rolling(roll, 0, color, layouts[0], old?.first), color = color, style = style, maxLines = 1, softWrap = false, onTextLayout = { layouts[0][0] = it })
+            if ('.' in text) Text("." + text.substringAfter('.'), Modifier.rolling(roll, whole.length, color, layouts[1], old?.second), color = color, style = minor, maxLines = 1, softWrap = false, onTextLayout = { layouts[1][0] = it })
         },
         modifier = modifier.clearAndSetSemantics { contentDescription = spoken },
         measurePolicy = remember(wanted, size) { AmountPolicy(wanted, size) },

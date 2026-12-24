@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.solanceapp.utils.FormatUtils
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -59,12 +60,7 @@ fun DateField(
                             val selectedDate = Instant.ofEpochMilli(selectedUtcMillis)
                                 .atZone(ZoneOffset.UTC)
                                 .toLocalDate()
-                            val localMillis = selectedDate
-                                .atTime(LocalTime.NOON)
-                                .atZone(ZoneId.systemDefault())
-                                .toInstant()
-                                .toEpochMilli()
-                            onValueChange(localMillis)
+                            onValueChange(pickedMillis(selectedDate))
                         }
                         showPicker = false
                     }
@@ -77,4 +73,10 @@ fun DateField(
             DatePicker(state = pickerState)
         }
     }
+}
+
+/** Mediodía del día elegido. Si es hoy, nunca después de este momento: una compra "en el futuro" no contaría todavía. */
+internal fun pickedMillis(date: LocalDate, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Long {
+    val noon = date.atTime(LocalTime.NOON).atZone(zone).toInstant().toEpochMilli()
+    return if (date == Instant.ofEpochMilli(now).atZone(zone).toLocalDate()) noon.coerceAtMost(now) else noon
 }

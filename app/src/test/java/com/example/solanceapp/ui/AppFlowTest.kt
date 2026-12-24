@@ -120,7 +120,8 @@ class AppFlowTest {
     /** Inicio crea sus renglones al bajar: se llega hasta el que se busca y se aleja de la barra flotante. */
     private fun scrollTo(text: String) {
         compose.waitUntil(10_000) { compose.onAllNodes(verticalList).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(verticalList).performScrollToNode(hasText(text))
+        // El renglón puede tardar un momento en llegar de la base de datos.
+        compose.waitUntil(10_000) { runCatching { compose.onNode(verticalList).performScrollToNode(hasText(text)) }.isSuccess }
         compose.onNode(verticalList).performTouchInput { swipe(center, center.copy(y = center.y - 200f), 400) }
         waitFor(text)
     }

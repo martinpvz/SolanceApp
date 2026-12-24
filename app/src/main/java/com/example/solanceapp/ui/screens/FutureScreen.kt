@@ -134,7 +134,7 @@ internal fun FutureContent(
             item(key = "hero") {
                 Column(Modifier.appear(0).padding(horizontal = 24.dp).padding(top = 6.dp)) {
                     Text("En ${monthTitle(month.month).lowercase()} pagarás", color = toneInk, style = MaterialTheme.typography.titleMedium)
-                    MoneyDisplay(month.total, Modifier.padding(vertical = 10.dp), size = 184.sp, countUp = false, cents = false)
+                    MoneyDisplay(month.total, Modifier.padding(vertical = 10.dp), size = 184.sp, cents = false)
                     Text(breakdown(month.regular, month.msi, month.subscriptions), color = toneInk, style = MaterialTheme.typography.titleMedium)
                 }
             }

@@ -37,7 +37,7 @@ import java.time.ZoneId
 /** Datos ficticios para renderizar pantallas sin base de datos ni emulador. */
 internal object SampleData {
     private fun daysAgo(days: Long): Long = LocalDate.now().minusDays(days).atTime(12, 0)
-        .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli().coerceAtMost(System.currentTimeMillis())
 
     val cards = listOf(
         CreditCard(id = 1, cardNickname = "Oro diario", cardType = CardType.VISA, bankType = BankType.BBVA,

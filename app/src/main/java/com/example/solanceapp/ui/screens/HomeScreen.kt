@@ -1,5 +1,12 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.animation.core.tween
+import com.example.solanceapp.ui.theme.alreadyLaidOut
+import com.example.solanceapp.ui.theme.SolMotion
+import kotlin.math.roundToInt
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
 import com.example.solanceapp.ui.components.animationsDisabled
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -10,7 +17,6 @@ import com.example.solanceapp.ui.components.PillButton
 import com.example.solanceapp.ui.components.roundMoney
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -25,7 +31,6 @@ import com.example.solanceapp.ui.components.tick
 import com.example.solanceapp.ui.theme.SolInk
 import com.example.solanceapp.ui.theme.fieldTrack
 import com.example.solanceapp.ui.theme.solBrand
-import kotlinx.coroutines.delay
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.platform.LocalDensity
@@ -224,11 +229,19 @@ private fun HomeContent(
     val statusBar = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
     val statusBarPx = with(LocalDensity.current) { statusBar.toPx() }
+    // La placa de la semana también llega arriba, sin contar el aire que lleva antes y la hoja que la tapa después.
+    val weekFill = weekField
+    val (weekTop, weekBottom) = with(LocalDensity.current) { 28.dp.toPx() to 44.dp.toPx() }
     // Arriba siempre hay un solo color, el de la placa que va pasando: así la hora se lee y nada se le encima.
-    val topColor by remember(slabs, field, sheet, statusBarPx) {
+    val topColor by remember(slabs, field, sheet, weekFill, statusBarPx) {
         derivedStateOf {
-            val index = list.layoutInfo.visibleItemsInfo.firstOrNull { it.offset + it.size - list.layoutInfo.viewportStartOffset > statusBarPx * .6f }?.index ?: 0
-            if (index < 2) field else slabs.getOrNull(index - 2)?.tone?.fill ?: sheet
+            val start = list.layoutInfo.viewportStartOffset
+            val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.offset + it.size - start > statusBarPx * .6f }
+            when {
+                item == null || item.index < 2 -> field
+                item.key == WEEK_KEY -> if (item.offset - start + weekTop < statusBarPx * .6f && item.offset + item.size - start > statusBarPx + weekBottom) weekFill else sheet
+                else -> slabs.getOrNull(item.index - 2)?.tone?.fill ?: sheet
+            }
         }
     }
     HomeStatusBar { topColor }
@@ -252,7 +265,7 @@ private fun HomeContent(
             }) { onOpenAnalysis?.invoke() ?: run { showAnalysis = true } }
         }
         itemsIndexed(slabs, key = { _, it -> "card-${it.card.card.id}" }, contentType = { _, it -> if (it.due != null) "due" else "card" }) { index, slab ->
-            CardSlab(slab, slabs.getOrNull(index - 1)?.tone?.fill ?: field, state.today, Modifier.rise(index),
+            CardSlab(slab, slabs.getOrNull(index - 1)?.tone?.fill ?: field, state.today, Modifier.rise(index, slab.tone.fill, list),
                 onOpen = { onCardClick(slab.card.card.id) }, onPay = { onAddPaymentClick(slab.card.card.id) })
         }
         item(key = "tiles") {
@@ -297,14 +310,25 @@ private fun homeSlabs(cards: List<CardWithStats>, upcoming: List<DashboardCard>,
     }
 }
 
-/** Las placas suben una tras otra la primera vez que se abre Inicio. */
-private fun Modifier.rise(index: Int): Modifier = composed {
+/**
+ * Las placas suben una tras otra al abrir Inicio. Las que se descubren al deslizar ya están en su lugar. Mientras
+ * suben, cada una sigue hacia abajo con su color [fill]: la siguiente se desliza encima y nunca queda un hueco.
+ */
+private fun Modifier.rise(index: Int, fill: Color, list: LazyListState): Modifier = composed {
     var shown by rememberSaveable { mutableStateOf(false) }
     val still = animationsDisabled()
-    val progress = remember { Animatable(if (shown || still) 1f else 0f) }
-    LaunchedEffect(Unit) { shown = true; if (progress.value < 1f) { delay(index.coerceAtMost(6) * 55L); progress.animateTo(1f, spring(.74f, 240f)) } }
-    graphicsLayer { translationY = (1f - progress.value) * 180.dp.toPx() }
+    val progress = remember { Animatable(if (shown || still || list.alreadyLaidOut()) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        shown = true
+        // Sin rebote: pasarse de su lugar y regresar se ve como un brinco.
+        if (progress.value < 1f) progress.animateTo(1f, tween(SolMotion.LONG, delayMillis = index.coerceAtMost(6) * 30, easing = SolMotion.Emphasized))
+    }
+    // En pixeles enteros: a la mitad de uno, la orilla deja una línea entre las placas.
+    graphicsLayer { translationY = ((1f - progress.value) * RISE.toPx()).roundToInt().toFloat() }
+        .drawBehind { if (progress.value < 1f) drawRect(fill, Offset(0f, size.height), Size(size.width, RISE.toPx() * 1.2f)) }
 }
+
+private val RISE = 120.dp
 
 @Composable
 private fun CardSlab(slab: HomeSlab, behind: Color, today: LocalDate, modifier: Modifier, onOpen: () -> Unit, onPay: () -> Unit) {
@@ -330,7 +354,7 @@ private fun CardSlab(slab: HomeSlab, behind: Color, today: LocalDate, modifier: 
                     Text(card.card.cardNickname, Modifier.weight(1f), color = tone.ink, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 38.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("•• ${card.card.lastFourDigits}", color = tone.ink, style = MaterialTheme.typography.titleMedium)
                 }
-                MoneyDisplay(statement.amountToAvoidInterest, Modifier.padding(top = 10.dp, bottom = 12.dp), size = 134.sp, color = tone.ink, countUp = false)
+                MoneyDisplay(statement.amountToAvoidInterest, Modifier.padding(top = 10.dp, bottom = 12.dp), size = 134.sp, color = tone.ink)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (days <= 3) Icon(SolIcons.Warning, null, Modifier.size(22.dp), tint = tone.ink)
                     Text(

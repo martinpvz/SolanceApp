@@ -1,5 +1,21 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.5.2 (24 de diciembre, 2026)
+
+### Movimiento
+- Al entrar o cambiar de pestaña, los montos ya están en su lugar. Antes contaban desde cero y movían lo que tenían alrededor.
+- Cuando un monto cambia de verdad, solo se mueven las cifras distintas.
+- Entre pestañas, primero se va una pantalla y luego llega la otra: ya no se ven encimadas.
+- Las tarjetas de Inicio suben una sola vez, al abrir, sin rebotar y sin dejar huecos entre ellas.
+- Al bajar, las tarjetas y los gastos ya están en su lugar. Antes entraban tarde y se veía el fondo negro.
+- La franja de la hora toma el color de la placa de la semana al pasar por ella.
+
+### Deslizar
+- «Pagar» y «Eliminar» salen en una pastilla completa que crece con el dedo. Antes se veían cortados con una orilla recta.
+
+### Cálculos
+- Una compra o un pago de hoy cuenta desde que se guarda. Antes, si elegías «hoy» en el calendario por la mañana, no contaba hasta mediodía.
+
 ## Versión 2.5.1 (23 de diciembre, 2026)
 
 ### Cálculos

@@ -107,6 +107,11 @@ import kotlin.math.abs
 
 private fun LocalDate.toMillis() = atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
+internal const val WEEK_KEY = "week"
+
+/** Color de la placa de la semana. */
+internal val weekField: Color @Composable get() = if (SolanceDesign.isDark) SolanceDesign.surface else solBrand.field
+
 /**
  * Los últimos siete días en su propia placa. Tocar un día muestra ahí mismo sus compras; "Ver todo"
  * es lo único que lleva a Movimientos. Cada compra es un elemento de [list]: se crean de una en una al bajar.
@@ -124,9 +129,9 @@ internal fun LazyListScope.weekSection(
 ) {
     val day = week.days.firstOrNull { it.date.toEpochDay() == selected }
     val items = day?.items ?: recent
-    item(key = "week") {
+    item(key = WEEK_KEY) {
         val pop = solBrand.pop
-        val fill = if (SolanceDesign.isDark) SolanceDesign.surface else solBrand.field
+        val fill = weekField
         Column(Modifier.appear(5, list).padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy((-36).dp)) {
             Slab(CardTone(fill, Color.White), SolanceDesign.bg, padding = PaddingValues(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 58.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -134,7 +139,7 @@ internal fun LazyListScope.weekSection(
                     TextLink("Ver todo", onSeeAll, Modifier.padding(end = 2.dp), color = pop)
                 }
                 if (week.days.isNotEmpty()) {
-                    MoneyDisplay(day?.total ?: week.total, Modifier.padding(top = 2.dp, bottom = 4.dp), size = 118.sp, color = pop, countUp = false, cents = day != null)
+                    MoneyDisplay(day?.total ?: week.total, Modifier.padding(top = 2.dp, bottom = 4.dp), size = 118.sp, color = pop, cents = day != null)
                     Text(
                         when {
                             day == null -> if (week.previousTotal > 0) changeText(week.total, week.previousTotal, "la semana anterior") else "en los últimos 7 días"

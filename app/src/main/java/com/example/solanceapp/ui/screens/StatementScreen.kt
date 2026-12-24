@@ -105,7 +105,7 @@ fun StatementScreen(viewModel: StatementViewModel, onNavigateBack: () -> Unit, o
                     Column(Modifier.padding(horizontal = 16.dp).padding(top = 18.dp, bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.padding(horizontal = 8.dp)) {
                             Text("Según Solance, al ${FormatUtils.formatDayMonth(review.period.endDate)} debías", color = toneInk, style = MaterialTheme.typography.titleMedium)
-                            MoneyDisplay(review.total, Modifier.padding(top = 8.dp, bottom = 8.dp), size = 150.sp, countUp = false)
+                            MoneyDisplay(review.total, Modifier.padding(top = 8.dp, bottom = 8.dp), size = 150.sp)
                         }
                         // Con los montos ocultos solo se lee mientras se escribe.
                         var editing by remember { mutableStateOf(false) }

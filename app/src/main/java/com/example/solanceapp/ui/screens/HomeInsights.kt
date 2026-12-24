@@ -429,7 +429,7 @@ private fun PositionTile(summary: DashboardSummary) {
     val usage = if (limit > 0) debt / limit else 0.0
     FillTile(if (usage > .7) SolOrange else SolPink, usage.toFloat(), Modifier.fillMaxWidth()) {
         Text("Tu posición actual", Modifier.semantics { heading() }, color = toneInk, style = MaterialTheme.typography.titleMedium)
-        MoneyDisplay(debt, Modifier.padding(top = 8.dp, bottom = 6.dp), size = 120.sp, countUp = false, cents = false)
+        MoneyDisplay(debt, Modifier.padding(top = 8.dp, bottom = 6.dp), size = 120.sp, cents = false)
         Text(
             when {
                 summary.cards.isEmpty() -> "Agrega una tarjeta para ver tu capacidad de crédito."

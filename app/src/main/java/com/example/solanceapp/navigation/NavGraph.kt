@@ -50,7 +50,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -142,10 +141,10 @@ private fun longArgs(vararg names: String): List<NamedNavArgument> =
 
 private val refundArg = navArgument("refund") { type = NavType.BoolType; defaultValue = false }
 
-/** Entre pestañas, un fundido. Hacia un detalle, avanza; al volver, retrocede. */
+/** Entre pestañas, un fundido sin movimiento: primero se va una y luego llega la otra, sin verse encimadas. Hacia un detalle, avanza; al volver, retrocede. */
 private fun NavScope.enter(forward: Boolean): EnterTransition =
     if (initialState.isTab && targetState.isTab) {
-        fadeIn(tween(SolMotion.MEDIUM)) + scaleIn(tween(SolMotion.MEDIUM, easing = SolMotion.Emphasized), .985f)
+        fadeIn(tween(200, delayMillis = 70))
     } else {
         fadeIn(tween(SolMotion.MEDIUM, delayMillis = 60)) + slideIntoContainer(
             if (forward) AnimatedContentTransitionScope.SlideDirection.Start
@@ -156,7 +155,7 @@ private fun NavScope.enter(forward: Boolean): EnterTransition =
 
 private fun NavScope.exit(forward: Boolean): ExitTransition =
     if (initialState.isTab && targetState.isTab) {
-        fadeOut(tween(SolMotion.SHORT))
+        fadeOut(tween(90))
     } else {
         fadeOut(tween(SolMotion.MEDIUM)) +
             if (forward) scaleOut(tween(SolMotion.LONG, easing = SolMotion.Emphasized), .96f)

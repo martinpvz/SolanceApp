@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui
 
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.performScrollTo
@@ -182,7 +183,11 @@ class HomeRenderTest : ScreenRenderer() {
 
     @Test @Config(qualifiers = TALL) fun homeWeekDay() {
         val vm = viewModel(); show { HomeScreen(vm, {}, {}) }
+        compose.mainClock.autoAdvance = false
         compose.onNode(hasContentDescription("${'$'}94.00", substring = true) or hasContentDescription("${'$'}1,378.35", substring = true)).performClick()
+        repeat(12) { compose.mainClock.advanceTimeByFrame() }
+        capture("home_week_roll")
+        compose.mainClock.autoAdvance = true
         settle(); capture("home_week_day")
     }
 
@@ -209,6 +214,30 @@ class HomeRenderTest : ScreenRenderer() {
         capture("home_scrolled")
     }
 
+    /** Con muchas tarjetas, bajar rápido no deja huecos entre las placas ni al abrir ni al descubrirlas. */
+    @Test fun manyCardsNeverShowGaps() {
+        val cards = (1L..13L).map { SampleData.cards[(it % SampleData.cards.size).toInt()].copy(id = it, cardNickname = "Tarjeta $it") }
+        every { repository.getAllCards() } returns flowOf(cards)
+        val vm = viewModel()
+        compose.mainClock.autoAdvance = false
+        compose.setContent { SolanceAppTheme(darkTheme = true) { HomeScreen(vm, {}, {}) } }
+        repeat(8) { Thread.sleep(40); compose.mainClock.advanceTimeByFrame() }
+        repeat(6) { compose.mainClock.advanceTimeBy(64); capture("frames_open_$it") }
+        repeat(60) { compose.mainClock.advanceTimeByFrame() }
+        val list = compose.onNode(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        repeat(5) { step ->
+            list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 520f) }
+            repeat(8) { compose.mainClock.advanceTimeByFrame() }
+            capture("frames_scroll_$step")
+            // En la orilla solo puede haber color de tarjeta; el fondo de Inicio ahí es un hueco.
+            if (step in 1..2) {
+                val image = android.graphics.BitmapFactory.decodeFile(File(File(System.getenv("RENDER_DIR") ?: "build/renders"), "frames_scroll_$step.png").path)
+                val field = com.example.solanceapp.ui.theme.SolDarkPalette.bg.toArgb()
+                assertEquals("Hueco al bajar, paso $step", 0, (120 until image.height).count { image.getPixel(3, it) == field })
+            }
+        }
+    }
+
     @Test fun homeSwipe() {
         val vm = viewModel(); val actions = ExpenseActionsViewModel(repository, preferences)
         show { ExpenseActionsHost(actions) { HomeScreen(vm, {}, {}) } }
@@ -216,7 +245,7 @@ class HomeRenderTest : ScreenRenderer() {
         list.performScrollToNode(hasText("Tu semana"))
         val rows = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
         rows[0].performTouchInput { down(center); moveBy(Offset(60f, 0f)); moveBy(Offset(300f, 0f)) }
-        settle(); capture("home_swipe_pay"); rows[0].performTouchInput { cancel() }
+        settle(); capture("home_swipe_pay"); rows[0].performTouchInput { moveBy(Offset(-190f, 0f)) }; settle(); capture("home_swipe_half"); rows[0].performTouchInput { cancel() }
         rows[1].performTouchInput { down(center); moveBy(Offset(-60f, 0f)); moveBy(Offset(-90f, 0f)) }
         settle(); capture("home_swipe_delete"); rows[1].performTouchInput { cancel() }
     }

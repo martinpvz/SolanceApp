@@ -70,17 +70,16 @@ object SolMotion {
     val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 }
 
+/** Si la lista ya se había mostrado: lo que se crea después se descubrió al deslizar y debe estar ya en su lugar. */
+fun LazyListState.alreadyLaidOut(): Boolean = Snapshot.withoutReadObservation { layoutInfo.totalItemsCount > 0 }
+
 /**
  * Entrada escalonada: aparece y sube la primera vez que se muestra. Dentro de una lista se pasa [list]:
  * lo que se descubre al deslizar aparece de inmediato, porque esperar su turno se ve como un hueco.
  */
 fun Modifier.appear(index: Int = 0, list: LazyListState? = null): Modifier = composed {
     var shown by rememberSaveable { mutableStateOf(false) }
-    val progress = remember {
-        // Sin observar la lista: solo importa cómo estaba al crear el elemento.
-        val scrolled = list != null && Snapshot.withoutReadObservation { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }
-        Animatable(if (shown || scrolled) 1f else 0f)
-    }
+    val progress = remember { Animatable(if (shown || list?.alreadyLaidOut() == true) 1f else 0f) }
     LaunchedEffect(Unit) {
         shown = true
         if (progress.value < 1f) progress.animateTo(1f, tween(SolMotion.LONG, delayMillis = index * 45, easing = SolMotion.Emphasized))

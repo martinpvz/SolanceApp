@@ -1,5 +1,9 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import com.example.solanceapp.ui.theme.SolInk
 import com.example.solanceapp.ui.theme.SolMint
@@ -34,8 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -59,6 +61,8 @@ import kotlin.math.roundToInt
 val LocalExpenseActions = staticCompositionLocalOf<ExpenseActionsViewModel?> { null }
 
 private val TRIGGER = 88.dp
+/** Aire entre la fila y lo que se descubre detrás. */
+private val SWIPE_GAP = 10.dp
 
 /** Da a [content] las acciones rápidas y muestra sus confirmaciones. */
 @Composable
@@ -179,16 +183,25 @@ private fun SwipeAction(paying: Boolean, offset: () -> Float, trigger: Float, mo
     val color by animateColorAsState(if (armed) tone else lerp(LocalTone.current?.fill ?: SolanceDesign.bg, tone, .3f), label = "swipeColor")
     val ink = if (armed) SolInk else toneInk
     Box(
-        modifier.drawWithContent {
-            val shown = offset()
-            clipRect(left = if (shown > 0) 0f else size.width + shown, right = if (shown > 0) shown else size.width) {
-                drawRoundRect(color, cornerRadius = CornerRadius(24.dp.toPx()))
-                this@drawWithContent.drawContent()
-            }
+        modifier.drawBehind {
+            // Una pastilla completa que crece con el dedo, separada de la fila: nunca se ve cortada.
+            val width = abs(offset()) - SWIPE_GAP.toPx()
+            if (width > 0f) drawRoundRect(color, Offset(if (paying) 0f else size.width - width, 0f), Size(width, size.height),
+                CornerRadius(minOf(24.dp.toPx(), width / 2, size.height / 2)))
         },
         contentAlignment = if (paying) Alignment.CenterStart else Alignment.CenterEnd,
     ) {
-        Column(Modifier.width(TRIGGER).fillMaxHeight(), Arrangement.Center, Alignment.CenterHorizontally) {
+        Column(
+            Modifier.width(TRIGGER).fillMaxHeight().graphicsLayer {
+                val width = (abs(offset()) - SWIPE_GAP.toPx()).coerceAtLeast(0f)
+                val room = (width / (size.width - SWIPE_GAP.toPx())).coerceIn(0f, 1f)
+                // Siempre al centro de la pastilla; crece con ella y aparece cuando ya cabe.
+                translationX = (width - size.width) / 2 * if (paying) 1f else -1f
+                scaleX = .6f + .4f * room; scaleY = scaleX
+                alpha = ((room - .45f) / .4f).coerceIn(0f, 1f)
+            },
+            Arrangement.Center, Alignment.CenterHorizontally,
+        ) {
             Icon(if (paying) SolIcons.Check else SolIcons.Delete, null, Modifier.size(26.dp), tint = ink)
             Text(if (paying) "Pagar" else "Eliminar", Modifier.padding(top = 2.dp), color = ink, style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
