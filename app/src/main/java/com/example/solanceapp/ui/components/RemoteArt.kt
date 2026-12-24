@@ -1,4 +1,4 @@
-package com.example.solanceapp.widget
+package com.example.solanceapp.ui.components
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -20,19 +20,16 @@ import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.graphics.vector.toPath
 import com.example.solanceapp.R
 import com.example.solanceapp.data.model.CardType
-import com.example.solanceapp.ui.components.CardTone
-import com.example.solanceapp.ui.components.SolIcons
-import com.example.solanceapp.ui.components.petalPath
-import com.example.solanceapp.ui.components.visa
 import com.example.solanceapp.ui.theme.SolInk
 import com.example.solanceapp.ui.theme.SolSun
 import kotlin.math.ceil
 
 /**
- * Dibuja lo que el widget no puede mostrar con vistas normales: la letra de la app, los iconos y los logotipos.
- * Los textos salen en blanco y el layout les pone el color, para que sigan al modo claro u oscuro del teléfono.
+ * Dibuja lo que el widget y las notificaciones no pueden mostrar con vistas normales: la letra de la app, los iconos y
+ * los logotipos. Los textos salen en blanco y el layout les pone el color, para que sigan al modo claro u oscuro del
+ * teléfono; sobre una placa de color llevan su tinta en [ink].
  */
-internal class WidgetArt(private val context: Context) {
+internal class RemoteArt(private val context: Context, private val ink: Int = AndroidColor.WHITE) {
     private val metrics = context.resources.displayMetrics
     private val sans by lazy { context.resources.getFont(R.font.geist) }
     private val display by lazy { context.resources.getFont(R.font.big_shoulders) }
@@ -45,7 +42,7 @@ internal class WidgetArt(private val context: Context) {
         typeface = if (big) display else sans
         fontVariationSettings = "'wght' $weight"
         textSize = size
-        color = AndroidColor.WHITE
+        color = ink
     }
 
     private fun bitmap(width: Float, height: Float, content: (Canvas) -> Unit): Bitmap =
@@ -75,8 +72,9 @@ internal class WidgetArt(private val context: Context) {
         return bitmap(paint.measureText(value), bounds.height() + 2f) { it.drawText(value, 0f, 1f - bounds.top, paint) }
     }
 
-    /** Logotipo de la red y, después, la fecha y el estado. */
-    fun detail(type: CardType, value: String, width: Float): Bitmap {
+    /** Logotipo de la red y, después, lo que se quiera decir. Sin tarjeta conocida, solo el texto. */
+    fun detail(type: CardType?, value: String, width: Float): Bitmap {
+        if (type == null) return text(value, 13f, 500, width)
         val paint = paint(sp(13f), 500)
         val height = sp(9.5f)
         val amex = paint(height * 1.05f, 900)
@@ -91,15 +89,15 @@ internal class WidgetArt(private val context: Context) {
         val middle = -paint.ascent() - paint.textSize * .35f
         return bitmap(mark + paint.measureText(shown), line) { canvas ->
             when (type) {
-                CardType.VISA -> canvas.drawIcon(visa, 0f, middle - height * .43f, mark, height * .86f, AndroidColor.WHITE)
+                CardType.VISA -> canvas.drawIcon(visa, 0f, middle - height * .43f, mark, height * .86f, ink)
                 CardType.MASTERCARD -> {
                     val r = height / 2
                     val left = Path().apply { addCircle(r, middle, r, Path.Direction.CW) }
                     val right = Path().apply { addCircle(mark - r, middle, r, Path.Direction.CW) }
-                    val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.WHITE }
-                    canvas.drawPath(Path().apply { op(left, right, Path.Op.INTERSECT) }, ink)
-                    ink.alpha = 158
-                    canvas.drawPath(Path().apply { op(left, right, Path.Op.XOR) }, ink)
+                    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink }
+                    canvas.drawPath(Path().apply { op(left, right, Path.Op.INTERSECT) }, fill)
+                    fill.alpha = 158
+                    canvas.drawPath(Path().apply { op(left, right, Path.Op.XOR) }, fill)
                 }
                 CardType.AMERICAN_EXPRESS -> canvas.drawText(AMEX, 0f, middle + amex.textSize * .35f, amex)
             }
@@ -108,14 +106,17 @@ internal class WidgetArt(private val context: Context) {
     }
 
     /** Icono de la compra en un cuadro del color de su tarjeta. */
-    fun tile(icon: ImageVector, fill: Color): Bitmap {
-        val size = dp(38f)
+    fun tile(icon: ImageVector, fill: Color, side: Float = 38f): Bitmap {
+        val size = dp(side)
         return bitmap(size, size) { canvas ->
             canvas.drawRoundRect(0f, 0f, size, size, size * .34f, size * .34f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill.toArgb() })
             val box = size * .54f
             canvas.drawIcon(icon, (size - box) / 2, (size - box) / 2, box, box, CardTone.of(fill).ink.toArgb())
         }
     }
+
+    /** El icono suelto, en la tinta de la placa. */
+    fun icon(icon: ImageVector, side: Float): Bitmap = dp(side).let { size -> bitmap(size, size) { it.drawIcon(icon, 0f, 0f, size, size, ink) } }
 
     /** El sol de la app con su «+». */
     fun sun(): Bitmap {

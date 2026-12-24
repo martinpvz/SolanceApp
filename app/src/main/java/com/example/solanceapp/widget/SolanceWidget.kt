@@ -1,5 +1,6 @@
 package com.example.solanceapp.widget
 
+import com.example.solanceapp.ui.components.RemoteArt
 import android.content.res.Configuration
 import android.os.Build
 import android.util.SizeF
@@ -145,7 +146,7 @@ class WidgetUpdater @Inject constructor(
     internal fun rowsFor(heightDp: Int): Int = ((heightDp - HEADER_DP) / ROW_DP).coerceIn(0, MAX_ROWS)
 
     internal fun views(state: WidgetState, widthDp: Int, heightDp: Int): RemoteViews = RemoteViews(context.packageName, R.layout.widget_solance).apply {
-        val art = WidgetArt(context)
+        val art = RemoteArt(context)
         fun amount(value: Double) = if (state.hidden) HIDDEN else FormatUtils.formatCurrency(value)
         val inside = (widthDp - SIDES_DP).coerceAtLeast(120)
 
@@ -178,7 +179,7 @@ class WidgetUpdater @Inject constructor(
             Intent(context, SolanceWidget::class.java).setAction(SolanceWidget.TOGGLE_AMOUNTS), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
     }
 
-    private fun row(purchase: WidgetPurchase, amount: String, art: WidgetArt, insideDp: Int, narrow: Boolean) = RemoteViews(context.packageName, R.layout.widget_row).apply {
+    private fun row(purchase: WidgetPurchase, amount: String, art: RemoteArt, insideDp: Int, narrow: Boolean) = RemoteViews(context.packageName, R.layout.widget_row).apply {
         val value = art.amount(amount, if (narrow) 17f else 23f, art.dp(insideDp * .42f))
         val room = (art.dp(insideDp - 38f - 12f - 10f) - if (narrow) 0 else value.width).coerceAtLeast(1f)
         val detail = listOfNotNull(dayText(purchase.date), purchase.status).joinToString(" · ")

@@ -5,6 +5,7 @@
 - Widget nuevo con el diseño de la app. Muestra lo que debes y tus compras: primero las que faltan por pagar, de la más nueva a la más vieja, y si sobra lugar, las últimas pagadas. Cada una lleva su icono en el color de la tarjeta y el logotipo de la red, y al tocarla se abre.
 - Las compras del widget llenan el alto que tenga, hasta ocho. Con el bloqueo de la app encendido no muestra montos ni comercios, solo categorías.
 - El widget ya no enlista los próximos pagos.
+- El aviso de una compra, al abrirlo, es la placa del color de la tarjeta con el monto en grande. Cerrado es una fila con el icono, la red, la tarjeta y el monto. Los avisos de compra guardada, suscripción registrada y suscripción que subió usan la misma fila.
 - Al cambiar de pestaña se empieza desde arriba. Al volver de un detalle se sigue donde uno estaba.
 
 ## Versión 2.5.3 (24 de diciembre, 2026)

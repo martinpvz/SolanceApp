@@ -2,7 +2,6 @@
 <resources>
     <color name="window_background">#FF0B0A14</color>
     <color name="widget_bg">#FF191729</color>
-    <color name="widget_soft">#FF292640</color>
     <color name="widget_text">#FFF6F4FF</color>
     <color name="widget_text_dim">#FFB0ABC9</color>
     <color name="widget_bar">#FFD8FF3E</color>

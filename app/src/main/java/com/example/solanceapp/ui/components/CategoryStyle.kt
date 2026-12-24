@@ -79,10 +79,3 @@ internal fun merchantIcon(description: String, category: String): ImageVector =
 /** El mismo icono fuera de Compose, para el widget. */
 internal fun purchaseIcon(description: String, category: String): ImageVector =
     MerchantCatalog.find(description)?.glyph?.let(BrandGlyphs::get) ?: categoryIcon(category)
-
-/** "OXXO" → "O", "7-Eleven" → "7", "Home Depot" → "HD". */
-internal fun brandInitials(name: String): String {
-    val words = name.removePrefix("The ").split(' ', '-').filter { it.isNotEmpty() && it.lowercase() !in setOf("del", "de", "la") }
-    return words.take(2).joinToString("") { it.first(Char::isLetterOrDigit).uppercase() }
-        .let { if (words.size > 1 && words.first().first().isDigit()) it.take(1) else it }
-}

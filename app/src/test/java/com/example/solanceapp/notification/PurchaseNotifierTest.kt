@@ -1,5 +1,6 @@
 package com.example.solanceapp.notification
 
+import com.example.solanceapp.R
 import android.app.Notification
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -44,16 +45,45 @@ class PurchaseNotifierTest {
     private fun Notification.labels() = actions.map { it.title.toString() }
     private fun Notification.title() = extras.getCharSequence(Notification.EXTRA_TITLE).toString()
 
-    /** Dibuja la vista abierta: un RemoteViews con algo no permitido falla aquí y no en el teléfono. */
-    private fun render(notification: Notification, name: String) {
-        val view = notification.bigContentView.apply(context, FrameLayout(context))
-        view.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+    /** Dibuja la vista abierta o la cerrada: un RemoteViews con algo no permitido falla aquí y no en el teléfono. */
+    private fun render(notification: Notification, name: String, open: Boolean = true): View {
+        val parcel = android.os.Parcel.obtain()
+        (if (open) notification.bigContentView else notification.contentView).writeToParcel(parcel, 0)
+        parcel.setDataPosition(0)
+        val view = android.widget.RemoteViews(parcel).apply(context, FrameLayout(context))
+        parcel.recycle()
+        view.measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
-        assertTrue("La vista abierta cabe en los 256 dp que da Android", view.measuredHeight <= 512)
+        // Android 12 deja 48 dp a la vista cerrada.
+        assertTrue("No cabe: ${view.measuredHeight / 2} dp", view.measuredHeight <= if (open) 420 else 96)
+        val night = context.resources.configuration.isNightModeActive
         val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        Canvas(image).apply { drawColor(android.graphics.Color.WHITE) }.also(view::draw)
+        Canvas(image).apply { drawColor(if (night) 0xFF1D1D22.toInt() else android.graphics.Color.WHITE) }.also(view::draw)
         val dir = File(System.getenv("RENDER_DIR") ?: "build/renders").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return view
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-night-xhdpi") fun `closed notices are one row with the amount and the card`() {
+        val saved = SavedPurchase(Transaction(3, 1, "Starbucks", 89.0), card)
+        val rise = PriceRise(RecurringExpense(4, 1, "Spotify", 129.0, "Suscripciones", RecurringFrequency.MONTHLY, 0), 149.0, purchase)
+        val row = render(notifier.buildDetected(purchase, card, 42_000.0, null), "notice_purchase", open = false)
+        assertEquals("Starbucks, $89.00, Visa, Oro diario", row.findViewById<View>(R.id.notice_row).contentDescription.toString())
+        render(notifier.buildSaved(7, saved, 100.0), "notice_saved", open = false)
+        val over = render(notifier.buildSaved(7, saved, -5.0), "notice_over", open = false)
+        assertTrue("Rebasaste tu límite" in over.findViewById<View>(R.id.notice_row).contentDescription)
+        render(notifier.buildRecurring(saved, false), "notice_recurring", open = false)
+        render(notifier.buildPriceRise(purchase.copy(merchant = "Spotify"), card, rise), "notice_rise", open = false)
+        val hidden = listOf(notifier.buildSaved(7, saved, null, true), notifier.buildRecurring(saved, true), notifier.buildPriceRise(purchase, card, rise, hideAmounts = true))
+            .map { render(it, "notice_hidden", open = false).findViewById<View>(R.id.notice_row).contentDescription.toString() }
+        hidden.forEach { assertFalse(it, it.contains('$')) }
+    }
+
+    @Test @Config(fontScale = 1.6f, qualifiers = "w320dp-h640dp-xhdpi") fun `nothing overlaps with large text on a small phone`() {
+        val long = purchase.copy(merchant = "Restaurante El Cardenal de Palmas", amount = 123_456.78)
+        val view = render(notifier.buildDetected(long, card, 42_000.0, null), "notice_large")
+        val detail = view.findViewById<View>(R.id.slab_detail)
+        assertTrue((detail.parent as View).bottom <= view.findViewById<View>(R.id.slab_amount).top)
     }
 
     @Test fun `a complete purchase can be saved from the notice`() {
@@ -71,6 +101,8 @@ class PurchaseNotifierTest {
             notifier.buildDetected(purchase, card, null, Transaction(1, 1, "Café", 89.0)),
         )
         incomplete.forEach { assertFalse("Guardar" in it.labels()) }
+        render(incomplete[0], "notification_no_card")
+        render(incomplete[1], "notification_usd")
         render(incomplete.last(), "notification_duplicate")
     }
 

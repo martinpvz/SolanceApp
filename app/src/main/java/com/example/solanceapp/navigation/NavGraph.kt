@@ -186,13 +186,13 @@ private val LocalTabVisits = compositionLocalOf<Map<String?, Int>> { emptyMap() 
 
 @Composable
 private fun rememberTabVisits(nav: NavHostController): Map<String?, Int> {
-    var visits by rememberSaveable { mutableStateOf(hashMapOf<String?, Int>()) }
+    var visits by rememberSaveable { mutableStateOf<Map<String?, Int>>(emptyMap()) }
     var last by rememberSaveable { mutableStateOf<String?>(null) }
     DisposableEffect(nav) {
         val listener = NavController.OnDestinationChangedListener { controller, destination, _ ->
             if (controller.currentBackStackEntry?.isTab != true) return@OnDestinationChangedListener
             val route = destination.route
-            if (last != null && last != route) visits = HashMap(visits).apply { put(route, (get(route) ?: 0) + 1) }
+            if (last != null && last != route) visits = visits + (route to (visits[route] ?: 0) + 1)
             last = route
         }
         nav.addOnDestinationChangedListener(listener)

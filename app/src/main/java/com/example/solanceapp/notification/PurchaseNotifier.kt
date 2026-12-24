@@ -1,5 +1,13 @@
 package com.example.solanceapp.notification
 
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.solanceapp.data.model.CardType
+import com.example.solanceapp.ui.components.CardTone
+import com.example.solanceapp.ui.components.RemoteArt
+import com.example.solanceapp.ui.components.cardColor
+import com.example.solanceapp.ui.components.purchaseIcon
+import com.example.solanceapp.utils.MerchantCatalog
 import android.Manifest
 import android.app.Notification
 import android.app.PendingIntent
@@ -65,17 +73,13 @@ class PurchaseNotifier @Inject constructor(
             creditAfter != null -> "Rebasa tu límite por ${FormatUtils.formatCurrency(-creditAfter)}"
             else -> null
         }
-        val badge = NotificationArt.merchant(purchase.merchant, purchase.category)
-        val expanded = RemoteViews(context.packageName, R.layout.notification_purchase).apply {
-            setImageViewBitmap(R.id.badge, badge)
-            setTextViewText(R.id.merchant, purchase.merchant)
-            setTextViewText(R.id.category, listOfNotNull(purchase.category, installments).joinToString(" · "))
-            setTextViewText(R.id.amount, amount)
-            if (card != null) setImageViewBitmap(R.id.card, NotificationArt.card(card.customGradientId))
-            setViewVisibility(R.id.card, if (card != null) View.VISIBLE else View.GONE)
-            setTextViewText(R.id.card_name, cardLine)
-            setTextViewText(R.id.hint, hint.orEmpty())
-            setViewVisibility(R.id.hint, if (hint != null) View.VISIBLE else View.GONE)
+        val fill = noticeFill(card, purchase.merchant, purchase.category)
+        val detail = listOfNotNull(card?.cardNickname ?: cardLine, installments).joinToString(" · ")
+        val expanded = slab(purchase.merchant, card?.cardType, listOfNotNull(cardLine, installments).joinToString(" · "), amount,
+            purchaseIcon(purchase.merchant, purchase.category), fill).apply {
+            // Lo que falta decidir va solo; si todo está listo, la categoría con la que se guardará.
+            val ready = duplicateOf == null && purchase.isMxn && card != null
+            setTextViewText(R.id.hint, if (ready) listOfNotNull(purchase.category, hint).joinToString(" · ") else hint)
         }
         // La compra de ejemplo no existe: lleva a la lista y no a un formulario vacío.
         val open = if (purchase.id == SAMPLE_ID) AppLink.pendingIntent(context, AppLink.INBOX)
@@ -83,9 +87,9 @@ class PurchaseNotifier @Inject constructor(
         return base(NotificationHelper.CHANNEL_DETECTED_TRANSACTIONS)
             .setContentTitle("$amount en ${purchase.merchant}")
             .setContentText(listOfNotNull(cardLine, installments, purchase.category).joinToString(" · "))
-            .setLargeIcon(badge)
             .setColor(NotificationArt.cardColor(card?.customGradientId))
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(row(purchase.merchant, card?.cardType, detail, amount, purchaseIcon(purchase.merchant, purchase.category), fill))
             .setCustomBigContentView(expanded)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
@@ -114,7 +118,10 @@ class PurchaseNotifier @Inject constructor(
         base(NotificationHelper.CHANNEL_DETECTED_TRANSACTIONS)
             .setContentTitle("${rise.expense.description} ${rise.change}")
             .setContentText(if (hideAmounts) "Abre la app para ver el precio nuevo." else "Tu cobro pasó de ${FormatUtils.formatCurrency(rise.expense.amount)} a ${FormatUtils.formatCurrency(rise.newAmount)}")
-            .setLargeIcon(NotificationArt.merchant(purchase.merchant, purchase.category))
+            .rowStyle(row("${rise.expense.description} ${rise.change}", card?.cardType,
+                if (hideAmounts) "Precio nuevo" else "antes ${FormatUtils.formatCurrency(rise.expense.amount)}",
+                FormatUtils.formatCurrency(rise.newAmount).takeUnless { hideAmounts },
+                purchaseIcon(purchase.merchant, purchase.category), noticeFill(card, purchase.merchant, purchase.category)))
             .setColor(NotificationArt.cardColor(card?.customGradientId))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setWhen(purchase.postedAt).setShowWhen(true).setOnlyAlertOnce(true).setSilent(silent)
@@ -175,7 +182,10 @@ class PurchaseNotifier @Inject constructor(
                     else -> " Rebasaste tu límite."
                 }
             )
-            .setLargeIcon(NotificationArt.badge(Color(0xFF0B7A3E), SolIcons.Check))
+            .rowStyle(row("Compra guardada", saved.card.cardType,
+                listOfNotNull("Rebasaste tu límite".takeIf { creditLeft != null && creditLeft < 0 }, saved.transaction.description).joinToString(" · "),
+                FormatUtils.formatCurrency(saved.transaction.amount).takeUnless { hideAmounts },
+                SolIcons.Check, cardColor(saved.card.customGradientId)))
             .setColor(NotificationArt.cardColor(saved.card.customGradientId))
             .setSilent(true)
             .setTimeoutAfter(CONFIRMATION_MILLIS)
@@ -200,7 +210,9 @@ class PurchaseNotifier @Inject constructor(
         return base(NotificationHelper.CHANNEL_PLANNING)
             .setContentTitle("Se registró ${saved.transaction.description}")
             .setContentText(if (hideAmounts) "En $card" else "${FormatUtils.formatCurrency(saved.transaction.amount)} en $card")
-            .setLargeIcon(NotificationArt.merchant(saved.transaction.description, saved.transaction.category))
+            .rowStyle(row(saved.transaction.description, saved.card.cardType, "Se registró sola",
+                FormatUtils.formatCurrency(saved.transaction.amount).takeUnless { hideAmounts },
+                purchaseIcon(saved.transaction.description, saved.transaction.category), cardColor(saved.card.customGradientId)))
             .setColor(NotificationArt.cardColor(saved.card.customGradientId))
             .setContentIntent(AppLink.pendingIntent(context, AppLink.TRANSACTION, saved.transaction.id, saved.card.id))
             .hiddenOnLockScreen("Se registró una suscripción", null)
@@ -247,6 +259,39 @@ class PurchaseNotifier @Inject constructor(
 
     private fun base(channel: String) = NotificationCompat.Builder(context, channel)
         .setSmallIcon(R.drawable.ic_stat_solance).setAutoCancel(true)
+
+    /** Color de la tarjeta; si no se sabe cuál fue, el del comercio o su categoría. */
+    private fun noticeFill(card: CreditCard?, merchant: String, category: String): Color =
+        card?.let { cardColor(it.customGradientId) } ?: MerchantCatalog.find(merchant)?.let { Color(it.color) } ?: categoryVivid(category)
+
+    /** Ancho que Android deja a un aviso. Se queda corto a propósito: así nada se encoge ni se corta. */
+    private val widthDp get() = (context.resources.configuration.screenWidthDp - 110).coerceIn(200, 420)
+
+    private fun row(title: String, network: CardType?, detail: String, amount: String?, icon: ImageVector, fill: Color) =
+        RemoteViews(context.packageName, R.layout.notification_row).apply {
+            val art = RemoteArt(context)
+            val value = amount?.let { art.amount(it, 23f, art.dp(widthDp * .4f)) }
+            val room = art.dp(widthDp - 60f) - (value?.width ?: 0)
+            setImageViewBitmap(R.id.notice_icon, art.tile(icon, fill))
+            setImageViewBitmap(R.id.notice_title, art.text(title, 15f, 700, room))
+            setImageViewBitmap(R.id.notice_detail, art.detail(network, detail, room))
+            if (value != null) setImageViewBitmap(R.id.notice_amount, value) else setViewVisibility(R.id.notice_amount, View.GONE)
+            setContentDescription(R.id.notice_row, listOfNotNull(title, amount, network?.getDisplayName(), detail).joinToString(", "))
+        }
+
+    private fun slab(title: String, network: CardType?, detail: String, amount: String, icon: ImageVector, fill: Color) =
+        RemoteViews(context.packageName, R.layout.notification_purchase).apply {
+            val art = RemoteArt(context, CardTone.of(fill).ink.toArgb())
+            setInt(R.id.slab_color, "setColorFilter", fill.toArgb())
+            setImageViewBitmap(R.id.slab_title, art.text(title, 17f, 700, art.dp(widthDp - 78f)))
+            setImageViewBitmap(R.id.slab_detail, art.detail(network, detail, art.dp(widthDp - 78f)))
+            setImageViewBitmap(R.id.slab_icon, art.icon(icon, 28f))
+            setImageViewBitmap(R.id.slab_amount, art.amount(amount, 54f, art.dp(widthDp - 36f)))
+            setContentDescription(R.id.slab, listOfNotNull(title, amount, network?.getDisplayName(), detail).joinToString(", "))
+        }
+
+    private fun NotificationCompat.Builder.rowStyle(row: RemoteViews) =
+        setStyle(NotificationCompat.DecoratedCustomViewStyle()).setCustomContentView(row)
 
     /** Con la pantalla bloqueada se avisa que hay algo, pero no cuánto ni dónde. */
     private fun NotificationCompat.Builder.hiddenOnLockScreen(title: String, text: String?) =

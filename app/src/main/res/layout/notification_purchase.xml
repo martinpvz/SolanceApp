@@ -1,91 +1,77 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Vista abierta de una compra detectada. Los colores de texto los pone el sistema (claro u oscuro). -->
+<!-- Aviso abierto de una compra: la misma placa del color de la tarjeta que se ve en Movimientos. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:paddingBottom="4dp">
 
-    <LinearLayout
+    <FrameLayout
+        android:id="@+id/slab"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_height="136dp">
 
         <ImageView
-            android:id="@+id/badge"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:importantForAccessibility="no" />
+            android:id="@+id/slab_color"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY"
+            android:src="@drawable/notification_slab" />
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_marginEnd="12dp"
-            android:layout_weight="1"
+            android:layout_gravity="top"
+            android:layout_marginStart="18dp"
+            android:layout_marginTop="14dp"
+            android:layout_marginEnd="60dp"
             android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/merchant"
-                style="@style/TextAppearance.Compat.Notification.Title"
-                android:layout_width="match_parent"
+            <ImageView
+                android:id="@+id/slab_title"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textSize="16sp" />
+                android:importantForAccessibility="no"
+                android:scaleType="fitStart" />
 
-            <TextView
-                android:id="@+id/category"
-                style="@style/TextAppearance.Compat.Notification"
-                android:layout_width="match_parent"
+            <ImageView
+                android:id="@+id/slab_detail"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1" />
+                android:layout_marginTop="1dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitStart" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/amount"
-            style="@style/TextAppearance.Compat.Notification.Title"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:maxWidth="170dp"
-            android:ellipsize="end"
-            android:textSize="18sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
         <ImageView
-            android:id="@+id/card"
-            android:layout_width="34dp"
-            android:layout_height="22dp"
-            android:layout_marginEnd="10dp"
+            android:id="@+id/slab_icon"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="16dp"
+            android:layout_marginEnd="18dp"
             android:importantForAccessibility="no" />
 
-        <TextView
-            android:id="@+id/card_name"
-            style="@style/TextAppearance.Compat.Notification"
-            android:layout_width="0dp"
+        <ImageView
+            android:id="@+id/slab_amount"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1" />
-    </LinearLayout>
+            android:layout_gravity="bottom|start"
+            android:layout_marginStart="18dp"
+            android:layout_marginEnd="18dp"
+            android:layout_marginBottom="16dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitStart" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/hint"
         style="@style/TextAppearance.Compat.Notification"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginStart="4dp"
+        android:layout_marginTop="8dp"
         android:ellipsize="end"
         android:maxLines="2" />
 </LinearLayout>
