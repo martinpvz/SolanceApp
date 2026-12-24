@@ -1,5 +1,15 @@
 package com.example.solanceapp.widget
 
+import android.content.res.Configuration
+import android.os.Build
+import android.util.SizeF
+import androidx.compose.ui.graphics.Color
+import com.example.solanceapp.data.model.CardType
+import com.example.solanceapp.ui.components.cardFills
+import com.example.solanceapp.ui.components.dayText
+import com.example.solanceapp.ui.components.purchaseIcon
+import com.example.solanceapp.ui.theme.SolDarkPalette
+import com.example.solanceapp.utils.PaymentAllocationCalculator
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -18,7 +28,6 @@ import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.data.repository.PlanningRepository
 import com.example.solanceapp.navigation.AppLink
-import com.example.solanceapp.notification.NotificationArt
 import com.example.solanceapp.notification.inBackground
 import com.example.solanceapp.utils.FinanceCalculator
 import com.example.solanceapp.utils.FormatUtils
@@ -31,38 +40,54 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class WidgetPayment(val cardId: Long, val name: String, val amount: Double, val dueDate: Long, val gradient: String?)
+data class WidgetPurchase(
+    val id: Long, val cardId: Long, val name: String, val category: String, val date: Long,
+    /** Lo que falta por pagar o, si ya se pagó, lo que costó. */
+    val amount: Double,
+    val status: String?, val paid: Boolean, val network: CardType, val color: Color,
+)
 
 /** Lo que se ve en la pantalla de inicio del teléfono. */
 data class WidgetState(
-    val total: Double, val used: Int, val payments: List<WidgetPayment>, val toReview: Int, val hidden: Boolean,
-    /** Con el bloqueo de la app encendido los montos no se pueden mostrar desde aquí. */
+    val total: Double,
+    /** Primero las que faltan por pagar, de la más nueva a la más vieja; después, las últimas ya pagadas. */
+    val purchases: List<WidgetPurchase>,
+    val toReview: Int, val hidden: Boolean,
+    /** Con el bloqueo de la app encendido no se muestran montos ni comercios desde aquí. */
     val locked: Boolean, val hasCards: Boolean,
 ) {
     companion object {
-        fun of(cards: List<CreditCard>, transactions: List<Transaction>, payments: List<Payment>, toReview: Int, hideAmounts: Boolean, locked: Boolean): WidgetState {
+        fun of(
+            cards: List<CreditCard>, transactions: List<Transaction>, payments: List<Payment>, toReview: Int, hideAmounts: Boolean, locked: Boolean,
+            now: Long = System.currentTimeMillis(),
+        ): WidgetState {
             val purchases = transactions.groupBy { it.cardId }
             val paid = payments.groupBy { it.cardId }
-            val finances = cards.map { it to FinanceCalculator.calculate(it, purchases[it.id].orEmpty(), paid[it.id].orEmpty()) }
-            val total = MoneyMath.sumMajor(finances.map { it.second.currentBalance })
-            val limit = cards.sumOf { it.creditLimit }
+            val byId = cards.associateBy { it.id }
+            val colors = cardFills(cards, SolDarkPalette.bg)
+            val allocations = PaymentAllocationCalculator.allocate(transactions, payments, now)
             return WidgetState(
-                total, if (limit > 0) Math.round(total / limit * 100).toInt() else 0,
-                finances.filter { it.second.nextStatement.amountToAvoidInterest > 0 }.sortedBy { it.second.nextStatement.period.paymentDueDate }.map { (card, value) ->
-                    WidgetPayment(card.id, card.cardNickname, value.nextStatement.amountToAvoidInterest, value.nextStatement.period.paymentDueDate, card.customGradientId)
-                },
-                toReview, hideAmounts || locked, locked, cards.isNotEmpty(),
+                total = MoneyMath.sumMajor(cards.map { FinanceCalculator.calculate(it, purchases[it.id].orEmpty(), paid[it.id].orEmpty(), now).currentBalance }),
+                purchases = transactions.filter { it.date <= now && it.cardId in byId }.map { tx ->
+                    val remaining = allocations[tx.id]?.remainingAmount ?: tx.amount
+                    val done = remaining <= .005
+                    WidgetPurchase(
+                        tx.id, tx.cardId, if (locked) tx.category else tx.description, tx.category, tx.date, if (done) tx.amount else remaining,
+                        if (done) "Pagada" else if (tx.markedAsPaid) "Apartada" else null, done, byId.getValue(tx.cardId).cardType, colors.getValue(tx.cardId),
+                    )
+                }.sortedWith(compareBy<WidgetPurchase> { it.paid }.thenByDescending { it.date }.thenByDescending { it.id }).take(MAX_ROWS),
+                toReview = toReview, hidden = hideAmounts || locked, locked = locked, hasCards = cards.isNotEmpty(),
             )
         }
     }
 }
+
+private const val MAX_ROWS = 8
 
 @Singleton
 class WidgetUpdater @Inject constructor(
@@ -90,11 +115,25 @@ class WidgetUpdater @Inject constructor(
     suspend fun refresh() { if (ids().isNotEmpty()) show(data.first().state()) }
 
     private fun show(state: WidgetState) {
-        ids().forEach { id -> manager.updateAppWidget(id, views(state, rowsFor(manager.getAppWidgetOptions(id)))) }
+        ids().forEach { id -> manager.updateAppWidget(id, views(state, manager.getAppWidgetOptions(id))) }
         refreshAtMidnight()
     }
 
-    /** «Mañana» deja de ser cierto a medianoche. No despierta al teléfono: se pone al día al encender la pantalla. */
+    /** Una versión por cada tamaño que el teléfono puede darle (de pie, acostado, plegado): él elige cuál mostrar. */
+    internal fun views(state: WidgetState, options: Bundle): RemoteViews {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            @Suppress("DEPRECATION") // La versión con tipo pide Android 13.
+            val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).orEmpty().distinct().take(4)
+            if (sizes.isNotEmpty()) return RemoteViews(sizes.associateWith { views(state, it.width.toInt(), it.height.toInt()) })
+        }
+        // De pie, el ancho es el mínimo y el alto el máximo; acostado es al revés.
+        val upright = context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+        fun size(key: String, fallback: Int) = options.getInt(key).takeIf { it > 0 } ?: fallback
+        return if (upright) views(state, size(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320), size(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220))
+        else views(state, size(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 320), size(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 180))
+    }
+
+    /** «Hoy» deja de ser cierto a medianoche. No despierta al teléfono: se pone al día al encender la pantalla. */
     private fun refreshAtMidnight() {
         val midnight = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).plusSeconds(5).toInstant().toEpochMilli()
         val intent = PendingIntent.getBroadcast(context, 0, Intent(context, SolanceWidget::class.java).setAction(SolanceWidget.NEW_DAY),
@@ -102,60 +141,63 @@ class WidgetUpdater @Inject constructor(
         context.getSystemService(AlarmManager::class.java).set(AlarmManager.RTC, midnight, intent)
     }
 
-    /** Renglones que caben según el alto que tiene el widget. El de «por revisar» ocupa uno. */
-    internal fun rowsFor(options: Bundle?): Int {
-        val height = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) ?: 0
-        return if (height <= 0) 3 else ((height - HEADER_DP) / ROW_DP).coerceIn(0, ROWS.size + 1)
-    }
+    /** Compras que caben en ese alto; entre todas lo llenan. */
+    internal fun rowsFor(heightDp: Int): Int = ((heightDp - HEADER_DP) / ROW_DP).coerceIn(0, MAX_ROWS)
 
-    internal fun views(state: WidgetState, rows: Int, today: LocalDate = LocalDate.now()): RemoteViews = RemoteViews(context.packageName, R.layout.widget_solance).apply {
+    internal fun views(state: WidgetState, widthDp: Int, heightDp: Int): RemoteViews = RemoteViews(context.packageName, R.layout.widget_solance).apply {
+        val art = WidgetArt(context)
         fun amount(value: Double) = if (state.hidden) HIDDEN else FormatUtils.formatCurrency(value)
-        setTextViewText(R.id.widget_total, amount(state.total))
-        setTextViewText(R.id.widget_used, when {
-            !state.hasCards -> "Agrega tu primera tarjeta"
-            state.hidden -> "Montos ocultos"
-            else -> "${state.used}% de tu límite"
-        })
-        setProgressBar(R.id.widget_bar, 100, if (state.hidden) 0 else state.used.coerceIn(0, 100), false)
-        setViewVisibility(R.id.widget_eye, if (state.locked) View.GONE else View.VISIBLE)
+        val inside = (widthDp - SIDES_DP).coerceAtLeast(120)
+
+        // Angosto no cabe todo: se va el botón de ocultar, que sigue en los ajustes rápidos y en la app.
+        val narrow = widthDp < NARROW_DP
+        val eye = !state.locked && !narrow
+        val head = art.dp((inside - (if (eye) 104 else 56) - 6).toFloat())
+        val review = "${state.toReview} por revisar".takeIf { state.toReview > 0 }
+        val label = if (state.hasCards) "Debes en total" else "Agrega tu primera tarjeta"
+        setImageViewBitmap(R.id.widget_label, art.firstThatFits(if (review != null) listOf("$label · $review", review) else listOf(label), 13f, 600, head))
+        setImageViewBitmap(R.id.widget_total, art.amount(amount(state.total), 36f, head))
+        setContentDescription(R.id.widget_header, listOfNotNull(label, amount(state.total), review).joinToString(", "))
+        setImageViewBitmap(R.id.widget_add, art.sun())
+        setViewVisibility(R.id.widget_eye, if (eye) View.VISIBLE else View.GONE)
         setImageViewResource(R.id.widget_eye, if (state.hidden) R.drawable.ic_eye_off else R.drawable.ic_eye)
         setContentDescription(R.id.widget_eye, if (state.hidden) "Mostrar montos" else "Ocultar montos")
-        val review = state.toReview > 0 && rows > 0
-        setViewVisibility(R.id.widget_review, if (review) View.VISIBLE else View.GONE)
-        setTextViewText(R.id.widget_review, "${state.toReview} por revisar")
-        val shown = state.payments.take(if (review) rows - 1 else rows)
-        ROWS.forEachIndexed { index, (row, thumb, name, value) ->
-            val payment = shown.getOrNull(index)
-            setViewVisibility(row, if (payment != null) View.VISIBLE else View.GONE)
-            if (payment == null) return@forEachIndexed
-            val days = ChronoUnit.DAYS.between(today, Instant.ofEpochMilli(payment.dueDate).atZone(ZoneId.systemDefault()).toLocalDate()).toInt()
-            setImageViewBitmap(thumb, NotificationArt.card(payment.gradient))
-            setTextViewText(name, "${payment.name} · ${FormatUtils.relativeDays(days)}")
-            setTextViewText(value, amount(payment.amount))
-            setOnClickPendingIntent(row, AppLink.pendingIntent(context, AppLink.CARD, payment.cardId))
+
+        val fit = rowsFor(heightDp)
+        removeAllViews(R.id.widget_rows)
+        state.purchases.take(fit).forEach { addView(R.id.widget_rows, row(it, amount(it.amount), art, inside, narrow)) }
+        // Con pocas compras, las filas conservan su alto en lugar de estirarse.
+        repeat(fit - state.purchases.size) {
+            addView(R.id.widget_rows, RemoteViews(context.packageName, R.layout.widget_row).apply { setViewVisibility(R.id.widget_row, View.INVISIBLE) })
         }
+
         setOnClickPendingIntent(android.R.id.background, AppLink.pendingIntent(context, null))
+        setOnClickPendingIntent(R.id.widget_header, AppLink.pendingIntent(context, AppLink.INBOX.takeIf { review != null }))
         setOnClickPendingIntent(R.id.widget_add, AppLink.pendingIntent(context, AppLink.NEW_PURCHASE))
-        setOnClickPendingIntent(R.id.widget_review, AppLink.pendingIntent(context, AppLink.INBOX))
         setOnClickPendingIntent(R.id.widget_eye, PendingIntent.getBroadcast(context, 0,
             Intent(context, SolanceWidget::class.java).setAction(SolanceWidget.TOGGLE_AMOUNTS), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
     }
 
+    private fun row(purchase: WidgetPurchase, amount: String, art: WidgetArt, insideDp: Int, narrow: Boolean) = RemoteViews(context.packageName, R.layout.widget_row).apply {
+        val value = art.amount(amount, if (narrow) 17f else 23f, art.dp(insideDp * .42f))
+        val room = (art.dp(insideDp - 38f - 12f - 10f) - if (narrow) 0 else value.width).coerceAtLeast(1f)
+        val detail = listOfNotNull(dayText(purchase.date), purchase.status).joinToString(" · ")
+        setImageViewBitmap(R.id.widget_icon, art.tile(purchaseIcon(purchase.name, purchase.category), purchase.color))
+        setImageViewBitmap(R.id.widget_name, art.text(purchase.name, 15f, 700, room))
+        // Angosto, el monto va debajo del nombre en lugar de la red y la fecha.
+        setImageViewBitmap(R.id.widget_detail, if (narrow) value else art.detail(purchase.network, detail, room))
+        if (narrow) setViewVisibility(R.id.widget_value, View.GONE) else setImageViewBitmap(R.id.widget_value, value)
+        setInt(R.id.widget_value, "setImageAlpha", if (purchase.paid) 150 else 255)
+        setContentDescription(R.id.widget_row, "${purchase.name}, $amount, ${purchase.network.getDisplayName()}, $detail")
+        setOnClickPendingIntent(R.id.widget_row, AppLink.pendingIntent(context, AppLink.TRANSACTION, purchase.id, purchase.cardId))
+    }
+
     private companion object {
         const val HIDDEN = "$ ••••"
-        const val HEADER_DP = 104
-        const val ROW_DP = 34
-        class Row(val id: Int, val thumb: Int, val name: Int, val value: Int) {
-            operator fun component1() = id
-            operator fun component2() = thumb
-            operator fun component3() = name
-            operator fun component4() = value
-        }
-        val ROWS = listOf(
-            Row(R.id.widget_row1, R.id.widget_card1, R.id.widget_name1, R.id.widget_value1),
-            Row(R.id.widget_row2, R.id.widget_card2, R.id.widget_name2, R.id.widget_value2),
-            Row(R.id.widget_row3, R.id.widget_card3, R.id.widget_name3, R.id.widget_value3),
-        )
+        const val HEADER_DP = 90
+        const val ROW_DP = 48
+        const val SIDES_DP = 36
+        const val NARROW_DP = 260
     }
 }
 

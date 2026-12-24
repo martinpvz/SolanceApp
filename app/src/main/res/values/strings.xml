@@ -2,7 +2,7 @@
     <string name="app_name">Solance - Finanzas</string>
     <string name="notification_listener_service_label">Solance: detección de compras</string>
     <string name="notification_listener_service_description">Lee los avisos de tu banco y de Google Wallet para proponerte tus compras</string>
-    <string name="widget_description">Lo que debes, tus próximos pagos y un botón para registrar compras</string>
+    <string name="widget_description">Lo que debes, tus compras por pagar y un botón para registrar otra</string>
     <string name="tile_new_purchase">Nueva compra</string>
     <string name="tile_hide_amounts">Ocultar montos</string>
 </resources>

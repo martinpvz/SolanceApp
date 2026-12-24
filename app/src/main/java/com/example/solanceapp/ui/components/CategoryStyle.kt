@@ -74,7 +74,11 @@ fun MerchantBadge(description: String, category: String, modifier: Modifier = Mo
 
 @Composable
 internal fun merchantIcon(description: String, category: String): ImageVector =
-    remember(description, category) { MerchantCatalog.find(description)?.glyph?.let(BrandGlyphs::get) ?: categoryIcon(category) }
+    remember(description, category) { purchaseIcon(description, category) }
+
+/** El mismo icono fuera de Compose, para el widget. */
+internal fun purchaseIcon(description: String, category: String): ImageVector =
+    MerchantCatalog.find(description)?.glyph?.let(BrandGlyphs::get) ?: categoryIcon(category)
 
 /** "OXXO" → "O", "7-Eleven" → "7", "Home Depot" → "HD". */
 internal fun brandInitials(name: String): String {

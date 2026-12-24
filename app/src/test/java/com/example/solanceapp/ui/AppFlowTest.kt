@@ -213,6 +213,43 @@ class AppFlowTest {
         waitFor("Debes en tu tarjeta")
     }
 
+    private fun scrolled() = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+    /** Al cambiar de pestaña se empieza desde arriba; al volver de un detalle, donde uno estaba. */
+    @Test fun aTabStartsAtTheTopButComingBackFromADetailDoesNot() {
+        addCard()
+        tab("Ajustes")
+        waitFor("Bloqueo de la app")
+        compose.onNodeWithText("Comercios aprendidos").performScrollTo()
+        compose.onNodeWithText("Exportar datos").performScrollTo()
+        val place = scrolled()
+        assertTrue(place > 0f)
+        compose.onNodeWithText("Comercios aprendidos").performClick()
+        waitFor("Aún no has corregido ninguno")
+        compose.onNodeWithContentDescription("Volver").performClick()
+        waitFor("Exportar datos")
+        compose.waitUntil(10_000) { runCatching { scrolled() }.getOrNull() == place }
+
+        tab("Análisis")
+        waitForTitle("Análisis")
+        waitGone("Exportar datos")
+        tab("Ajustes")
+        waitFor("Bloqueo de la app")
+        compose.waitUntil(10_000) { runCatching { scrolled() }.getOrNull() == 0f }
+
+        // También con el botón Atrás del teléfono, que lleva a Inicio.
+        tab("Inicio")
+        scrollTo("Gastos activos")
+        assertTrue(scrolled() > 0f)
+        tab("Ajustes")
+        waitFor("Bloqueo de la app")
+        compose.waitForIdle()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        waitGone("Bloqueo de la app")
+        compose.waitUntil(10_000) { runCatching { scrolled() }.getOrNull() == 0f }
+    }
+
     @Test fun aPurchaseOpenedFromActiveExpensesReturnsThere() {
         addCard()
         val cardId = runBlocking { repository.getAllCards().first() }.single().id

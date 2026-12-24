@@ -1,5 +1,9 @@
 package com.example.solanceapp.navigation
 
+import androidx.compose.runtime.key
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.navigation.NavController
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.solanceapp.ui.components.LocalHolderName
 import kotlinx.coroutines.flow.map
@@ -169,7 +173,33 @@ private fun NavGraphBuilder.screen(
     route: String,
     arguments: List<NamedNavArgument> = emptyList(),
     content: @Composable (NavBackStackEntry) -> Unit,
-) = composable(route, arguments) { entry -> content(entry) }
+) = composable(route, arguments) { entry ->
+    // Otra visita a la pestaña es otra pantalla para lo que se recuerda: por eso empieza desde arriba.
+    key(LocalTabVisits.current[entry.destination.route]) { content(entry) }
+}
+
+/**
+ * Cuántas veces se ha llegado a cada pestaña desde otra. Volver de un detalle no cuenta: ahí se
+ * regresa al punto exacto donde estaba la lista.
+ */
+private val LocalTabVisits = compositionLocalOf<Map<String?, Int>> { emptyMap() }
+
+@Composable
+private fun rememberTabVisits(nav: NavHostController): Map<String?, Int> {
+    var visits by rememberSaveable { mutableStateOf(hashMapOf<String?, Int>()) }
+    var last by rememberSaveable { mutableStateOf<String?>(null) }
+    DisposableEffect(nav) {
+        val listener = NavController.OnDestinationChangedListener { controller, destination, _ ->
+            if (controller.currentBackStackEntry?.isTab != true) return@OnDestinationChangedListener
+            val route = destination.route
+            if (last != null && last != route) visits = HashMap(visits).apply { put(route, (get(route) ?: 0) + 1) }
+            last = route
+        }
+        nav.addOnDestinationChangedListener(listener)
+        onDispose { nav.removeOnDestinationChangedListener(listener) }
+    }
+    return visits
+}
 
 /** La pantalla de una tarjeta sube desde abajo, como la placa que se tocó en Inicio, y se va por donde vino. */
 private fun NavGraphBuilder.slab(route: String, arguments: List<NamedNavArgument>, content: @Composable (NavBackStackEntry) -> Unit) = composable(
@@ -216,7 +246,7 @@ fun SolanceNavGraph(
             })
         },
     ) {
-        CompositionLocalProvider(LocalCardFills provides fills, LocalHolderName provides holder) {
+        CompositionLocalProvider(LocalCardFills provides fills, LocalHolderName provides holder, LocalTabVisits provides rememberTabVisits(nav)) {
                 NavHost(
                     navController = nav,
                     startDestination = Screen.Home.route,

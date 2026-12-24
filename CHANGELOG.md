@@ -1,5 +1,12 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.5.4 (24 de diciembre, 2026)
+
+- Widget nuevo con el diseño de la app. Muestra lo que debes y tus compras: primero las que faltan por pagar, de la más nueva a la más vieja, y si sobra lugar, las últimas pagadas. Cada una lleva su icono en el color de la tarjeta y el logotipo de la red, y al tocarla se abre.
+- Las compras del widget llenan el alto que tenga, hasta ocho. Con el bloqueo de la app encendido no muestra montos ni comercios, solo categorías.
+- El widget ya no enlista los próximos pagos.
+- Al cambiar de pestaña se empieza desde arriba. Al volver de un detalle se sigue donde uno estaba.
+
 ## Versión 2.5.3 (24 de diciembre, 2026)
 
 - En Inicio, cada tarjeta lleva junto a su nombre el logotipo de Visa, Mastercard o American Express, en su mismo color. Un nombre largo se encoge un poco antes de cortarse.
