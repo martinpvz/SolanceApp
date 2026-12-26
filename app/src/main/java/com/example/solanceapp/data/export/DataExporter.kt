@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.security.BackupCrypto
 import com.google.gson.GsonBuilder
@@ -15,6 +16,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -22,7 +24,8 @@ import kotlinx.coroutines.withContext
  */
 class DataExporter(
     private val context: Context,
-    private val repository: FinanceRepository
+    private val repository: FinanceRepository,
+    private val preferences: UserPreferencesRepository? = null,
 ) {
     private val gson = GsonBuilder()
         .setPrettyPrinting()
@@ -50,6 +53,7 @@ class DataExporter(
             budgets = snapshot.budgets,
             merchantRules = snapshot.merchantRules,
             statementChecks = snapshot.statementChecks,
+            people = preferences?.frequentPeopleFlow?.first(),
         )
         BackupCrypto.encrypt(gson.toJson(exportData).toByteArray(Charsets.UTF_8), password)
     } finally {

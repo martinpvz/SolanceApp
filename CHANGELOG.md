@@ -1,5 +1,10 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.7.3 (26 de diciembre, 2026)
+
+### Respaldo
+- La lista de personas, con las que agregaste y las que quitaste, va en el respaldo manual y en el automático, y vuelve al restaurarlo. Los respaldos anteriores se siguen abriendo y dejan la lista como está.
+
 ## Versión 2.7.2 (26 de diciembre, 2026)
 
 ### Compras de otra persona

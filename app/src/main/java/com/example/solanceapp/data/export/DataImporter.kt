@@ -3,7 +3,9 @@ package com.example.solanceapp.data.export
 import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.FrequentPeople
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Receipt
 import com.example.solanceapp.data.model.Share
@@ -12,6 +14,7 @@ import com.example.solanceapp.data.model.Split
 import com.example.solanceapp.utils.localNow
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.model.PaymentKind
+import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.utils.BudgetCalculator
 import com.google.gson.Gson
@@ -30,7 +33,8 @@ import java.io.ByteArrayOutputStream
 /** Importa respaldos cifrados de Solance y respaldos JSON heredados. */
 class DataImporter(
     private val context: Context,
-    private val repository: FinanceRepository
+    private val repository: FinanceRepository,
+    private val preferences: UserPreferencesRepository? = null,
 ) {
     private val gson = Gson()
 
@@ -121,6 +125,7 @@ class DataImporter(
                     )
                 }
 
+                restorePeople(exportData.people)
                 Result.success(stats)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -134,7 +139,24 @@ class DataImporter(
 
     companion object {
         private val SUPPORTED_VERSIONS = setOf("1.0", "1.1", "1.2", "1.3", "1.4", "1.5")
+        private const val MAX_PEOPLE = 100
         private const val MAX_BACKUP_BYTES = 50 * 1024 * 1024
+    }
+
+    /** Un respaldo anterior no trae la lista: se queda la que hay. */
+    private suspend fun restorePeople(stored: FrequentPeople?) {
+        if (stored == null || preferences == null) return
+        // Gson deja en null lo que venga vacío en el archivo.
+        val names = (stored.saved as List<String?>?).orEmpty().map { Split.cleanName(it.orEmpty()) }.filter { it.isNotEmpty() }.distinctBy(FrequentPeople::key)
+        val hidden = (stored.hidden as Set<String?>?).orEmpty().map { FrequentPeople.key(it.orEmpty()) }.filter { it.isNotEmpty() }.toSet()
+        try {
+            preferences.updateFrequentPeople { FrequentPeople(names.take(MAX_PEOPLE), hidden) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // Las tarjetas y compras ya se restauraron: no se da todo por perdido por unos nombres.
+            Log.e("DataImporter", "No se restauró la lista de personas", error)
+        }
     }
 
     private fun readPayload(uri: Uri): ByteArray {

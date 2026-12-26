@@ -39,8 +39,8 @@ android {
         applicationId = "com.nodo.solance"
         minSdk = 28
         targetSdk = 36
-        versionCode = 58
-        versionName = "2.7.2"
+        versionCode = 59
+        versionName = "2.7.3"
 
         testInstrumentationRunner = "com.example.solanceapp.HiltTestRunner"
 

@@ -33,6 +33,7 @@ class AutoBackupTest {
     private val cards = MutableStateFlow(listOf(CreditCard(1, "Diaria", CardType.VISA, BankType.BBVA, "1234", 10_000.0, 15, 5)))
     private val preferences = mockk<UserPreferencesRepository>(relaxed = true) {
         every { autoBackupFlow } returns settings
+        every { frequentPeopleFlow } returns MutableStateFlow(com.example.solanceapp.data.model.FrequentPeople(listOf("Lupita")))
         coEvery { setAutoBackup(any()) } answers { settings.value = firstArg() }
     }
     private val finance = mockk<FinanceRepository>(relaxed = true) {
@@ -57,7 +58,8 @@ class AutoBackupTest {
     @Test fun `it saves weekly, keeps four and deletes only its own files`() = runBlocking {
         backup.enable(tree, "contraseña")
         assertEquals("contraseña", secret)
-        assertTrue(BackupCrypto.decrypt(last, "contraseña".toCharArray()).decodeToString().contains("\"version\""))
+        val content = BackupCrypto.decrypt(last, "contraseña".toCharArray()).decodeToString()
+        assertTrue("\"version\"" in content && "Lupita" in content)
         var now = settings.value.lastAt
         backup.runIfDue(now + week - 1)
         assertEquals("Aún no toca", 1, written)

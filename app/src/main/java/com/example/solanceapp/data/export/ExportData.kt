@@ -1,6 +1,7 @@
 package com.example.solanceapp.data.export
 
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.FrequentPeople
 import com.example.solanceapp.data.model.MerchantRule
 import com.example.solanceapp.data.model.RecurringExpense
 import com.example.solanceapp.data.model.CategoryBudget
@@ -24,6 +25,8 @@ data class ExportData(
     // Desde 1.4.
     val merchantRules: List<MerchantRule>? = null,
     val statementChecks: List<StatementCheck>? = null,
+    // Desde la app 2.7.3. Es opcional: las versiones anteriores abren el respaldo y lo ignoran.
+    val people: FrequentPeople? = null,
 )
 
 data class CardData(

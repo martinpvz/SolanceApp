@@ -58,8 +58,8 @@ class SettingsViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(SettingsUiState(isLoading = true))
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
-    private val dataExporter = DataExporter(context, repository)
-    private val dataImporter = DataImporter(context, repository)
+    private val dataExporter = DataExporter(context, repository, preferences)
+    private val dataImporter = DataImporter(context, repository, preferences)
 
     init {
         loadUserProfile()

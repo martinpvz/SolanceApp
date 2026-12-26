@@ -5,18 +5,21 @@ import android.net.Uri
 import androidx.room.Room
 import com.example.solanceapp.data.database.AppDatabase
 import com.example.solanceapp.data.export.CardData
+import com.example.solanceapp.data.export.DataExporter
 import com.example.solanceapp.data.export.DataImporter
 import com.example.solanceapp.data.export.ExportData
 import com.example.solanceapp.data.model.BankType
 import com.example.solanceapp.data.model.CardType
 import com.example.solanceapp.data.model.CategoryBudget
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.FrequentPeople
 import com.example.solanceapp.data.model.MerchantRule
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.PaymentKind
 import com.example.solanceapp.data.model.RecurringExpense
 import com.example.solanceapp.data.model.StatementCheck
 import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.security.BackupCrypto
 import com.google.gson.Gson
@@ -42,6 +45,7 @@ class BackupRoundTripTest {
     private val context = RuntimeEnvironment.getApplication()
     private lateinit var db: AppDatabase
     private lateinit var finance: FinanceRepository
+    private val preferences = UserPreferencesRepository(context)
     private val card = CreditCard(8, "Oro", CardType.VISA, BankType.BBVA, "4821", 10_000.0, 12, 2)
     private val backup = ExportData(
         exportDate = "2026-12-22T10:00:00", userProfile = null,
@@ -59,7 +63,7 @@ class BackupRoundTripTest {
 
     private fun restore(json: String) = runBlocking {
         val file = File(context.cacheDir, "respaldo.solance").apply { writeBytes(BackupCrypto.encrypt(json.toByteArray(), "clave-segura".toCharArray())) }
-        DataImporter(context, finance).importData(Uri.fromFile(file), "clave-segura".toCharArray())
+        DataImporter(context, finance, preferences).importData(Uri.fromFile(file), "clave-segura".toCharArray())
     }
 
     @Test fun `subscriptions and budgets come back tied to the restored card`() = runBlocking {
@@ -144,6 +148,30 @@ class BackupRoundTripTest {
         val converted = finance.getAllTransactions().first().single()
         assertEquals("Lo que ya te habían pagado sigue saldado", "Alguien|1|95000@9" to false, converted.split to converted.reimbursable)
         assertEquals("", converted.reminder)
+    }
+
+    @Test fun `the people you added come back on another phone`() = runBlocking {
+        val mine = FrequentPeople().with("Tía Lupita").with("Luis").without("Pareja")
+        finance.insertCard(card.copy(id = 0))
+        preferences.updateFrequentPeople { mine }
+        val file = File(context.cacheDir, "personas.solance").apply { writeBytes(DataExporter(context, finance, preferences).encryptedBackup("clave-segura".toCharArray())) }
+        suspend fun open() = DataImporter(context, finance, preferences).importData(Uri.fromFile(file), "clave-segura".toCharArray()).getOrThrow()
+
+        preferences.updateFrequentPeople { FrequentPeople(listOf("Otra")) }
+        open()
+        assertEquals(mine, preferences.frequentPeopleFlow.first())
+
+        // Un respaldo de antes no trae la lista: se queda la que hay.
+        restore(Gson().toJson(backup)).getOrThrow()
+        assertEquals(mine, preferences.frequentPeopleFlow.first())
+
+        // Un archivo dañado no mete nombres vacíos ni repetidos, y si no se pudo abrir no cambia nada.
+        fun withPeople(people: String) = Gson().toJsonTree(backup).asJsonObject.apply { add("people", com.google.gson.JsonParser.parseString(people)) }
+        assertTrue(restore(withPeople("""{"saved":["Eva"]}""").apply { addProperty("version", "9") }.toString()).isFailure)
+        assertEquals(mine, preferences.frequentPeopleFlow.first())
+        restore(withPeople("""{"saved":["Ana|1;",null,"","ana 1","yo"],"hidden":null}""").toString()).getOrThrow()
+        assertEquals(FrequentPeople(listOf("Ana 1")), preferences.frequentPeopleFlow.first())
+        preferences.updateFrequentPeople { FrequentPeople() }
     }
 
     @Test fun `a refund larger than its purchase or a foreign amount without currency is refused`() = runBlocking {

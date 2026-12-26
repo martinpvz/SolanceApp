@@ -132,7 +132,7 @@ class AutoBackup @Inject constructor(
     }
 
     private suspend fun save(tree: Uri, password: String): Uri =
-        folder.write(tree, "solance_auto_${LocalDateTime.now().format(STAMP)}.solance", DataExporter(context, finance).encryptedBackup(password.toCharArray()))
+        folder.write(tree, "solance_auto_${LocalDateTime.now().format(STAMP)}.solance", DataExporter(context, finance, preferences).encryptedBackup(password.toCharArray()))
 
     /**
      * Solo se borran archivos que creó la app, y nunca antes de tener anotado el nuevo. Algunos proveedores
