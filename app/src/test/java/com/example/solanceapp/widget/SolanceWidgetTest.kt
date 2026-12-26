@@ -117,6 +117,17 @@ class SolanceWidgetTest {
         }
     }
 
+    /** Android rechaza un widget cuyas imágenes pasen de seis bytes por punto de la pantalla, sumando todos sus tamaños. */
+    @Test @Config(qualifiers = "w411dp-h891dp-xxxhdpi") fun `on the sharpest screen it stays far from the limit`() {
+        val many = WidgetState.of(SampleData.cards, List(8) { i -> SampleData.transactions[i % 4].copy(id = 100L + i, description = "Restaurante número $i") }, emptyList(), 2, false, false)
+        val sizes = arrayListOf(SizeF(357f, 500f), SizeF(640f, 480f), SizeF(300f, 490f), SizeF(500f, 520f))
+        val views = updater.views(many, Bundle().apply { putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, sizes) })
+        val used = RemoteViews::class.java.getMethod("estimateMemoryUsage").invoke(views) as Int
+        val limit = 6 * context.resources.displayMetrics.run { widthPixels * heightPixels }
+        println("WIDGET $used de $limit")
+        assertTrue("$used de $limit", used in 1..limit / 5)
+    }
+
     @Test fun `each purchase opens its own detail`() {
         val intents = state().purchases.map { com.example.solanceapp.navigation.AppLink.pendingIntent(context, com.example.solanceapp.navigation.AppLink.TRANSACTION, it.id, it.cardId) }
         assertEquals(intents.size, intents.distinct().size)

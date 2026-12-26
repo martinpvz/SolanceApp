@@ -33,6 +33,8 @@ import com.example.solanceapp.ui.components.rememberNoticePermission
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,20 +54,20 @@ fun NotificationSettingsScreen(viewModel: CardViewModel, onNavigateBack: () -> U
     val cards = loaded.orEmpty()
     val permission = rememberNoticePermission()
     val error by viewModel.error.collectAsStateWithLifecycle()
-    var editing by remember { mutableStateOf<CreditCard?>(null) }
-    var editingAll by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf<Long?>(null) }
+    var editingAll by rememberSaveable { mutableStateOf(false) }
 
     ColorScreen("Recordatorios", onNavigateBack, screenTone(SolSun)) {
         LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 32.dp + navigationBarInset()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!permission.allowed) item(key = "permission") { PermissionNotice(permission.ask) }
             if (loaded?.isEmpty() == true) item(key = "empty") { MessageState("Sin tarjetas", "Agrega una tarjeta para recibir avisos de corte y de pago.") }
             if (cards.isNotEmpty()) item(key = "title") { BigTitle("Te avisamos", "a tiempo", modifier = Modifier.padding(horizontal = 10.dp).padding(bottom = 20.dp)) }
-            items(cards, key = { it.id }) { card -> ReminderTile(card) { editing = card } }
+            items(cards, key = { it.id }) { card -> ReminderTile(card) { editing = card.id } }
             if (cards.size > 1) item(key = "all") { BigButton("Usar lo mismo en todas", { editingAll = true }, Modifier.fillMaxWidth().padding(top = 8.dp), outlined = true) }
         }
     }
 
-    editing?.let { card ->
+    cards.find { it.id == editing }?.let { card ->
         CardReminderSheet(card.cardNickname, card, "Guardar", { editing = null }) { viewModel.updateCard(it); editing = null }
     }
     // Se parte de lo que ya tiene la primera tarjeta, no de valores de fábrica.
@@ -115,9 +117,15 @@ private fun PermissionNotice(onAsk: () -> Unit) {
     }
 }
 
+/** Lo que se está cambiando de los avisos de [card], para no perderlo al girar el teléfono. */
+private fun noticeSaver(card: CreditCard) = listSaver<CreditCard, Any>(
+    { listOf(it.notificationsEnabled, it.notifyBeforeCutoff, it.daysBeforeCutoff, it.notifyBeforePayment, it.daysBeforePayment) },
+    { card.copy(notificationsEnabled = it[0] as Boolean, notifyBeforeCutoff = it[1] as Boolean, daysBeforeCutoff = it[2] as Int, notifyBeforePayment = it[3] as Boolean, daysBeforePayment = it[4] as Int) },
+)
+
 @Composable
 private fun CardReminderSheet(title: String, initial: CreditCard, action: String, onDismiss: () -> Unit, onSave: (CreditCard) -> Unit) {
-    var draft by remember { mutableStateOf(initial) }
+    var draft by rememberSaveable(stateSaver = remember(initial) { noticeSaver(initial) }) { mutableStateOf(initial) }
     SolSheet(title, onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FormSwitch("Recibir avisos", draft.notificationsEnabled, { draft = draft.copy(notificationsEnabled = it) }, SolIcons.BellRinging)

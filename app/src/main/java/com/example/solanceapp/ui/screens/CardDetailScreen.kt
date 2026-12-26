@@ -246,7 +246,7 @@ private fun CardDetailContent(
         }
         items(transactions, key = { it.transaction.id }) { detail ->
             Box(Modifier.animateItem().then(gutter)) {
-                ExpenseSwipe(detail.transaction, detail.remainingAmount) { actions ->
+                ExpenseSwipe(detail.transaction, detail.remainingAmount, Modifier.fillMaxWidth()) { actions ->
                     TransactionItem(detail, card, detail.transaction.id in state.duplicates, actions) { onTxClick(card.id, detail.transaction.id) }
                 }
             }

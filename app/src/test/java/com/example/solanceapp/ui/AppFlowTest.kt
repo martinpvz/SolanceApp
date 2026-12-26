@@ -398,6 +398,16 @@ class AppFlowTest {
         compose.onNodeWithText("Pagar todo").performClick()
         compose.waitUntil(10_000) { payments().singleOrNull()?.amount == 3_000.0 }
 
+        // Lo que también es de otra persona no se paga completo sin preguntar.
+        val tacos = runBlocking { repository.getAllTransactions().first() }.single { it.description == "Tacos" }
+        runBlocking { repository.updateTransaction(tacos.copy(split = "|1;Papá|1")) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("50% tuyo", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        row("Tacos").performTouchInput { swipe(center, center.copy(x = center.x + 500), 300) }
+        waitFor("¿Pagarla toda tú?")
+        assertEquals(1, payments().size)
+        compose.onNodeWithText("Cancelar").performClick()
+        waitGone("¿Pagarla toda tú?")
+
         row("Tacos").performTouchInput { swipe(center, center.copy(x = center.x - 500), 300) }
         waitFor("¿Eliminar esta compra?")
         compose.onNodeWithText("Cancelar").performClick()
@@ -484,5 +494,53 @@ class AppFlowTest {
         // El inicio dice lo mismo.
         addCard()
         waitFor("Ya no se detectan tus compras")
+    }
+
+    /** Tocar dos veces el mismo aviso no apila pantallas, y con la app bloqueada su destino espera aunque se gire el teléfono. */
+    @Test fun reminderLinksOpenOnceAndWaitForTheLock() {
+        addCard()
+        val (card, tacos) = runBlocking {
+            val card = repository.getAllCards().first().single().id
+            card to repository.insertTransaction(Transaction(cardId = card, description = "Tacos", amount = 80.0, split = "|1;Papá|1"))
+        }
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        fun open(link: com.example.solanceapp.navigation.AppLink, person: String = "") = compose.activityRule.scenario.onActivity {
+            // El que lleva la pantalla en la prueba la reconoce por el intent con que se abrió.
+            val original = it.intent
+            instrumentation.callActivityOnNewIntent(it, com.example.solanceapp.navigation.AppLink.intent(it, link, tacos, card, person))
+            it.intent = original
+        }
+        repeat(2) {
+            open(com.example.solanceapp.navigation.AppLink.PAY_PURCHASE, "Papá")
+            waitFor("Pago de Papá"); compose.waitForIdle()
+        }
+        compose.onNodeWithContentDescription("Volver").performClick()
+        waitFor("Tarjeta prueba")
+
+        runBlocking { preferences.setHideAmounts(true) }
+        repeat(2) {
+            open(com.example.solanceapp.navigation.AppLink.SEND_REMINDER)
+            var sent: android.content.Intent? = null
+            compose.waitUntil(10_000) {
+                compose.activityRule.scenario.onActivity { activity -> sent = org.robolectric.Shadows.shadowOf(activity).nextStartedActivity ?: sent }
+                sent != null
+            }
+            @Suppress("DEPRECATION") val text = sent!!.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!.getStringExtra(android.content.Intent.EXTRA_TEXT)!!
+            assertEquals("Con los montos ocultos el mensaje no los lleva", false, '$' in text)
+        }
+        compose.onNodeWithContentDescription("Volver").performClick()
+        waitFor("Tarjeta prueba")
+
+        runBlocking { preferences.setHideAmounts(false); preferences.setBiometricEnabled(true) }
+        compose.waitForIdle()
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        waitGone("Tarjeta prueba")
+        open(com.example.solanceapp.navigation.AppLink.PAY_PURCHASE, "Papá")
+        compose.activityRule.scenario.recreate()
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodesWithText("Pago de Papá").fetchSemanticsNodes().size)
+        runBlocking { preferences.setBiometricEnabled(false) }
+        waitFor("Pago de Papá")
     }
 }

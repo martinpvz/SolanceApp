@@ -142,7 +142,7 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
                         }
                     }
                 }
-                if (state.isInstallmentTransaction && !refund) {
+                if (state.isInstallmentTransaction && !refund && state.installmentRemainingMonths > 0) {
                     Eyebrow("Qué estás pagando", gutter, tone.ink)
                     LazyRow(contentPadding = chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item { SolChip("Este mes", state.paymentMode == PaymentMode.CURRENT_MONTH, { viewModel.setPaymentMode(PaymentMode.CURRENT_MONTH) }) }
@@ -168,7 +168,9 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
             if (state.isTransactionPayment) "¡Pagada!" else "¡En ceros!",
             "${if (other) "${state.person} pagó" else "Pagaste"} ${money(state.amount.toDoubleOrNull() ?: 0.0)} y ${if (state.isTransactionPayment) "ya no debes nada de ${state.transactionDescription}" else "${card?.cardNickname ?: "tu tarjeta"} quedó sin deuda"}.",
             tone, onNavigateBack, viewModel::undoPayment.takeIf { state.canUndo },
-        ) else SavedOverlay(state.isSaved, onNavigateBack)
+        ) else SavedOverlay(state.isSaved, onNavigateBack,
+            // Lo que te dan a ti puede repartirse entre varias compras: a mano sería largo de deshacer.
+            onUndo = viewModel::undoPayment.takeIf { state.canUndo && state.toMe })
     }
 
     if (state.showExcessPaymentDialog) ConfirmDialog(

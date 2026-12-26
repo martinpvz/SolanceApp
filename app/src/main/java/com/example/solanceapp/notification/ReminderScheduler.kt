@@ -1,6 +1,8 @@
 package com.example.solanceapp.notification
 
 import android.app.AlarmManager
+import android.app.KeyguardManager
+import com.example.solanceapp.utils.MoneyMath
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -66,35 +68,50 @@ class ReminderScheduler @Inject constructor(
                 val debts = Reminders.debts(purchase, card, allocation, now)
                 val done = Reminders.isDone(reminder, debts, allocation.remainingAmount)
                 // Primero se anota: si el aviso fallara, es mejor perder uno que repetirlo sin fin.
-                finance.setReminder(purchase.id, if (done) null else reminder.after(until))
+                val left = if (done) null else reminder.after(until)
+                finance.setReminder(purchase.id, left)
                 // A meses y al corriente, el de cada semana espera a que se cobre la siguiente.
                 val nothingYet = reminder.weekly && reminder.until == Reminder.Until.PEOPLE && debts.all { it.upToDate }
-                if (!done && !nothingYet) notifier.showReminder(ReminderNotice(purchase, card, debts, allocation.remainingAmount, PurchaseNotifier.owed(allocation.remainingAmount, allocation.people)), reminder, hidden)
+                if (!done && !nothingYet) notifier.showReminder(ReminderNotice(purchase, card, debts, allocation.remainingAmount, PurchaseNotifier.owed(allocation.remainingAmount, allocation.people)), reminder, hidden, left)
             }
         }
         schedule(finance.getTransactionsWithReminder().first().mapNotNull { Reminder.parse(it.reminder)?.nextMillis() }.minOrNull())
     }
 
-    /** Si la compra ya cambió de cuentas o se borró, su aviso sobra. */
-    suspend fun clearOutdated() = combine(finance.getAllTransactions(), finance.getAllPayments(), ::Pair).collect { (transactions, payments) ->
-        val showing = notifier.activeReminders()
-        if (showing.isEmpty()) return@collect
-        val purchases = transactions.associateBy { it.id }
-        showing.forEach { (id, owed) ->
-            val card = purchases[id]?.cardId
-            val allocation = card?.let { PaymentAllocationCalculator.allocate(transactions.filter { it.cardId == card }, payments.filter { it.cardId == card })[id] }
-            if (allocation == null || PurchaseNotifier.owed(allocation.remainingAmount, allocation.people) != owed) notifier.cancelReminder(id)
-        }
+    /**
+     * El aviso a la vista sigue a su compra: se retira si ya no hace falta o si el recordatorio se cambió en la
+     * app, y si solo cambió cuánto falta, se corrige sin volver a sonar.
+     */
+    suspend fun clearOutdated() = combine(finance.getAllTransactions(), finance.getAllPayments(), ::Pair).collect {
+        if (notifier.activeReminders().isNotEmpty()) delivering.withLock { refreshShown() }
     }
 
-    suspend fun snooze(purchaseId: Long, fired: Reminder, now: Long = System.currentTimeMillis()) {
-        val current = finance.getTransactionById(purchaseId).first() ?: return
-        finance.setReminder(purchaseId, Reminder.snooze(Reminder.parse(current.reminder), fired, localNow(now)))
+    /** Se lee todo de nuevo ya con el turno: mientras se esperaba pudo salir un aviso más reciente. */
+    private suspend fun refreshShown() = notifier.activeReminders().forEach { (id, shown) ->
+        val purchase = finance.getTransactionById(id).first()
+        val card = purchase?.let { finance.getCardById(it.cardId).first() }
+        val fired = shown.fired
+        if (purchase == null || card == null || fired == null || Reminder.parse(purchase.reminder) != shown.left) return@forEach notifier.cancelReminder(id)
+        val allocation = PaymentAllocationCalculator.allocate(finance.getTransactionsByCard(card.id).first(), finance.getPaymentsByCard(card.id).first()).getValue(id)
+        val owed = PurchaseNotifier.owed(allocation.remainingAmount, allocation.people)
+        if (owed == shown.owed) return@forEach
+        val debts = Reminders.debts(purchase, card, allocation, System.currentTimeMillis())
+        val settled = if (shown.owed < 0L) debts.all { it.upToDate } else MoneyMath.toMinor(allocation.remainingAmount) <= 0L
+        if (settled) notifier.cancelReminder(id)
+        else notifier.showReminder(ReminderNotice(purchase, card, debts, allocation.remainingAmount, owed), fired, preferences.hidesAmounts(), shown.left, silent = true)
+    }
+
+    /** «Mañana». Si el recordatorio ya no es el que dejó ese aviso, se cambió después en la app y no se toca. */
+    suspend fun snooze(purchaseId: Long, fired: Reminder, left: Reminder?, now: Long = System.currentTimeMillis()) {
+        val purchase = finance.getTransactionById(purchaseId).first() ?: return
+        val current = Reminder.parse(purchase.reminder)
+        if (current == left) finance.setReminder(purchaseId, Reminder.snooze(current, fired, localNow(now)))
     }
 
     /** «Listo»: uno que se repetía ya no hace falta. El de una sola vez ya se había quitado. */
-    suspend fun finish(purchaseId: Long, fired: Reminder) {
-        if (fired.weekly) finance.setReminder(purchaseId, null)
+    suspend fun finish(purchaseId: Long, left: Reminder?) {
+        val purchase = finance.getTransactionById(purchaseId).first() ?: return
+        if (left != null && Reminder.parse(purchase.reminder) == left) finance.setReminder(purchaseId, null)
     }
 
     private companion object { const val EARLY_MILLIS = 30_000L }
@@ -109,13 +126,16 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra(EXTRA_ID, -1)
         val fired = Reminder.parse(intent.getStringExtra(EXTRA_REMINDER).orEmpty())
+        val left = Reminder.parse(intent.getStringExtra(EXTRA_LEFT).orEmpty())
         val command = intent.action
+        // Desde Android 12 el sistema pide desbloquear antes de llegar aquí; en los anteriores no se cambia nada bloqueado.
+        if (command != null && context.getSystemService(KeyguardManager::class.java).isDeviceLocked) return
         inBackground("mostrar un recordatorio") {
             when {
                 command == null -> scheduler.get().deliver()
                 id <= 0 || fired == null -> Unit
-                command == SNOOZE -> { scheduler.get().snooze(id, fired); notifier.cancelReminder(id) }
-                command == DONE -> { scheduler.get().finish(id, fired); notifier.cancelReminder(id) }
+                command == SNOOZE -> { scheduler.get().snooze(id, fired, left); notifier.cancelReminder(id) }
+                command == DONE -> { scheduler.get().finish(id, left); notifier.cancelReminder(id) }
             }
         }
     }
@@ -125,5 +145,6 @@ class ReminderReceiver : BroadcastReceiver() {
         const val DONE = "com.example.solanceapp.reminder.DONE"
         const val EXTRA_ID = "purchase_id"
         const val EXTRA_REMINDER = "reminder"
+        const val EXTRA_LEFT = "left"
     }
 }

@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.derivedStateOf
 import com.example.solanceapp.ui.components.screenTone
 import com.example.solanceapp.ui.components.LocalTone
 import com.example.solanceapp.ui.components.Slab
@@ -92,7 +95,7 @@ internal fun LazyListScope.activeExpenses(
     itemsIndexed(preview, key = { _, it -> "active-${it.transaction.id}" }, contentType = { _, _ -> "active" }) { index, expense ->
         val card = cardById[expense.transaction.cardId]
         Box(Modifier.animateItem().appear(4, list).padding(horizontal = 24.dp).then(if (index == 0) Modifier.testTag("active-expenses-preview") else Modifier)) {
-            ExpenseSwipe(expense.transaction, expense.remaining) { actions ->
+            ExpenseSwipe(expense.transaction, expense.remaining, Modifier.fillMaxWidth()) { actions ->
                 ExpenseRow(expense, card, actions.testTag("active-preview-${expense.transaction.id}"), onTxClick, showCard = true)
             }
         }
@@ -142,7 +145,16 @@ internal fun ActiveExpensesContent(
     val list = rememberLazyListState()
     val field = fieldColor
     val pop = solBrand.pop
-    StatusBarOver(field, field)
+    // Detrás de los botones de Android está la placa que en ese momento llega hasta abajo.
+    val fills = visible.associate { it.id to screenTone(cardFill(it.card)).fill }
+    val currentFills by rememberUpdatedState(fills)
+    val bottomCard by remember(list) {
+        derivedStateOf {
+            val info = list.layoutInfo
+            info.visibleItemsInfo.lastOrNull()?.takeIf { it.offset + it.size >= info.viewportEndOffset }?.contentType as? Long
+        }
+    }
+    StatusBarOver(field, currentFills[bottomCard] ?: field)
     CompositionLocalProvider(LocalTone provides CardTone(field, Color.White)) {
         Column(Modifier.fillMaxSize().background(field).screenInsets()) {
             SolTopBar("Todos tus gastos activos", onBack)
@@ -173,7 +185,7 @@ internal fun ActiveExpensesContent(
                 // Una placa por tarjeta, con sus compras encima: la siguiente cubre el pie de la anterior.
                 visible.forEachIndexed { order, group ->
                     val last = order == visible.lastIndex
-                    item(key = "card-${group.id}") {
+                    item(key = "card-${group.id}", contentType = group.id) {
                         val tone = screenTone(cardFill(group.card))
                         val under = if (order == 0) field else screenTone(cardFill(visible[order - 1].card)).fill
                         Slab(tone, under, Modifier.animateItem(), padding = PaddingValues(start = 26.dp, end = 26.dp, top = 24.dp, bottom = 8.dp)) {
@@ -183,12 +195,12 @@ internal fun ActiveExpensesContent(
                             }
                         }
                     }
-                    itemsIndexed(group.expenses, key = { _, expense -> "tx-${expense.transaction.id}" }) { index, expense ->
+                    itemsIndexed(group.expenses, key = { _, expense -> "tx-${expense.transaction.id}" }, contentType = { _, _ -> group.id }) { index, expense ->
                         val tone = screenTone(cardFill(group.card))
                         val end = index == group.expenses.lastIndex
                         CompositionLocalProvider(LocalTone provides tone) {
                             Box(Modifier.animateItem().background(tone.fill).padding(start = 26.dp, end = 26.dp, bottom = if (end) (if (last) 40.dp else 18.dp) else 0.dp)) {
-                                ExpenseSwipe(expense.transaction, expense.remaining) { actions -> ExpenseRow(expense, group.card, actions, onTxClick) }
+                                ExpenseSwipe(expense.transaction, expense.remaining, Modifier.fillMaxWidth()) { actions -> ExpenseRow(expense, group.card, actions, onTxClick) }
                             }
                         }
                     }

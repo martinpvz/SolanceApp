@@ -99,17 +99,50 @@ class ReminderSchedulerTest {
         val once = Reminder(today.minusMinutes(1))
         val id = buy(once)
         scheduler.deliver(now)
-        scheduler.snooze(id, once, now)
+        scheduler.snooze(id, once, null, now)
         assertEquals(once.at.plusDays(1), reminder(id)!!.at)
-        scheduler.finish(id, once)
+        scheduler.snooze(id, once, null, now + 86_400_000L)
+        scheduler.finish(id, null)
         assertEquals("«Listo» en el aviso viejo no quita el nuevo", once.at.plusDays(1), reminder(id)!!.at)
         val weekly = Reminder(today.plusDays(7), weekly = true)
         finance.setReminder(id, weekly)
+        scheduler.finish(id, weekly.copy(at = today))
+        assertEquals("Se cambió en la app después de ese aviso", weekly, reminder(id))
         scheduler.finish(id, weekly)
         assertNull(reminder(id))
         // La compra se borró mientras el aviso seguía a la vista.
         finance.deleteTransaction(finance.getTransactionById(id).first()!!)
-        scheduler.snooze(id, once, now)
+        scheduler.snooze(id, once, null, now)
+    }
+
+    @Test fun `the notice on screen follows what he owes, not what you pay`() = runBlocking {
+        val clearing = launch(Dispatchers.IO) { scheduler.clearOutdated() }
+        suspend fun until(condition: () -> Boolean) = withTimeout(10_000) { while (!condition()) delay(20) }
+        fun text() = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.single().extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+        val id = buy(Reminder(today, weekly = true, until = Until.PEOPLE), "|1;Papá|1")
+        scheduler.deliver(now)
+        assertTrue(text(), "$1,000.00" in text())
+        // Pagas toda la tarjeta: Papá te sigue debiendo lo mismo.
+        finance.savePaymentAtomic(Payment(cardId = card, transactionId = null, amount = 2_000.0, date = now))
+        delay(600)
+        assertTrue(text(), "$1,000.00" in text())
+        finance.receiveFrom("Papá", card, id, 400.0, now)
+        until { "$600.00" in text() }
+        finance.receiveFrom("Papá", card, id, 600.0, now)
+        until { shown().isEmpty() }
+        // Quitarlo en la app también retira el aviso que seguía a la vista.
+        val other = buy(Reminder(today, weekly = true), name = "Seguro")
+        scheduler.deliver(now)
+        until { shown() == listOf("Seguro") }
+        finance.setReminder(other, null)
+        until { shown().isEmpty() }
+        clearing.cancel()
+    }
+
+    @Test fun `the buttons do nothing while the phone is locked`() = runBlocking {
+        val notice = PurchaseNotifier(context, NotificationHelper(context)).buildReminder(com.example.solanceapp.utils.ReminderNotice(
+            Transaction(1, card, "Súper", 10.0), finance.getCardById(card).first()!!, emptyList(), 10.0), Reminder(today), false)
+        assertEquals(listOf("Mañana", "Listo"), notice.actions.filter { it.isAuthenticationRequired }.map { it.title.toString() })
     }
 
     @Test fun `editing the purchase keeps the reminder that changed meanwhile`() = runBlocking {

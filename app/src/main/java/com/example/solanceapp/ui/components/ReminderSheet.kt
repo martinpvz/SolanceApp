@@ -41,6 +41,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.runtime.mutableIntStateOf
+import com.example.solanceapp.ui.theme.actionFill
+import com.example.solanceapp.ui.theme.onAction
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.app.NotificationManagerCompat
@@ -91,7 +96,7 @@ private fun List<ReminderDebt>.names() = Reminders.names(map { it.name })
 @Composable
 internal fun ReminderSheet(
     card: CreditCard, current: Reminder?, debts: List<ReminderDebt>, remaining: Double, installments: Boolean,
-    onSave: (Reminder?) -> Unit, onDismiss: () -> Unit, now: Long = System.currentTimeMillis(),
+    onSave: (Reminder?) -> Unit, onDismiss: () -> Unit, allowed: Boolean = true, now: Long = System.currentTimeMillis(),
 ) {
     val days = remember(card, now) { Reminders.days(card, now) }
     var date by rememberSaveable { mutableStateOf(current?.next?.toLocalDate() ?: days.first().date) }
@@ -122,9 +127,12 @@ internal fun ReminderSheet(
             }, Modifier.toggleable(weekly, role = Role.Switch) { weekly = it }) { SolToggle(weekly) }
         }
         val at = date.atTime(time)
-        val passed = !at.isAfter(localNow())
+        // Se revisa otra vez al guardar: con la hoja abierta la hora pudo pasar.
+        var checks by remember { mutableIntStateOf(0) }
+        val passed = remember(at, checks) { !at.isAfter(localNow()) }
         if (passed) Text("Esa hora ya pasó. Elige una más tarde.", Modifier.padding(top = 4.dp), color = SolanceDesign.warning, style = MaterialTheme.typography.titleSmall)
-        BigButton("Listo", { onSave(Reminder(at, weekly, until)) }, Modifier.fillMaxWidth().padding(top = 14.dp), enabled = !passed)
+        if (!allowed) Text("Los avisos de Solance están apagados. Al tocar «Listo» podrás permitirlos.", Modifier.padding(top = 4.dp), color = SolanceDesign.warning, style = MaterialTheme.typography.titleSmall)
+        BigButton("Listo", { if (at.isAfter(localNow())) onSave(Reminder(at, weekly, until)) else checks++ }, Modifier.fillMaxWidth().padding(top = 14.dp), enabled = !passed)
         if (current != null) TextLink("Quitar recordatorio", { onSave(null) }, Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp, end = 12.dp), color = SolanceDesign.text)
     }
     if (pickingDate) PickDateDialog(date, { date = it }, { pickingDate = false }, from = LocalDate.now())
@@ -159,15 +167,21 @@ private fun Setting(label: String, detail: String, modifier: Modifier, value: @C
 @Composable
 private fun PickTimeDialog(value: LocalTime, onPick: (LocalTime) -> Unit, onDismiss: () -> Unit) {
     val state = rememberTimePickerState(value.hour, value.minute, is24Hour = true)
-    Dialog(onDismiss) {
+    // El reloj mide 256 dp: con los márgenes normales de un diálogo se cortaría en un teléfono angosto.
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.clip(RoundedCornerShape(40.dp)).background(if (SolanceDesign.isDark) SolanceDesign.surface else SolanceDesign.bg)
-                .verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.padding(12.dp).clip(RoundedCornerShape(40.dp)).background(if (SolanceDesign.isDark) SolanceDesign.surface else SolanceDesign.bg)
+                .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Las cifras gigantes de la app no caben en sus casillas.
             val type = MaterialTheme.typography
-            MaterialTheme(typography = type.copy(displayLarge = type.displayLarge.copy(fontSize = 54.sp, lineHeight = 60.sp))) { TimePicker(state) }
+            MaterialTheme(typography = type.copy(displayLarge = type.displayLarge.copy(fontSize = 54.sp, lineHeight = 60.sp))) {
+                TimePicker(state, colors = TimePickerDefaults.colors(
+                    timeSelectorSelectedContainerColor = actionFill, timeSelectorSelectedContentColor = onAction,
+                    timeSelectorUnselectedContainerColor = MaterialTheme.colorScheme.surfaceVariant, timeSelectorUnselectedContentColor = SolanceDesign.text,
+                ))
+            }
             Row(Modifier.align(Alignment.End)) {
                 TextButton(onDismiss) { Text("Cancelar") }
                 TextButton({ onPick(LocalTime.of(state.hour, state.minute)); onDismiss() }) { Text("Aceptar") }
@@ -178,16 +192,16 @@ private fun PickTimeDialog(value: LocalTime, onPick: (LocalTime) -> Unit, onDism
 
 /** El recordatorio de esta compra. Al tocarlo se cambia o se quita. */
 @Composable
-internal fun ReminderRow(reminder: Reminder, debts: List<ReminderDebt>, tone: CardTone, permission: NoticePermission, onEdit: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ReminderRow(reminder: Reminder, debts: List<ReminderDebt>, tone: CardTone, allowed: Boolean, onEdit: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxWidth().springTap(onClickLabel = if (permission.allowed) "Cambiar recordatorio" else "Permitir avisos", onClick = if (permission.allowed) onEdit else permission.ask)
+        modifier.fillMaxWidth().springTap(onClickLabel = "Cambiar recordatorio", onClick = onEdit)
             .clip(RoundedCornerShape(30.dp)).background(tone.ink).heightIn(min = 68.dp).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Icon(SolIcons.BellRinging, null, Modifier.size(26.dp), tint = tone.fill)
         Column(Modifier.weight(1f)) {
             Text(if (debts.isEmpty()) "Recordármelo" else "Recordar${if (debts.size > 1) "les" else "le"} a ${debts.names()}", color = tone.fill, style = MaterialTheme.typography.titleMedium)
-            Text(if (permission.allowed) Reminders.describe(reminder, LocalDate.now()) else "Los avisos están apagados. Toca para permitirlos.",
+            Text(if (allowed) Reminders.describe(reminder, LocalDate.now()) else "Los avisos de Solance están apagados",
                 Modifier.padding(top = 1.dp), color = tone.fill, style = MaterialTheme.typography.bodyMedium)
         }
         Icon(SolIcons.Next, null, Modifier.size(16.dp), tint = tone.fill)

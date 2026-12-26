@@ -19,7 +19,7 @@ data class SettleRequest(val transaction: Transaction, val remaining: Double)
 
 data class ExpenseActionsUiState(
     val toDelete: Transaction? = null,
-    /** Liquidar una compra a meses puede ser mucho dinero: se confirma antes. */
+    /** Liquidar una compra a meses puede ser mucho dinero, y en una repartida pagas también lo de otros: se confirma antes. */
     val toSettle: SettleRequest? = null,
     val undo: SettledExpense? = null,
     val error: String? = null,
@@ -41,7 +41,7 @@ class ExpenseActionsViewModel @Inject constructor(
 
     fun pay(transaction: Transaction, remaining: Double) {
         learned()
-        if (transaction.isInstallment) _uiState.update { it.copy(toSettle = SettleRequest(transaction, remaining)) }
+        if (transaction.isInstallment || transaction.isShared) _uiState.update { it.copy(toSettle = SettleRequest(transaction, remaining)) }
         else settle(transaction)
     }
 

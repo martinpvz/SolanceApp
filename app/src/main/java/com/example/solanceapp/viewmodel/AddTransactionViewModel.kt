@@ -51,6 +51,8 @@ data class AddTransactionUiState(
     val error: String? = null,
     // Nuevos campos para selección de tarjeta
     val selectedCardId: Long? = null,
+    /** La elegida, también cuando viene fija y no hay lista. */
+    val card: CreditCard? = null,
     val availableCards: List<com.example.solanceapp.data.model.CreditCard> = emptyList(),
     val needsCardSelection: Boolean = false,
     // Campos para MSI
@@ -217,6 +219,7 @@ class AddTransactionViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         selectedCardId = card.id,
+                        card = card,
                         creditLimit = card.creditLimit,
                         cutoffDay = card.cutoffDay,
                         paymentDueDay = card.paymentDueDay

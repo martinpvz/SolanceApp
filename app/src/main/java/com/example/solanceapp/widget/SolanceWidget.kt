@@ -122,16 +122,18 @@ class WidgetUpdater @Inject constructor(
 
     /** Una versión por cada tamaño que el teléfono puede darle (de pie, acostado, plegado): él elige cuál mostrar. */
     internal fun views(state: WidgetState, options: Bundle): RemoteViews {
+        // El mismo para todos los tamaños: lo que se repite entre ellos se manda una sola vez.
+        val art = RemoteArt(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             @Suppress("DEPRECATION") // La versión con tipo pide Android 13.
             val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).orEmpty().distinct().take(4)
-            if (sizes.isNotEmpty()) return RemoteViews(sizes.associateWith { views(state, it.width.toInt(), it.height.toInt()) })
+            if (sizes.isNotEmpty()) return RemoteViews(sizes.associateWith { views(state, it.width.toInt(), it.height.toInt(), art) })
         }
         // De pie, el ancho es el mínimo y el alto el máximo; acostado es al revés.
         val upright = context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
         fun size(key: String, fallback: Int) = options.getInt(key).takeIf { it > 0 } ?: fallback
-        return if (upright) views(state, size(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320), size(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220))
-        else views(state, size(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 320), size(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 180))
+        return if (upright) views(state, size(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320), size(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220), art)
+        else views(state, size(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 320), size(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 180), art)
     }
 
     /** «Hoy» deja de ser cierto a medianoche. No despierta al teléfono: se pone al día al encender la pantalla. */
@@ -145,8 +147,7 @@ class WidgetUpdater @Inject constructor(
     /** Compras que caben en ese alto; entre todas lo llenan. */
     internal fun rowsFor(heightDp: Int): Int = ((heightDp - HEADER_DP) / ROW_DP).coerceIn(0, MAX_ROWS)
 
-    internal fun views(state: WidgetState, widthDp: Int, heightDp: Int): RemoteViews = RemoteViews(context.packageName, R.layout.widget_solance).apply {
-        val art = RemoteArt(context)
+    internal fun views(state: WidgetState, widthDp: Int, heightDp: Int, art: RemoteArt = RemoteArt(context)): RemoteViews = RemoteViews(context.packageName, R.layout.widget_solance).apply {
         fun amount(value: Double) = if (state.hidden) HIDDEN else FormatUtils.formatCurrency(value)
         val inside = (widthDp - SIDES_DP).coerceAtLeast(120)
 

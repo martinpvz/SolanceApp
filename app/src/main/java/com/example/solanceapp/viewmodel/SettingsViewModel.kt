@@ -22,7 +22,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class SettingsUiState(
@@ -277,7 +279,9 @@ class SettingsViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            notifier.showSample(repository.getAllCards().first().firstOrNull())
+            val card = repository.getAllCards().first().firstOrNull()
+            // Dibujar el aviso carga las letras y sus imágenes: no debe detener la pantalla.
+            withContext(Dispatchers.Default) { notifier.showSample(card) }
             _uiState.update { it.copy(successMessage = "Listo: baja la barra de avisos para verlo") }
         }
     }

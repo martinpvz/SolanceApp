@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -32,7 +33,7 @@ fun DateField(
     label: String = "Fecha",
     enabled: Boolean = true,
 ) {
-    var showPicker by remember { mutableStateOf(false) }
+    var showPicker by rememberSaveable { mutableStateOf(false) }
 
     FormRow(
         label,
@@ -56,7 +57,7 @@ internal fun PickDateDialog(value: LocalDate, onPick: (LocalDate) -> Unit, onDis
     // El calendario trabaja con días en UTC.
     fun millis(date: LocalDate) = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
     val state = rememberDatePickerState(
-        initialSelectedDateMillis = millis(value),
+        initialSelectedDateMillis = millis(if (from != null && value < from) from else value),
         selectableDates = if (from == null) DatePickerDefaults.AllDates else remember(from) {
             object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= millis(from)

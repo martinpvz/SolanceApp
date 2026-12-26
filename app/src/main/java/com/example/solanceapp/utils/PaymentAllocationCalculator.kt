@@ -84,8 +84,13 @@ object PaymentAllocationCalculator {
         val generalMinor = transactions.associate { it.id to 0L }.toMutableMap()
 
         var generalPoolMinor = 0L
-        val sharing = transactions.filter { it.isShared }.associate { it.id to SharedPurchase(it) }
+        val sharing = transactions.filter { it.isShared }.associate { it.id to SharedPurchase(it, asOfMillis) }
         val personPools = LinkedHashMap<String, Long>()
+        // Cada quien cubre primero lo suyo, sin importar cómo escribió su nombre.
+        fun toPool(person: String, amount: Long) {
+            val key = personPools.keys.firstOrNull { Split.same(it, person) } ?: person
+            personPools[key] = (personPools[key] ?: 0L) + amount
+        }
         payments.asSequence()
             .filter { it.date <= asOfMillis && MoneyMath.isValidPositiveMajor(it.amount) }
             // Lo devuelto va primero: es lo que la compra dejó de costar, y lo pagado de más cubre otras.
@@ -96,23 +101,29 @@ object PaymentAllocationCalculator {
                     ?.takeIf { it.cardId == payment.cardId }
                 val person = payment.person?.takeIf { payment.isPayment }
                 if (person != null && target == null) {
-                    // Cada quien cubre primero lo suyo, sin importar cómo escribió su nombre.
-                    val key = personPools.keys.firstOrNull { Split.same(it, person) } ?: person
-                    personPools[key] = (personPools[key] ?: 0L) + paymentMinor
+                    toPool(person, paymentMinor)
                     return@forEach
                 }
-                if (person != null) sharing[target?.id]?.paid(person, paymentMinor)
+                // Las devoluciones ya se restaron: esto es lo que de verdad le falta aquí.
+                val shared = sharing[target?.id]
+                val surplus = if (person == null) 0L else (paymentMinor - (shared?.owes(person, null) ?: 0L)).coerceAtLeast(0L)
+                if (person != null) shared?.paid(person, paymentMinor)
                 if (target != null) {
                     val applied = minOf(paymentMinor, remainingMinor.getValue(target.id))
                     remainingMinor[target.id] = remainingMinor.getValue(target.id) - applied
                     linkedMinor[target.id] = linkedMinor.getValue(target.id) + applied
-                    if (!payment.isPayment) refundedMinor[target.id] = (refundedMinor[target.id] ?: 0L) + applied
+                    if (!payment.isPayment) refundedMinor[target.id] = (refundedMinor[target.id] ?: 0L) + applied.also { shared?.refunded((refundedMinor[target.id] ?: 0L) + it) }
                     paymentMinor -= applied
+                }
+                // Lo que puso de más y no cupo en esta compra sigue siendo suyo: va a lo demás que deba.
+                val his = minOf(paymentMinor, surplus)
+                if (person != null && his > 0L) {
+                    shared?.paid(person, -his)
+                    toPool(person, his)
+                    paymentMinor -= his
                 }
                 generalPoolMinor += paymentMinor
             }
-
-        sharing.forEach { (id, shared) -> shared.refunded(refundedMinor[id] ?: 0L) }
 
         fun cover(id: Long, limit: Long, pool: Long): Long {
             val applied = minOf(pool, limit, remainingMinor.getValue(id)).coerceAtLeast(0L)

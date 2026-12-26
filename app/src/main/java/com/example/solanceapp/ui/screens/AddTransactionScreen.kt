@@ -53,7 +53,7 @@ fun AddTransactionScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val locked = state.hasInstallmentPayments
     val gutter = Modifier.padding(horizontal = 16.dp)
-    val card = state.availableCards.find { it.id == state.selectedCardId }
+    val card = state.availableCards.find { it.id == state.selectedCardId } ?: state.card?.takeIf { it.id == state.selectedCardId }
 
     Box(Modifier.fillMaxSize()) {
         AmountScreen(

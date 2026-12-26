@@ -237,7 +237,7 @@ class AddPaymentViewModel @Inject constructor(
         // El importe se elige viendo lo que debe esa persona.
         _uiState.update { it.copy(person = name, amount = if (it.paymentId != null) it.amount else "", customAmount = "", paymentMode = PaymentMode.CURRENT_MONTH, prepayMonths = 1) }
         (if (state.isTransactionPayment) purchaseData else cardData)?.invoke()
-        _uiState.update { if (it.paymentId == null && it.isInstallmentTransaction) it.copy(amount = formatInputAmount(it.installmentMonthlyAmount)) else it }
+        _uiState.update { if (it.paymentId == null && it.isInstallmentTransaction) it.copy(amount = suggestedAmount(it.installmentMonthlyAmount)) else it }
     }
 
     fun setToMe(value: Boolean) {
@@ -332,7 +332,7 @@ class AddPaymentViewModel @Inject constructor(
                     state.paymentId != null -> state.amount
                     state.isRefund -> if (state.targetTransactionId == null && state.amount.isBlank())
                         formatInputAmount(MoneyMath.normalize(transaction.amount - refunded).coerceAtLeast(0.0)) else state.amount
-                    transaction.isInstallment && state.targetTransactionId == null && state.amount.isBlank() -> formatInputAmount(suggested)
+                    transaction.isInstallment && state.targetTransactionId == null && state.amount.isBlank() -> suggestedAmount(suggested)
                     else -> state.amount
                 },
             ).withReceiver()
@@ -350,7 +350,7 @@ class AddPaymentViewModel @Inject constructor(
                 amount = when {
                     !it.isTransactionPayment || it.paymentId != null -> it.amount
                     kind == PaymentKind.REFUND -> formatInputAmount(it.refundable)
-                    kind == PaymentKind.PAYMENT && it.isInstallmentTransaction -> formatInputAmount(it.installmentMonthlyAmount)
+                    kind == PaymentKind.PAYMENT && it.isInstallmentTransaction -> suggestedAmount(it.installmentMonthlyAmount)
                     else -> ""
                 },
                 paymentMode = PaymentMode.CURRENT_MONTH,
@@ -376,7 +376,7 @@ class AddPaymentViewModel @Inject constructor(
             it.copy(
                 paymentMode = mode,
                 prepayMonths = clampedMonths,
-                amount = if (mode == PaymentMode.CUSTOM_AMOUNT) it.customAmount else formatInputAmount(amount),
+                amount = if (mode == PaymentMode.CUSTOM_AMOUNT) it.customAmount else suggestedAmount(amount),
             )
         }
     }
@@ -589,4 +589,7 @@ class AddPaymentViewModel @Inject constructor(
     }
 
     private fun formatInputAmount(value: Double): String = "%.2f".format(java.util.Locale.US, value)
+
+    /** Sin nada que pagar no se sugiere «0.00». */
+    private fun suggestedAmount(value: Double): String = if (MoneyMath.toMinor(value) > 0L) formatInputAmount(value) else ""
 }

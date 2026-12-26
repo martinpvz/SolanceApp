@@ -24,7 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -38,7 +38,6 @@ import com.example.solanceapp.ui.components.SolChip
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.MoneyMath
 import com.example.solanceapp.viewmodel.PaymentHistoryViewModel
-import com.example.solanceapp.viewmodel.PaymentWithContext
 
 @Composable
 fun PaymentHistoryScreen(
@@ -47,7 +46,7 @@ fun PaymentHistoryScreen(
     onEditPayment: (Long, Long) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var toDelete by remember { mutableStateOf<PaymentWithContext?>(null) }
+    var toDelete by rememberSaveable { mutableStateOf<Long?>(null) }
     val card = state.card
 
     ColorScreen("Historial de pagos", onNavigateBack, if (card != null) cardTone(card) else screenTone(SolLilac), subtitle = card?.let { "${it.cardNickname} · ${it.lastFourDigits}" }) {
@@ -81,7 +80,7 @@ fun PaymentHistoryScreen(
                     if (payments.isEmpty()) item(key = "empty") { MessageState("Sin pagos", "No registraste pagos en este período.") }
                     items(payments, key = { it.payment.id }) { detail ->
                         Box(Modifier.animateItem().padding(start = 24.dp, end = 14.dp)) {
-                            PaymentListItem(detail, onEdit = { onEditPayment(card.id, detail.payment.id) }, onDelete = { toDelete = detail })
+                            PaymentListItem(detail, onEdit = { onEditPayment(card.id, detail.payment.id) }, onDelete = { toDelete = detail.payment.id })
                         }
                     }
                 }
@@ -89,7 +88,7 @@ fun PaymentHistoryScreen(
         }
     }
 
-    toDelete?.let { detail ->
+    state.filteredPayments.find { it.payment.id == toDelete }?.let { detail ->
         DeletePaymentDialog(detail.payment, { viewModel.deletePayment(detail.payment); toDelete = null }, { toDelete = null })
     }
     if (card != null) state.error?.let { MessageDialog("No se completó la operación", it, viewModel::clearError) }

@@ -1,5 +1,6 @@
 package com.example.solanceapp.data.model
 
+import java.math.BigInteger
 import java.util.Locale
 
 /** Dinero que alguien te dio a ti por una compra, sin pasar por la tarjeta. En centavos. */
@@ -17,6 +18,7 @@ data class Share(val name: String, val weight: Int, val receipts: List<Receipt> 
  */
 object Split {
     const val MAX_PEOPLE = 12
+    private const val MAX_WEIGHT = 1_000_000
     private val reserved = Regex("[|;@,\\s]+")
     private val you = setOf("yo", "tú", "tu", "mi", "mí", "mío", "mio")
 
@@ -27,7 +29,7 @@ object Split {
 
     fun parse(stored: String): List<Share> = stored.split(';').filter { '|' in it }.mapNotNull { part ->
         val fields = part.split('|')
-        val weight = fields[1].toIntOrNull()?.takeIf { it in 0..1_000_000 } ?: return@mapNotNull null
+        val weight = fields[1].toIntOrNull()?.takeIf { it in 0..MAX_WEIGHT } ?: return@mapNotNull null
         Share(fields[0], weight, fields.getOrNull(2).orEmpty().split(',').mapNotNull { receipt ->
             val amount = receipt.substringBefore('@').toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
             Receipt(amount, receipt.substringAfter('@', "").toLongOrNull() ?: return@mapNotNull null)
@@ -40,8 +42,11 @@ object Split {
             .map { (_, same) -> Share(same.first().name, same.sumOf { it.weight }, same.flatMap { it.receipts }) }
             .filter { it.weight > 0 || it.receipts.isNotEmpty() }
         if (merged.none { !it.isYou } || merged.sumOf { it.weight } <= 0) return ""
+        // Al juntar personas el peso puede pasar del tope que se acepta al leer: se reduce sin cambiar la proporción.
+        val heaviest = merged.maxOf { it.weight }
+        fun weight(value: Int) = if (heaviest <= MAX_WEIGHT || value == 0) value else (value.toLong() * MAX_WEIGHT / heaviest).toInt().coerceAtLeast(1)
         return merged.sortedBy { !it.isYou }.joinToString(";") { share ->
-            listOfNotNull(share.name, share.weight.toString(), share.receipts.takeIf { it.isNotEmpty() }?.joinToString(",") { "${it.amount}@${it.date}" }).joinToString("|")
+            listOfNotNull(share.name, weight(share.weight).toString(), share.receipts.takeIf { it.isNotEmpty() }?.joinToString(",") { "${it.amount}@${it.date}" }).joinToString("|")
         }
     }
 
@@ -57,11 +62,17 @@ object Split {
     fun rename(stored: String, from: String, to: String): String = format(parse(stored).map { if (!it.isYou && same(it.name, from)) it.copy(name = to) else it })
 
     /** Reparte sin perder ni inventar centavos: el que sobra va a quien más se quedó corto. */
-    fun portions(total: Long, weights: List<Int>): List<Long> {
-        val sum = weights.sumOf { it.toLong() }
+    fun portions(total: Long, weights: List<Int>): List<Long> = divide(total, weights.map { it.toLong() })
+
+    /** Como [portions], para repartir según otras cantidades en centavos. */
+    fun divide(total: Long, weights: List<Long>): List<Long> {
+        val sum = weights.sum()
         if (sum <= 0L) return weights.map { 0L }
-        val base = weights.map { total * it / sum }
-        val extra = weights.indices.sortedByDescending { total * weights[it] % sum }.take((total - base.sum()).toInt()).toSet()
+        // Con cantidades enormes la multiplicación no cabe en un Long.
+        val parts = if (total <= Long.MAX_VALUE / weights.max().coerceAtLeast(1L)) weights.map { total * it / sum to total * it % sum }
+        else weights.map { BigInteger.valueOf(total).multiply(BigInteger.valueOf(it)).divideAndRemainder(BigInteger.valueOf(sum)) }.map { (part, rest) -> part.toLong() to rest.toLong() }
+        val base = parts.map { it.first }
+        val extra = weights.indices.sortedByDescending { parts[it].second }.take((total - base.sum()).toInt()).toSet()
         return base.mapIndexed { index, amount -> if (index in extra) amount + 1 else amount }
     }
 

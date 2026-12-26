@@ -76,6 +76,7 @@ import com.example.solanceapp.ui.components.MainTab
 import com.example.solanceapp.ui.screens.*
 import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.viewmodel.*
+import android.net.Uri
 import java.time.YearMonth
 
 private typealias NavScope = AnimatedContentTransitionScope<NavBackStackEntry>
@@ -131,7 +132,8 @@ fun NavHostController.openLink(route: String) {
     val top = currentBackStackEntry
     when {
         route == Screen.Settings.route -> switchTab(MainTab.SETTINGS)
-        top?.filledRoute() == route -> Unit
+        // Los datos de la pantalla ya vienen sin codificar. Mandar el mensaje se puede pedir otra vez desde la misma compra.
+        top?.filledRoute() == Uri.decode(route) && "send=true" !in route -> Unit
         else -> navigate(route) {
             // Un formulario a medias nunca se cierra solo: encima de él sí se apila.
             val pattern = top?.destination?.route

@@ -161,7 +161,7 @@ internal fun LazyListScope.weekSection(
     items(items, key = { "week-${it.transaction.id}" }, contentType = { "tx" }) { item ->
         val tx = item.transaction
         Box(Modifier.animateItem().appear(5, list).padding(horizontal = 24.dp)) {
-            ExpenseSwipe(tx, item.allocation.remainingAmount) { actions ->
+            ExpenseSwipe(tx, item.allocation.remainingAmount, Modifier.fillMaxWidth()) { actions ->
                 SolanceTxRow(
                     description = tx.description, category = tx.category, dateMillis = tx.date, amount = tx.amount,
                     card = item.card,

@@ -73,7 +73,8 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Tras girar la pantalla el intent sigue siendo el mismo: solo cuenta la primera vez.
-        if (savedInstanceState == null) linkedRoute = intent.linkedRoute()
+        // Si aún espera a que se quite el bloqueo, se conserva.
+        linkedRoute = if (savedInstanceState == null) intent.linkedRoute() else savedInstanceState.getString(PENDING_LINK)
 
         setContent {
             // Hasta conocer las preferencias se ve el fondo de la ventana, sin parpadeo de tema.
@@ -93,6 +94,11 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(PENDING_LINK, linkedRoute)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -109,6 +115,8 @@ class MainActivity : FragmentActivity() {
     /** Al volver desde Recientes, Android reenvía el intent viejo: ese destino ya se visitó. */
     private fun Intent.linkedRoute(): String? =
         if (flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) null else AppLink.routeOf(this)
+
+    private companion object { const val PENDING_LINK = "pending_link" }
 }
 
 data class StartupPreferences(

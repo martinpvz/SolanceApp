@@ -1,5 +1,29 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.7.1 (26 de diciembre, 2026)
+
+### Recordatorios
+- El aviso a la vista sigue a la compra: pagar tu tarjeta ya no quita el de cobrarle a alguien, si solo te dan una parte se corrige el monto sin volver a sonar, y si cambias o quitas el recordatorio en la app, el aviso viejo se va.
+- «Mañana» y «Listo» piden el teléfono desbloqueado, y no tocan un recordatorio que se cambió después.
+- Con los avisos apagados se puede cambiar o quitar el recordatorio que ya estaba.
+- Con los montos ocultos, el mensaje para la otra persona tampoco los lleva.
+- El reloj muestra si se está eligiendo la hora o los minutos y ya no se corta en teléfonos angostos.
+- Si la hora elegida pasa mientras la hoja está abierta, se avisa en lugar de sonar al instante.
+
+### Compras repartidas
+- Deslizar para pagar una compra que también es de otra persona pregunta antes, porque la paga completa a tu nombre.
+- Lo que alguien pagó de más en una compra cubre lo demás que debe, no lo tuyo.
+- Los repartos con montos enormes ya no fallan, y juntar dos veces a la misma persona no la pierde.
+- Al repartir hay más lugar para el nombre y el monto; con letra grande los botones pasan abajo. Un nombre que no cupo ya no se descarta.
+- «Me lo dio a mí» se puede deshacer al guardar.
+
+### Widget, avisos y pantallas
+- Las imágenes del widget y de los avisos ocupan mucho menos memoria y no se repiten entre tamaños.
+- Se lee mejor el texto sobre los colores de las tarjetas: barras de crédito, distintivo de compra repartida y texto secundario en paneles.
+- Al agregar una compra desde una tarjeta, la pantalla toma su color.
+- Tocar dos veces «Ya pagó» ya no abre dos pantallas, y girar el teléfono con la app bloqueada no pierde a dónde llevaba el aviso.
+- Las preguntas de confirmación y el calendario siguen abiertos al girar el teléfono.
+
 ## Versión 2.7.0 (26 de diciembre, 2026)
 
 ### Recordatorios de compras

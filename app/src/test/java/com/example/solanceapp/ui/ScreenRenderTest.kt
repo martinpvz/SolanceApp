@@ -1,5 +1,10 @@
 package com.example.solanceapp.ui
 
+import androidx.compose.foundation.layout.Column
+import com.example.solanceapp.ui.components.ReminderRow
+import com.example.solanceapp.ui.components.ReminderSheet
+import com.example.solanceapp.ui.components.cardFill
+import com.example.solanceapp.ui.components.SplitSheet
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.graphics.toArgb
@@ -693,6 +698,47 @@ class PeopleRenderTest : ScreenRenderer() {
         compose.onNodeWithText("Listo").performClick(); settle()
         val tomorrow = java.time.LocalDate.now().plusDays(1).atTime(10, 0)
         assertEquals(listOf<Reminder?>(Reminder(tomorrow, weekly = true, until = Reminder.Until.PEOPLE)), saved)
+    }
+
+    /** Con los avisos apagados se puede cambiar o quitar el que ya estaba. */
+    @Test fun reminderWithoutPermission() {
+        val saved = mutableListOf<Reminder?>(null)
+        show {
+            val card = SampleData.sharedCards[1]
+            Column {
+                ReminderRow(Reminder(java.time.LocalDateTime.of(2026, 12, 28, 10, 0)), emptyList(), CardTone.of(cardFill(card)), allowed = false, onEdit = {})
+                ReminderSheet(card, Reminder(java.time.LocalDate.now().plusDays(1).atTime(10, 0)), emptyList(), 10.0, false, { saved += it }, {}, allowed = false)
+            }
+        }
+        capture("reminder_off")
+        compose.onNodeWithText("Los avisos de Solance están apagados").assertExists()
+        compose.onNodeWithText("Quitar recordatorio").performClick()
+        assertEquals(2, saved.size)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun narrowPhone() {
+        val card = SampleData.sharedCards[1]
+        show { ReminderSheet(card, null, emptyList(), 10.0, false, {}, {}) }
+        compose.onNodeWithText("Hora").performClick(); settle(); capture("narrow_time")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun narrowSplit() {
+        show { SplitSheet("|50;Papá|30;Ana Sofía|20", 12_345.67, listOf("Papá", "Ana Sofía"), emptySet(), {}, {}) }; capture("narrow_split")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 1.6f) fun largeSplit() {
+        show { SplitSheet("|50;Papá|30;Ana Sofía|20", 12_345.67, listOf("Papá", "Ana Sofía"), emptySet(), {}, {}) }; capture("narrow_split_large")
+    }
+
+    @Test fun fullSplit() {
+        val names = List(com.example.solanceapp.data.model.Split.MAX_PEOPLE) { "P$it" }
+        var stored: String? = null
+        show { SplitSheet(com.example.solanceapp.data.model.Split.equal(names), 100.0, emptyList(), emptySet(), { stored = it }, {}) }
+        compose.onNodeWithText("Persona").performScrollTo().performClick(); settle()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Papá"); settle()
+        compose.onNodeWithText("Listo").performScrollTo().performClick(); settle()
+        assertEquals("La hoja sigue abierta con lo escrito", null, stored)
+        compose.onNodeWithText("Papá").assertExists()
     }
 
     @Test @Config(qualifiers = TALL) fun reminderSet() {

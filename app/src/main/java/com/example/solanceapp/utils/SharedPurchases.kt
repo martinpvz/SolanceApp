@@ -26,10 +26,10 @@ data class PersonBalance(
 }
 
 /** Cuentas de una compra repartida mientras se le asignan los pagos. En centavos. */
-internal class SharedPurchase(private val purchase: Transaction) {
+internal class SharedPurchase(private val purchase: Transaction, asOfMillis: Long = Long.MAX_VALUE) {
     private val shares = Split.parse(purchase.split)
     private val weights = shares.map { it.weight }
-    private val put = LongArray(shares.size) { shares[it].received }
+    private val put = LongArray(shares.size) { i -> shares[i].receipts.filter { it.date <= asOfMillis }.sumOf { it.amount } }
     private var portions = Split.portions(MoneyMath.toMinor(purchase.amount), weights)
     private var back = 0L
 
@@ -142,7 +142,7 @@ object SharedPurchases {
             mine += MoneyMath.toMinor(if (allocation.people.isEmpty()) allocation.remainingAmount else allocation.people.first().takeIf { it.isYou }?.owes ?: 0.0)
             val others = allocation.people.filterNot { it.isYou || it.settled }
             val covered = (MoneyMath.sumMinor(others.map { it.owes }) - MoneyMath.toMinor(allocation.remainingAmount)).coerceAtLeast(0L)
-            val advanced = if (covered == 0L) emptyList() else Split.portions(covered, others.map { MoneyMath.toMinor(it.owes).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() })
+            val advanced = if (covered == 0L) emptyList() else Split.divide(covered, others.map { MoneyMath.toMinor(it.owes) })
             others.forEachIndexed { index, person ->
                 of(person.name).apply {
                     toYou += advanced.getOrElse(index) { 0L }

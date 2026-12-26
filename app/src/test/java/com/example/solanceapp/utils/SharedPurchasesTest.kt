@@ -45,6 +45,41 @@ class SharedPurchasesTest {
         }
     }
 
+    @Test fun `huge amounts are split without overflowing`() {
+        assertEquals(listOf(50_000_000_000L, 50_000_000_000L), Split.divide(100_000_000_000L, listOf(9_000_000_000L, 9_000_000_000L)))
+        assertEquals("El que debe el triple recibe el triple", listOf(2_500_000_000L, 7_500_000_000L), Split.divide(10_000_000_000L, listOf(3_000_000_000L, 9_000_000_000L)))
+        val purchases = listOf(buy(1, 90_000_000.0, "2026-12-01", "Ana|1;Papá|3"))
+        val people = SharedPurchases.onCard(card, purchases, allocate(purchases, pay(1, 80_000_000.0)), now)
+        assertEquals(80_000_000.0, people.filterNot { it.isYou }.sumOf { it.toYou }, 0.001)
+        assertEquals(60_000_000.0, people.single { it.name == "Papá" }.toYou, 0.01)
+    }
+
+    @Test fun `joining the same person never loses a share`() {
+        val joined = Split.parse(Split.format(listOf(Share("", 500_000), Share("Papá", 800_000), Share("papá", 700_000))))
+        assertEquals(listOf(25, 75), Split.percents(joined))
+        assertEquals(joined, Split.parse(Split.normalize(Split.format(joined))))
+    }
+
+    @Test fun `what he paid too much covers what else he owes, not what is yours`() {
+        // Le devolvieron toda la primera después de pagarla.
+        val purchases = listOf(buy(1, 1_000.0, "2026-12-01", "Papá|1"), buy(2, 700.0, "2026-12-02", ""), buy(3, 600.0, "2026-12-03", "Papá|1"))
+        val result = allocate(purchases, pay(1, 1_000.0, person = "Papá"), pay(2, 1_000.0, kind = PaymentKind.REFUND, day = "2026-12-16"))
+        assertEquals(0.0, result.getValue(3).owes("Papá"), 0.0)
+        assertEquals("Lo que ya no debe él te queda a favor", 300.0, result.getValue(2).remainingAmount, 0.0)
+        assertEquals("No se cuenta dos veces", 0.0, result.getValue(1).people.single { it.name == "Papá" }.extra, 0.0)
+        // Si tú ya habías pagado su parte, su pago lo deja a mano contigo.
+        val half = listOf(buy(1, 1_000.0, "2026-12-01"), buy(2, 700.0, "2026-12-02", ""))
+        val back = allocate(half, pay(1, 1_000.0, day = "2026-12-10"), pay(2, 500.0, person = "Papá"))
+        assertEquals(0.0, back.getValue(1).owes("Papá"), 0.0)
+        assertEquals(200.0, back.getValue(2).remainingAmount, 0.0)
+    }
+
+    @Test fun `money he will give you later does not count yet`() {
+        val future = buy(1, 1_000.0, "2026-12-01", "Papá|1|100000@${at("2026-12-25")}")
+        assertEquals(1_000.0, allocate(listOf(future)).getValue(1).owes("Papá"), 0.0)
+        assertEquals(0.0, PaymentAllocationCalculator.allocate(listOf(future), emptyList(), at("2026-12-26")).getValue(1).owes("Papá"), 0.0)
+    }
+
     @Test fun `a split survives being stored and is empty when it is only yours`() {
         val shares = listOf(Share("", 50), Share("Papá", 50, listOf(Receipt(50_000, 9L))))
         assertEquals("|50;Papá|50|50000@9", Split.format(shares))

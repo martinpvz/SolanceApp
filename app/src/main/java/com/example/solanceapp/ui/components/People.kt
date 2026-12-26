@@ -100,7 +100,7 @@ internal fun SharedBadge(split: String, content: @Composable () -> Unit) {
     Box {
         content()
         Box(Modifier.align(Alignment.BottomEnd).offset(6.dp, 6.dp).background(LocalTone.current?.fill ?: SolanceDesign.bg, CircleShape).padding(3.dp)) {
-            PersonMark(split, 20.dp, SolanceDesign.text, LocalTone.current?.fill ?: SolanceDesign.bg)
+            PersonMark(split, 20.dp, toneInk, LocalTone.current?.fill ?: SolanceDesign.bg)
         }
     }
 }
@@ -156,17 +156,17 @@ internal fun stepPercent(percents: List<Int>, index: Int, up: Boolean): List<Int
 @Composable
 internal fun SplitSheet(split: String, amount: Double, known: List<String>, locked: Set<String>, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     val initial = remember(split) { Split.parse(split).filter { it.weight > 0 }.ifEmpty { listOf(Share("", 1)) } }
-    var names by rememberSaveable { mutableStateOf(ArrayList(initial.map { it.name })) }
-    var percents by rememberSaveable { mutableStateOf(ArrayList(Split.percents(initial))) }
+    var names by rememberSaveable { mutableStateOf(initial.map { it.name }) }
+    var percents by rememberSaveable { mutableStateOf(Split.percents(initial)) }
     var equal by rememberSaveable { mutableStateOf(initial.distinctBy { it.weight }.size == 1) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
     var notice by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun people(list: List<String>) {
-        names = ArrayList(list.sortedBy { it.isNotEmpty() })
+        names = list.sortedBy { it.isNotEmpty() }
         equal = true
-        percents = ArrayList(Split.percents(names.map { Share(it, 1) }))
+        percents = Split.percents(names.map { Share(it, 1) })
         notice = null
     }
     fun toggle(name: String) {
@@ -177,11 +177,14 @@ internal fun SplitSheet(split: String, amount: Double, known: List<String>, lock
             else -> people((names.filterNot { Split.same(it, name) }).ifEmpty { listOf("") })
         }
     }
-    fun add() {
+    /** Falso si no cupo: lo escrito se queda para poder quitar a alguien antes. */
+    fun add(): Boolean {
         val name = Split.cleanName(draft)
-        if (name.isEmpty()) { notice = "Escribe el nombre de la otra persona."; return }
+        if (name.isEmpty()) { notice = "Escribe el nombre de la otra persona."; return false }
         if (names.none { Split.same(it, name) }) toggle(known.firstOrNull { Split.same(it, name) } ?: name)
+        if (names.none { Split.same(it, name) }) return false
         draft = ""; adding = false
+        return true
     }
 
     SolSheet("¿De quién es?", onDismiss) {
@@ -200,19 +203,27 @@ internal fun SplitSheet(split: String, amount: Double, known: List<String>, lock
         val colors = PeopleColors.current()
         if (names.size > 1) ShareBar(names.zip(percents), colors, Modifier.padding(top = 18.dp, bottom = 6.dp))
         val amounts = Split.portions(MoneyMath.toMinor(amount), if (equal) names.map { 1 } else percents)
+        val roomy = LocalDensity.current.fontScale > 1.25f && names.size > 1
         names.forEachIndexed { index, name ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                PersonAvatar(name, colors)
-                Column(Modifier.weight(1f)) {
-                    Text(name.ifEmpty { "Tu parte" }, color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (amount > 0) Text(money(MoneyMath.fromMinor(amounts[index])), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
-                }
-                if (names.size > 1) {
+            // Con letra grande los botones van abajo: junto al nombre ya no le dejarían lugar.
+            val controls: @Composable () -> Unit = {
+                if (names.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
                     val who = name.ifEmpty { "tu parte" }
-                    IconBtn(SolIcons.Remove, "Bajar $who", { percents = ArrayList(stepPercent(percents, index, false)); equal = false }, enabled = percents[index] > 1)
-                    Text("${percents[index]}%", Modifier.widthIn(min = 56.dp), color = SolanceDesign.text, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, maxLines = 1)
-                    IconBtn(SolIcons.Add, "Subir $who", { percents = ArrayList(stepPercent(percents, index, true)); equal = false }, enabled = percents[index] < 101 - names.size)
+                    IconBtn(SolIcons.Remove, "Bajar $who", { percents = stepPercent(percents, index, false); equal = false }, enabled = percents[index] > 1)
+                    Text("${percents[index]}%", Modifier.padding(horizontal = 4.dp).widthIn(min = 52.dp), color = SolanceDesign.text, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, maxLines = 1)
+                    IconBtn(SolIcons.Add, "Subir $who", { percents = stepPercent(percents, index, true); equal = false }, enabled = percents[index] < 101 - names.size)
                 } else Text("100%", color = SolanceDesign.text, style = MaterialTheme.typography.headlineMedium)
+            }
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.End) {
+                Row(Modifier.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PersonAvatar(name, colors)
+                    Column(Modifier.weight(1f)) {
+                        Text(name.ifEmpty { "Tu parte" }, color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (amount > 0) Text(money(MoneyMath.fromMinor(amounts[index])), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
+                    }
+                    if (!roomy) controls()
+                }
+                if (roomy) controls()
             }
         }
         if (names.size > 1) Row(
@@ -224,7 +235,7 @@ internal fun SplitSheet(split: String, amount: Double, known: List<String>, lock
         }
         BigButton("Listo", {
             // Un nombre a medio escribir también cuenta.
-            if (adding && Split.cleanName(draft).isNotEmpty()) add()
+            if (adding && Split.cleanName(draft).isNotEmpty() && !add()) return@BigButton
             val before = Split.parse(split)
             onSave(Split.format(names.mapIndexed { index, name ->
                 Share(name, if (equal) 1 else percents[index], before.firstOrNull { it.isYou == name.isEmpty() && Split.same(it.name, name) }?.receipts.orEmpty())

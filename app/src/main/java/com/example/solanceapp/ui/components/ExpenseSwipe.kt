@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -78,8 +77,9 @@ fun ExpenseActionsHost(viewModel: ExpenseActionsViewModel, content: @Composable 
     }
     state.toSettle?.let { (transaction, remaining) ->
         ConfirmDialog(
-            title = "¿Liquidar todos los meses?",
-            message = "Se registrará un pago de ${money(remaining)}, todo lo que falta de ${transaction.description}.",
+            title = if (transaction.isInstallment) "¿Liquidar todos los meses?" else "¿Pagarla toda tú?",
+            message = "Se registrará un pago${if (transaction.isShared) " tuyo" else ""} de ${money(remaining)}, todo lo que falta de ${transaction.description}." +
+                if (transaction.isShared) "\n\nLo que les toca a los demás te lo seguirán debiendo a ti. Si alguien ya pagó su parte, regístralo desde la compra." else "",
             confirmLabel = "Pagar todo", onConfirm = viewModel::confirmSettle, onDismiss = viewModel::cancel,
         )
     }
@@ -119,7 +119,7 @@ fun ExpenseSwipeHint(modifier: Modifier = Modifier) {
  * [content] recibe un modificador con las mismas acciones para lectores de pantalla.
  */
 @Composable
-fun ExpenseSwipe(transaction: Transaction, remaining: Double, modifier: Modifier = Modifier.fillMaxWidth(), content: @Composable (Modifier) -> Unit) {
+fun ExpenseSwipe(transaction: Transaction, remaining: Double, modifier: Modifier = Modifier, content: @Composable (Modifier) -> Unit) {
     val actions = LocalExpenseActions.current
     if (actions == null) {
         Box(modifier, propagateMinConstraints = true) { content(Modifier) }

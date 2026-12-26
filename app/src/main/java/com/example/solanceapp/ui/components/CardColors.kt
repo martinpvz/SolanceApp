@@ -34,7 +34,10 @@ data class CardTone(val fill: Color, val ink: Color) {
     }
 
     /** Texto secundario: más tenue solo si se sigue leyendo. */
-    val soft: Color get() = ink.copy(alpha = .8f).let { if (SolanceDesign.contrast(it.compositeOver(fill), fill) >= 4.6f) it else ink }
+    val soft: Color = panel.let { panel ->
+        // También se usa dentro de los paneles y campos, no solo sobre el fondo.
+        listOf(.8f, .87f, .94f).map { ink.copy(alpha = it) }.firstOrNull { soft -> listOf(fill, panel).all { SolanceDesign.contrast(soft.compositeOver(it), it) >= 4.6f } } ?: ink
+    }
 
     /** Tono claro para mosaicos e iconos con el mismo texto encima. */
     fun pale(amount: Float): Color = lerp(fill, if (ink.red + ink.green + ink.blue < 1.5f) Color.White else Color.Black, amount)

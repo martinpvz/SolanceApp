@@ -255,9 +255,9 @@ class PurchaseNotifier @Inject constructor(
 
     /**
      * El recordatorio que se puso en una compra. Si alguien debe su parte, es para recordárselo a esa persona:
-     * [fired] es el recordatorio que sonó, para poder posponerlo.
+     * [fired] es el recordatorio que sonó, para poder posponerlo, y [left] lo que quedó puesto en la compra.
      */
-    fun buildReminder(notice: ReminderNotice, fired: Reminder, hideAmounts: Boolean): Notification {
+    fun buildReminder(notice: ReminderNotice, fired: Reminder, hideAmounts: Boolean, left: Reminder? = null, silent: Boolean = false): Notification {
         val purchase = notice.purchase
         val card = notice.card
         val several = notice.people.size > 1
@@ -281,7 +281,12 @@ class PurchaseNotifier @Inject constructor(
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(open)
             .hiddenOnLockScreen("Recordatorio de una compra", null)
-            .addExtras(android.os.Bundle().apply { putLong(EXTRA_OWED, notice.owed) })
+            .setSilent(silent)
+            .addExtras(android.os.Bundle().apply {
+                putLong(EXTRA_OWED, notice.owed)
+                putString(EXTRA_FIRED, fired.format())
+                putString(EXTRA_LEFT, left?.format().orEmpty())
+            })
             .apply {
                 if (forPeople) {
                     // Con los montos ocultos se pasa antes por la app, que puede pedir la huella.
@@ -293,26 +298,33 @@ class PurchaseNotifier @Inject constructor(
                 } else if (MoneyMath.toMinor(notice.remaining) > 0L) {
                     addAction(NotificationCompat.Action.Builder(0, "Pagar", AppLink.pendingIntent(context, AppLink.PAY_PURCHASE, purchase.id, card.id)).build())
                 }
-                addAction(reminderAction("Mañana", ReminderReceiver.SNOOZE, purchase.id, fired))
-                if (!forPeople) addAction(reminderAction("Listo", ReminderReceiver.DONE, purchase.id, fired))
+                addAction(reminderAction("Mañana", ReminderReceiver.SNOOZE, purchase.id, fired, left))
+                if (!forPeople) addAction(reminderAction("Listo", ReminderReceiver.DONE, purchase.id, fired, left))
             }
             .build()
     }
 
-    fun showReminder(notice: ReminderNotice, fired: Reminder, hideAmounts: Boolean) =
-        notify(TAG_REMINDER, notice.purchase.id.toInt(), buildReminder(notice, fired, hideAmounts))
+    fun showReminder(notice: ReminderNotice, fired: Reminder, hideAmounts: Boolean, left: Reminder?, silent: Boolean = false) =
+        notify(TAG_REMINDER, notice.purchase.id.toInt(), buildReminder(notice, fired, hideAmounts, left, silent))
 
     fun cancelReminder(purchaseId: Long) = NotificationManagerCompat.from(context).cancel(TAG_REMINDER, purchaseId.toInt())
 
-    /** Compras con un recordatorio a la vista y lo que se debía de ellas al avisar. */
-    fun activeReminders(): Map<Long, Long> = NotificationManagerCompat.from(context).activeNotifications
-        .filter { it.tag == TAG_REMINDER }.associate { it.id.toLong() to it.notification.extras.getLong(EXTRA_OWED) }
+    /** Un recordatorio a la vista: lo que se debía al avisar, el que sonó y lo que quedó puesto en la compra. */
+    class ShownReminder(val owed: Long, val fired: Reminder?, val left: Reminder?)
 
-    private fun reminderAction(label: String, command: String, id: Long, fired: Reminder): NotificationCompat.Action {
+    /** Por compra. */
+    fun activeReminders(): Map<Long, ShownReminder> = NotificationManagerCompat.from(context).activeNotifications
+        .filter { it.tag == TAG_REMINDER }.associate {
+            val extras = it.notification.extras
+            it.id.toLong() to ShownReminder(extras.getLong(EXTRA_OWED), Reminder.parse(extras.getString(EXTRA_FIRED).orEmpty()), Reminder.parse(extras.getString(EXTRA_LEFT).orEmpty()))
+        }
+
+    private fun reminderAction(label: String, command: String, id: Long, fired: Reminder, left: Reminder?): NotificationCompat.Action {
         val intent = Intent(context, ReminderReceiver::class.java).setAction(command).setData(android.net.Uri.parse("solance://reminder/$id"))
             .putExtra(ReminderReceiver.EXTRA_ID, id).putExtra(ReminderReceiver.EXTRA_REMINDER, fired.format())
+            .putExtra(ReminderReceiver.EXTRA_LEFT, left?.format().orEmpty())
         val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Action.Builder(0, label, pending).setShowsUserInterface(false).build()
+        return NotificationCompat.Action.Builder(0, label, pending).setAuthenticationRequired(true).setShowsUserInterface(false).build()
     }
 
     /** Compra inventada para ver cómo lucen los avisos. No guarda nada. */
@@ -352,10 +364,12 @@ class PurchaseNotifier @Inject constructor(
 
     private fun slab(title: String, network: CardType?, detail: String, amount: String, icon: ImageVector, fill: Color, person: String? = null) =
         RemoteViews(context.packageName, R.layout.notification_purchase).apply {
-            val art = RemoteArt(context, CardTone.of(fill).ink.toArgb())
+            val art = RemoteArt(context)
+            val ink = CardTone.of(fill).ink.toArgb()
+            listOf(R.id.slab_title, R.id.slab_detail, R.id.slab_icon, R.id.slab_amount).forEach { setInt(it, "setColorFilter", ink) }
             setInt(R.id.slab_color, "setColorFilter", fill.toArgb())
             setImageViewBitmap(R.id.slab_title, art.text(title, 17f, 700, art.dp(widthDp - 78f)))
-            setImageViewBitmap(R.id.slab_detail, art.dp(widthDp - 78f).let { if (person != null) art.person(person, detail, it, fill) else art.detail(network, detail, it) })
+            setImageViewBitmap(R.id.slab_detail, art.dp(widthDp - 78f).let { if (person != null) art.person(person, detail, it) else art.detail(network, detail, it) })
             setImageViewBitmap(R.id.slab_icon, art.icon(icon, 28f))
             setImageViewBitmap(R.id.slab_amount, art.amount(amount, 54f, art.dp(widthDp - 36f)))
             setContentDescription(R.id.slab, listOfNotNull(title, amount, network?.getDisplayName(), detail).joinToString(", "))
@@ -394,10 +408,15 @@ class PurchaseNotifier @Inject constructor(
         private const val TAG_RECURRING = "recurring"
         private const val TAG_REMINDER = "reminder"
         private const val EXTRA_OWED = "solance.owed"
+        private const val EXTRA_FIRED = "solance.fired"
+        private const val EXTRA_LEFT = "solance.left"
 
-        /** Lo que falta en total, para saber si un aviso ya quedó viejo. */
+        /**
+         * De qué se avisa, para saber si ya quedó viejo: lo que deben los demás, en negativo, o si nadie debe, lo que falta.
+         * Que tú pagues la tarjeta no cambia lo que otra persona te debe.
+         */
         fun owed(remaining: Double, people: List<PersonBalance>): Long =
-            MoneyMath.toMinor(remaining) + people.filterNot { it.isYou }.sumOf { MoneyMath.toMinor(it.owes) }
+            people.filterNot { it.isYou }.sumOf { MoneyMath.toMinor(it.owes) }.let { others -> if (others > 0L) -others else MoneyMath.toMinor(remaining) }
         private const val TAG_FEE = "fee"
         private const val TAG_BACKUP = "backup"
         private const val TAG_DETECTION = "detection"

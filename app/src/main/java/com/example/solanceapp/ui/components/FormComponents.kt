@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
@@ -272,30 +275,46 @@ fun SolField(
     }
 }
 
-/** Confirmación al guardar: el sol con una palomita y una vibración antes de regresar. */
+/**
+ * Confirmación al guardar: el sol con una palomita y una vibración antes de regresar. Con [onUndo] espera un poco más
+ * para dar tiempo de arrepentirse; tocar en otra parte regresa enseguida.
+ */
 @Composable
-fun SavedOverlay(visible: Boolean, onFinished: () -> Unit) {
+fun SavedOverlay(visible: Boolean, onFinished: () -> Unit, onUndo: (() -> Unit)? = null) {
     if (!visible) return
     val haptics = LocalHapticFeedback.current
     val scale = remember { Animatable(0.4f) }
     val hold = remember { Animatable(0f) }
     val still = animationsDisabled()
+    var undoing by remember { mutableStateOf(false) }
+    val finish by rememberUpdatedState(onFinished)
     LaunchedEffect(Unit) {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         scale.animateTo(1f, spring(0.5f, 420f))
         // Sin animaciones, el sistema las termina al instante: la confirmación igual debe alcanzar a leerse.
-        if (still) delay(500) else hold.animateTo(1f, tween(120))
-        onFinished()
+        if (onUndo != null) delay(UNDO_MILLIS) else if (still) delay(500) else hold.animateTo(1f, tween(120))
+        if (!undoing) finish()
     }
     Box(
         Modifier.fillMaxSize().background((LocalTone.current?.fill ?: SolanceDesign.bg).copy(alpha = 0.86f)).semantics { contentDescription = "Guardado" }
             // Ya se guardó: nada de lo que está debajo debe responder.
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val changes = awaitPointerEvent().changes
+                        if (onUndo != null && changes.any { it.changedToUp() }) finish()
+                        changes.forEach { it.consume() }
+                    }
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value; rotationZ = (scale.value - 1f) * 90f }.size(148.dp).background(SolSun, SunShape),
             contentAlignment = Alignment.Center,
         ) { Icon(SolIcons.Check, null, Modifier.size(64.dp), tint = SolInk) }
+        if (onUndo != null) TextLink("Deshacer", { if (!undoing) { undoing = true; onUndo() } }, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 40.dp), color = toneInk)
     }
 }
+
+private const val UNDO_MILLIS = 2_800L

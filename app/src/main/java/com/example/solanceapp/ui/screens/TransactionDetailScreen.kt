@@ -1,6 +1,5 @@
 package com.example.solanceapp.ui.screens
 
-import androidx.compose.foundation.lazy.itemsIndexed
 import com.example.solanceapp.ui.components.FlatRow
 import com.example.solanceapp.ui.components.IconBadge
 import com.example.solanceapp.ui.components.PeopleColors
@@ -84,7 +83,6 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.data.model.CreditCard
-import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Receipt
 import com.example.solanceapp.data.model.Split
 import com.example.solanceapp.utils.PersonBalance
@@ -133,18 +131,21 @@ fun TransactionDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    var receiptToDelete by remember { mutableStateOf<Pair<String, Receipt>?>(null) }
-    var paymentToDelete by remember { mutableStateOf<Payment?>(null) }
+    // Se recuerda cuál es y no el objeto, para que la pregunta siga ahí al girar el teléfono.
+    var receiptToDelete by rememberSaveable { mutableStateOf<String?>(null) }
+    var paymentToDelete by rememberSaveable { mutableStateOf<Long?>(null) }
     var editingReminder by rememberSaveable { mutableStateOf(false) }
     val permission = rememberNoticePermission()
     val transaction = state.transaction
     val card = state.card
     val context = LocalContext.current
+    val hideAmounts = LocalHideAmounts.current
+    val receipts = remember(transaction?.split) { transaction?.let { receiptRows(it.split) }.orEmpty() }
     var sent by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(sendReminder, state.isLoading) {
         if (!sendReminder || sent || transaction == null || card == null || state.debts.isEmpty()) return@LaunchedEffect
         sent = true
-        context.tryStart(shareText(Reminders.message(ReminderNotice(transaction, card, state.debts, state.remainingAmount))))
+        context.tryStart(shareText(Reminders.message(ReminderNotice(transaction, card, state.debts, state.remainingAmount), hideAmounts)))
     }
 
     val tone = card?.takeIf { transaction != null }?.let { cardTone(it) } ?: screenTone(SolLilac)
@@ -172,14 +173,13 @@ fun TransactionDetailScreen(
                     PeoplePanel(state, tone, viewModel::openSplit) { person -> onAddPayment(card.id, transaction.id, person) }
                 }
                 state.reminder?.let { reminder ->
-                    item(key = "reminder") { ReminderRow(reminder, state.debts, tone, permission, { editingReminder = true }, Modifier.animateItem()) }
+                    item(key = "reminder") { ReminderRow(reminder, state.debts, tone, permission.allowed, { editingReminder = true }, Modifier.animateItem()) }
                 }
                 if (transaction.isInstallment) item(key = "msi") { InstallmentGrid(transaction, state.totalPaid, state.refunded, tone) }
                 if (state.stillOwed(transaction) > 0) item(key = "money-back") {
                     MoneyBackPanel(shared = transaction.isShared, onSplit = viewModel::openSplit) { onRefund(card.id, transaction.id) }
                 }
                 item(key = "details") { DetailsPanel(transaction, card, onOpenTag) }
-                val receipts = Split.parse(transaction.split).flatMap { share -> share.receipts.map { share.name to it } }.sortedByDescending { it.second.date }
                 if (state.payments.isNotEmpty() || receipts.isNotEmpty()) item(key = "payments") {
                     Text(if (state.refunded > 0) "Pagos y devoluciones" else "Pagos a esta compra", Modifier.padding(horizontal = 12.dp).padding(top = 18.dp).semantics { heading() },
                         color = tone.ink, style = MaterialTheme.typography.headlineLarge)
@@ -187,15 +187,14 @@ fun TransactionDetailScreen(
                 items(state.payments, key = { it.id }) { payment ->
                     Box(Modifier.animateItem().padding(start = 12.dp)) {
                         PaymentListItem(PaymentWithContext(payment, transaction), title = if (payment.isPayment) "Abono" else payment.kind.label,
-                            onEdit = { onEditPayment(card.id, payment.id) }, onDelete = { paymentToDelete = payment })
+                            onEdit = { onEditPayment(card.id, payment.id) }, onDelete = { paymentToDelete = payment.id })
                     }
                 }
-                itemsIndexed(receipts, key = { index, _ -> "receipt-$index" }) { _, item ->
-                    val (person, receipt) = item
+                items(receipts, key = { it.key }) { (key, person, receipt) ->
                     Box(Modifier.animateItem().padding(start = 12.dp)) {
                         FlatRow("$person te dio", "${dayText(receipt.date)} · No pasó por la tarjeta", detailLines = 2, leading = { IconBadge(SolIcons.User, tileFill(SolSun)) }) {
                             Text(money(MoneyMath.fromMinor(receipt.amount)), color = toneInk, style = AmountStyle, maxLines = 1)
-                            IconBtn(SolIcons.Delete, "Eliminar lo que te dio $person", { receiptToDelete = item }, filled = false, tint = toneSoft)
+                            IconBtn(SolIcons.Delete, "Eliminar lo que te dio $person", { receiptToDelete = key }, filled = false, tint = toneSoft)
                         }
                     }
                 }
@@ -210,10 +209,10 @@ fun TransactionDetailScreen(
         onConfirm = { confirmDelete = false; viewModel.deleteTransaction(onSuccess = onNavigateBack) },
         onDismiss = { confirmDelete = false },
     )
-    paymentToDelete?.let { payment ->
+    state.payments.find { it.id == paymentToDelete }?.let { payment ->
         DeletePaymentDialog(payment, { viewModel.deletePayment(payment.id); paymentToDelete = null }, { paymentToDelete = null })
     }
-    receiptToDelete?.let { (person, receipt) ->
+    receipts.find { it.key == receiptToDelete }?.let { (_, person, receipt) ->
         ConfirmDialog(
             title = "¿Eliminar lo que te dio $person?", message = "Volverá a deber ${money(MoneyMath.fromMinor(receipt.amount))}. El saldo de la tarjeta no cambia.",
             confirmLabel = "Eliminar", destructive = true,
@@ -223,7 +222,7 @@ fun TransactionDetailScreen(
     val known = state.knownPeople
     if (known != null && transaction != null) SplitSheet(transaction.split, transaction.amount - state.refunded, known, state.lockedPeople, viewModel::setSplit, viewModel::closeSplit)
     if (editingReminder && transaction != null && card != null) ReminderSheet(
-        card, state.reminder, state.debts, state.remainingAmount, transaction.isInstallment, onDismiss = { editingReminder = false },
+        card, state.reminder, state.debts, state.remainingAmount, transaction.isInstallment, onDismiss = { editingReminder = false }, allowed = permission.allowed,
         onSave = { reminder ->
             editingReminder = false
             viewModel.setReminder(reminder)
@@ -231,6 +230,18 @@ fun TransactionDetailScreen(
         },
     )
     state.error?.let { MessageDialog("No se completó la operación", it, viewModel::clearError) }
+}
+
+/** Lo que alguien te dio por la compra. [key] no cambia al borrar otro. */
+private data class ReceiptRow(val key: String, val person: String, val receipt: Receipt)
+
+private fun receiptRows(split: String): List<ReceiptRow> {
+    val seen = HashMap<String, Int>()
+    return Split.parse(split).flatMap { share -> share.receipts.map { share.name to it } }.sortedByDescending { it.second.date }.map { (name, receipt) ->
+        val key = "receipt-$name-${receipt.amount}-${receipt.date}"
+        // Dos iguales son intercambiables: basta con numerarlos.
+        ReceiptRow("$key-${seen.merge(key, 1, Int::plus)}", name, receipt)
+    }
 }
 
 /** El icono de la compra, gigante, se sale por la esquina; encima, qué fue y cuánto costó. */

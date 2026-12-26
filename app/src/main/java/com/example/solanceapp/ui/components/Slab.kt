@@ -178,6 +178,14 @@ internal fun FillTile(
     }
 }
 
+/** [fill], acercado lo necesario al blanco o al negro para que se lea [ink] encima. */
+internal fun legibleUnder(ink: Color, fill: Color): Color {
+    val away = if (SolanceDesign.contrast(Color.White, ink) > SolanceDesign.contrast(Color.Black, ink)) Color.White else Color.Black
+    var step = 0f
+    while (step < 1f && SolanceDesign.contrast(ink, lerp(fill, away, step)) < 4.6f) step += .05f
+    return lerp(fill, away, step.coerceAtMost(1f))
+}
+
 /** Renglón que es su propia barra: cuánto es, de qué, y qué tanto representa. */
 @Composable
 internal fun FillPill(
@@ -187,8 +195,8 @@ internal fun FillPill(
     val tone = screenTone(color)
     val level = rememberChartProgress(label)
     // En oscuro el relleno sube de luz: el tono apagado casi no se distingue de la hoja.
-    val bar = if (SolanceDesign.isDark) lerp(tone.fill, color, .28f) else color
     val ink = if (SolanceDesign.isDark) SolanceDesign.text else SolInk
+    val bar = remember(color, tone, ink) { legibleUnder(ink, if (SolanceDesign.isDark) lerp(tone.fill, color, .28f) else color) }
     Row(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.springTap(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
             .clip(RoundedCornerShape(24.dp)).background(lerp(SolanceDesign.surface, bar, .22f))

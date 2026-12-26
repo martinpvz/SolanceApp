@@ -1,6 +1,7 @@
 package com.example.solanceapp.ui.components
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -47,13 +48,14 @@ internal fun NetworkMark(type: CardType, size: TextUnit, color: Color, modifier:
     val name = type.getDisplayName()
     when (type) {
         CardType.VISA -> Icon(visa, name, modifier.size(height * 2.58f, height * .86f), tint = color)
-        CardType.MASTERCARD -> Canvas(modifier.size(height * 1.58f, height).semantics { contentDescription = name }) {
+        CardType.MASTERCARD -> Spacer(modifier.size(height * 1.58f, height).semantics { contentDescription = name }.drawWithCache {
             val r = this.size.height / 2
             val left = Path().apply { addOval(Rect(Offset(r, r), r)) }
-            val right = Path().apply { addOval(Rect(Offset(this@Canvas.size.width - r, r), r)) }
-            drawPath(Path.combine(PathOperation.Xor, left, right), color, alpha = .62f)
-            drawPath(Path.combine(PathOperation.Intersect, left, right), color)
-        }
+            val right = Path().apply { addOval(Rect(Offset(this@drawWithCache.size.width - r, r), r)) }
+            val sides = Path.combine(PathOperation.Xor, left, right)
+            val middle = Path.combine(PathOperation.Intersect, left, right)
+            onDrawBehind { drawPath(sides, color, alpha = .62f); drawPath(middle, color) }
+        })
         CardType.AMERICAN_EXPRESS -> Text("AMEX", modifier.clearAndSetSemantics { contentDescription = name }, color = color, maxLines = 1, softWrap = false,
             style = MaterialTheme.typography.labelLarge.copy(fontSize = size, lineHeight = size, fontWeight = FontWeight.Black, letterSpacing = (-.02).em))
     }

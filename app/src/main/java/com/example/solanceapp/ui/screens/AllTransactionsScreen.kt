@@ -230,7 +230,7 @@ private fun TransactionList(state: AllTransactionsUiState, tab: Boolean, onClick
             items(rest, key = { it.transaction.id }) { item ->
                 val tx = item.transaction
                 Box(Modifier.animateItem().padding(horizontal = 24.dp)) {
-                    ExpenseSwipe(tx, item.allocation.remainingAmount) { actions ->
+                    ExpenseSwipe(tx, item.allocation.remainingAmount, Modifier.fillMaxWidth()) { actions ->
                         SolanceTxRow(
                             description = tx.description, category = tx.category, dateMillis = tx.date, amount = tx.amount,
                             card = item.card,

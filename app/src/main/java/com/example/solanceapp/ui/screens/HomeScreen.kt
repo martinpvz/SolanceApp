@@ -206,7 +206,7 @@ private fun HomeContent(
 ) {
     val cards = state.cards
     var showAnalysis by rememberSaveable { mutableStateOf(false) }
-    var showSort by remember { mutableStateOf(false) }
+    var showSort by rememberSaveable { mutableStateOf(false) }
 
     if (showAnalysis) ConsumptionSheet(
         summary = state.dashboard,
