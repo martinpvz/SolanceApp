@@ -60,7 +60,8 @@ sealed class Screen(val route: String) {
     object PaymentHistory : Screen("payment_history/{cardId}/{start}/{end}") {
         fun createRoute(cardId: Long, start: Long, end: Long) = "payment_history/$cardId/$start/$end"
     }
-    object TransactionDetail : Screen("transaction_detail/{cardId}/{transactionId}") {
-        fun createRoute(cardId: Long, transactionId: Long) = "transaction_detail/$cardId/$transactionId"
+    object TransactionDetail : Screen("transaction_detail/{cardId}/{transactionId}?send={send}") {
+        /** Con [send] se abre listo para mandar el recordatorio a quien debe. */
+        fun createRoute(cardId: Long, transactionId: Long, send: Boolean = false) = "transaction_detail/$cardId/$transactionId?send=$send"
     }
 }

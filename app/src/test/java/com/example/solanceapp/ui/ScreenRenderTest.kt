@@ -31,6 +31,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import com.example.solanceapp.data.model.Reminder
 import com.example.solanceapp.data.model.MerchantRule
 import com.example.solanceapp.ui.components.ExpenseActionsHost
 import com.example.solanceapp.ui.screens.AdviceCard
@@ -50,6 +51,7 @@ import com.example.solanceapp.ui.screens.InboxContent
 import androidx.compose.ui.test.onNodeWithContentDescription
 import com.example.solanceapp.ui.components.MainScaffold
 import com.example.solanceapp.ui.components.MainTab
+import io.mockk.coEvery
 import io.mockk.every
 import kotlinx.coroutines.flow.flowOf
 import android.graphics.Bitmap
@@ -674,6 +676,41 @@ class PeopleRenderTest : ScreenRenderer() {
         compose.onNodeWithText("Cambiar").performClick(); settle(); capture("people_sheet")
         // Ya puso dinero: no se puede quitar.
         compose.onAllNodesWithText("Papá").onLast().assertExists()
+    }
+
+    @Test fun reminder() {
+        val repository = shared()
+        val vm = TransactionDetailViewModel(repository, handle("cardId" to 3L, "transactionId" to 6L))
+        val saved = mutableListOf<Reminder?>()
+        coEvery { repository.setReminder(6L, captureNullable(saved)) } returns Unit
+        show { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _, _ -> }, { _, _ -> }) }
+        compose.onNodeWithContentDescription("Recordármelo").performClick(); settle(); capture("reminder_sheet")
+        compose.onNodeWithText("Hora").performClick(); settle(); capture("reminder_time")
+        compose.onNodeWithText("Aceptar").performClick(); settle()
+        compose.onNodeWithText("Otra fecha").performClick(); settle(); capture("reminder_date")
+        compose.onNodeWithText("Cancelar").performClick(); settle()
+        compose.onNodeWithText("Repetir cada semana").performClick()
+        compose.onNodeWithText("Listo").performClick(); settle()
+        val tomorrow = java.time.LocalDate.now().plusDays(1).atTime(10, 0)
+        assertEquals(listOf<Reminder?>(Reminder(tomorrow, weekly = true, until = Reminder.Until.PEOPLE)), saved)
+    }
+
+    @Test @Config(qualifiers = TALL) fun reminderSet() {
+        val monday = java.time.LocalDate.now().plusDays(1).atTime(10, 0)
+        fun marked(id: Long, reminder: Reminder) = SampleData.repository(cards = SampleData.sharedCards, payments = SampleData.sharedPayments,
+            transactions = SampleData.sharedPurchases.map { if (it.id == id) it.copy(reminder = reminder.format()) else it })
+        val vm = TransactionDetailViewModel(marked(3L, Reminder(monday, true, Reminder.Until.PEOPLE)), handle("cardId" to 2L, "transactionId" to 3L))
+        show { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _, _ -> }, { _, _ -> }) }; capture("reminder_set")
+        compose.onNodeWithContentDescription("Recordármelo").assertDoesNotExist()
+        compose.onNodeWithText("Recordarle a Papá").performClick(); settle(); capture("reminder_edit")
+        compose.onNodeWithText("Quitar recordatorio").assertExists()
+    }
+
+    @Test @Config(qualifiers = TALL) fun reminderOwn() {
+        val purchases = SampleData.transactions.map { if (it.id == 5L) it.copy(reminder = Reminder(java.time.LocalDate.now().plusDays(20).atTime(18, 30)).format()) else it }
+        val vm = TransactionDetailViewModel(SampleData.repository(transactions = purchases), handle("cardId" to 3L, "transactionId" to 5L))
+        show(dark = false) { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _, _ -> }, { _, _ -> }) }; capture("reminder_own_set")
+        compose.onNodeWithText("Recordármelo").performClick(); settle(); capture("reminder_own_sheet")
     }
 
     @Test @Config(qualifiers = TALL) fun four() {

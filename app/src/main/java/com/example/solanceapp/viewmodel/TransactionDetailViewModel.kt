@@ -6,7 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Receipt
+import com.example.solanceapp.data.model.Reminder
 import com.example.solanceapp.data.model.Split
+import com.example.solanceapp.utils.ReminderDebt
+import com.example.solanceapp.utils.Reminders
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.utils.PersonBalance
 import com.example.solanceapp.utils.PersonPlan
@@ -46,6 +49,10 @@ data class TransactionDetailUiState(
     val plans: Map<String, PersonPlan> = emptyMap(),
     /** Para elegir de quién es; nulo mientras no se abre esa hoja. */
     val knownPeople: List<String>? = null,
+    /** El recordatorio que tiene puesto. Nulo también si ya no hace falta porque pagaron. */
+    val reminder: Reminder? = null,
+    /** Quién debe su parte: a quién hay que recordárselo. */
+    val debts: List<ReminderDebt> = emptyList(),
 ) {
     /** Ya pusieron dinero: no se pueden quitar del reparto. */
     val lockedPeople: Set<String> get() = (payments.mapNotNull { it.person } + Split.parse(transaction?.split.orEmpty()).filter { it.receipts.isNotEmpty() }.map { it.name }).toSet()
@@ -92,8 +99,11 @@ class TransactionDetailViewModel @Inject constructor(
                     .filter { it.transactionId == transaction.id }
                     .sortedWith(compareByDescending<Payment> { it.date }.thenByDescending { it.id })
 
+                val debts = Reminders.debts(transaction, card, allocation, System.currentTimeMillis())
                 TransactionDetailUiState(
                     transaction = transaction,
+                    debts = debts,
+                    reminder = Reminder.parse(transaction.reminder)?.takeUnless { Reminders.isDone(it, debts, allocation.remainingAmount) },
                     card = card,
                     payments = linkedPayments,
                     totalPaid = allocation.totalPaid,
@@ -190,6 +200,12 @@ class TransactionDetailViewModel @Inject constructor(
         change { it.copy(split = value) }
     }
 
+    /** Nulo lo quita. */
+    fun setReminder(reminder: Reminder?) {
+        val id = _uiState.value.transaction?.id ?: return
+        save { repository.setReminder(id, reminder) }
+    }
+
     /** Lo que alguien te dio se anotó por error. */
     fun deleteReceipt(person: String, receipt: Receipt) = change { purchase ->
         purchase.copy(split = Split.format(Split.parse(purchase.split).map { if (Split.same(it.name, person)) it.copy(receipts = it.receipts - receipt) else it }))
@@ -197,9 +213,13 @@ class TransactionDetailViewModel @Inject constructor(
 
     private fun change(edit: (Transaction) -> Transaction) {
         val transaction = _uiState.value.transaction ?: return
+        save { repository.updateTransaction(edit(transaction)) }
+    }
+
+    private fun save(block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                repository.updateTransaction(edit(transaction))
+                block()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

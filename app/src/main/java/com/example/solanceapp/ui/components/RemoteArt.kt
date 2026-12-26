@@ -105,6 +105,21 @@ internal class RemoteArt(private val context: Context, private val ink: Int = An
         }
     }
 
+    /** La inicial de una persona en un círculo y, después, lo que se quiera decir. */
+    fun person(name: String, value: String, width: Float, fill: Color): Bitmap {
+        val paint = paint(sp(13f), 500)
+        val side = sp(18f)
+        val gap = dp(6f)
+        val initial = paint(side * .56f, 700).apply { color = fill.toArgb(); textAlign = Paint.Align.CENTER }
+        val shown = TextUtils.ellipsize(value, paint, (width - side - gap).coerceAtLeast(0f), TextUtils.TruncateAt.END).toString()
+        val height = maxOf(side, paint.descent() - paint.ascent())
+        return bitmap(side + gap + paint.measureText(shown), height) { canvas ->
+            canvas.drawCircle(side / 2, height / 2, side / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink })
+            canvas.drawText(name.take(1).uppercase(), side / 2, height / 2 + initial.textSize * .36f, initial)
+            canvas.drawText(shown, side + gap, height / 2 - (paint.ascent() + paint.descent()) / 2, paint)
+        }
+    }
+
     /** Icono de la compra en un cuadro del color de su tarjeta. */
     fun tile(icon: ImageVector, fill: Color, side: Float = 38f): Bitmap {
         val size = dp(side)

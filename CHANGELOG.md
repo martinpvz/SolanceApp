@@ -1,5 +1,17 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.7.0 (26 de diciembre, 2026)
+
+### Recordatorios de compras
+- La campana de una compra pone un recordatorio: mañana, el lunes, el día de pago de la tarjeta u otra fecha, a la hora que se elija. Funciona con cualquier compra.
+- Si alguien debe su parte, el aviso dice a quién recordárselo y cuánto falta, con un mensaje ya escrito para mandarlo por la app que se quiera. «Ya pagó» abre el pago a nombre de esa persona.
+- Puede repetirse cada semana y se detiene solo cuando esa persona paga. En una compra a meses recuerda lo que toca del mes, y no avisa mientras vaya al corriente.
+- Desde el aviso se puede posponer a mañana. El de cada semana conserva su día.
+- El recordatorio puesto se ve en la compra, y ahí se cambia o se quita.
+- Con los montos ocultos o el bloqueo encendido, el aviso no dice cuánto, y el mensaje se manda después de abrir la app.
+- Se conservan al reiniciar el teléfono, al actualizar y en el respaldo. Si el teléfono estaba apagado, el aviso llega al encenderlo.
+- Desde Android 12, el aviso puede llegar un rato después de la hora elegida si el teléfono está en reposo.
+
 ## Versión 2.6.0 (26 de diciembre, 2026)
 
 ### ¿De quién es?

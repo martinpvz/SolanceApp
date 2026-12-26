@@ -35,6 +35,13 @@ class MigrationTest {
         }
     }
 
+    @Test fun `version 13 data survives and no purchase starts with a reminder`() = migrates(from = 13, extra = { db ->
+        db.execSQL("INSERT INTO transactions (id, cardId, description, amount, category, date, notes, markedAsPaid, isInstallment, installmentMonths, " +
+            "installmentMonthlyAmount, installmentsPaid, installmentsPrepaid, tags, reimbursable, duplicateReviewed, split) VALUES (1, 1, 'Cena', 100.5, 'General', 5, '', 0, 0, 0, 0, 0, 0, '', 0, 0, '|1;Papá|1')")
+    }) { db ->
+        db.query("SELECT split, reminder FROM transactions").use { it.moveToFirst(); assertEquals("|1;Papá|1" to "", it.getString(0) to it.getString(1)) }
+    }
+
     private fun migrates(from: Int, extra: (SQLiteDatabase) -> Unit = {}, check: (androidx.sqlite.db.SupportSQLiteDatabase) -> Unit = {}) {
         val context = RuntimeEnvironment.getApplication()
         val file = context.getDatabasePath("migration.db").apply { parentFile?.mkdirs(); delete() }

@@ -6,6 +6,7 @@ import com.example.solanceapp.data.database.AppDatabase
 import com.example.solanceapp.data.export.BackupSchedule
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.notification.PlanningScheduler
+import com.example.solanceapp.notification.ReminderScheduler
 import com.example.solanceapp.widget.WidgetUpdater
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
@@ -29,6 +30,7 @@ class SolanceApplication : Application() {
 
     @Inject lateinit var database: Lazy<AppDatabase>
     @Inject lateinit var planning: Lazy<PlanningScheduler>
+    @Inject lateinit var reminders: Lazy<ReminderScheduler>
     @Inject lateinit var widget: Lazy<WidgetUpdater>
     @Inject lateinit var preferences: UserPreferencesRepository
     @Inject lateinit var backup: BackupSchedule
@@ -43,6 +45,8 @@ class SolanceApplication : Application() {
             val scheduler = planning.get()
             launchSafely("programar los gastos recurrentes") { scheduler.schedule(); scheduler.processDue() }
             keepWatching("vigilar los presupuestos") { scheduler.watchBudgets() }
+            keepWatching("programar los recordatorios de compras") { reminders.get().watch() }
+            keepWatching("retirar recordatorios atendidos") { reminders.get().clearOutdated() }
             keepWatching("actualizar el widget") { widget.get().watch() }
             launchSafely("programar el respaldo automático") { if (preferences.autoBackupFlow.first().folder != null) backup.start() }
             keepWatching("retirar avisos revisados") { scheduler.clearReviewed() }

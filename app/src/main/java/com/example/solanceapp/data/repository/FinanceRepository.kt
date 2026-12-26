@@ -19,6 +19,7 @@ import com.example.solanceapp.data.model.AdditionalCard
 import com.example.solanceapp.data.model.Additionals
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.data.model.Receipt
+import com.example.solanceapp.data.model.Reminder
 import com.example.solanceapp.data.model.Split
 import com.example.solanceapp.utils.SharedPurchases
 import com.example.solanceapp.data.model.Transaction
@@ -78,8 +79,15 @@ class FinanceRepository(
         return transactionDao.insertTransaction(normalizeTransaction(transaction))
     }
 
-    suspend fun updateTransaction(transaction: Transaction) =
-        transactionDao.updateTransaction(normalizeTransaction(transaction))
+    /** El recordatorio se queda como esté: puede sonar y cambiar mientras se edita la compra. */
+    suspend fun updateTransaction(transaction: Transaction) = database.withTransaction {
+        val reminder = transactionDao.getReminder(transaction.id) ?: transaction.reminder
+        transactionDao.updateTransaction(normalizeTransaction(transaction).copy(reminder = reminder))
+    }
+
+    fun getTransactionsWithReminder(): Flow<List<Transaction>> = transactionDao.getTransactionsWithReminder()
+
+    suspend fun setReminder(transactionId: Long, reminder: Reminder?) = transactionDao.setReminder(transactionId, reminder?.format().orEmpty())
 
     suspend fun deleteTransaction(transaction: Transaction) = database.withTransaction {
         // Un pago es un movimiento real de la cuenta y transactionId solo es contexto.
@@ -513,6 +521,7 @@ class FinanceRepository(
             amount = amount,
             tags = Tags.join(transaction.tagList),
             split = Split.normalize(transaction.split),
+            reminder = Reminder.normalize(transaction.reminder),
             installmentMonthlyAmount = if (transaction.isInstallment) {
                 MoneyMath.installmentAmount(amount, transaction.installmentMonths, 1)
             } else {

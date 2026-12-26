@@ -53,6 +53,8 @@ data class Transaction(
     @ColumnInfo(defaultValue = "0") val duplicateReviewed: Boolean = false,
     /** De quién es, ver [Split]. Vacío = toda tuya. */
     @ColumnInfo(defaultValue = "") val split: String = "",
+    /** Cuándo recordarla, ver [Reminder]. Solo lo cambia FinanceRepository.setReminder. */
+    @ColumnInfo(defaultValue = "") val reminder: String = "",
 ) {
     val tagList: List<String> get() = Tags.parse(tags)
     val isShared: Boolean get() = split.isNotEmpty()

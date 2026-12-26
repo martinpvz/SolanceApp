@@ -27,6 +27,15 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE date >= :from AND date < :until ORDER BY date DESC")
     suspend fun getTransactionsBetweenOnce(from: Long, until: Long): List<Transaction>
 
+    @Query("SELECT * FROM transactions WHERE reminder <> ''")
+    fun getTransactionsWithReminder(): Flow<List<Transaction>>
+
+    @Query("UPDATE transactions SET reminder = :reminder WHERE id = :transactionId")
+    suspend fun setReminder(transactionId: Long, reminder: String)
+
+    @Query("SELECT reminder FROM transactions WHERE id = :transactionId")
+    suspend fun getReminder(transactionId: Long): String?
+
     @Insert
     suspend fun insertTransaction(transaction: Transaction): Long
 

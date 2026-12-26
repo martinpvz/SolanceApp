@@ -106,6 +106,41 @@ class PurchaseNotifierTest {
         render(incomplete.last(), "notification_duplicate")
     }
 
+    @Test fun `a reminder says who to remind and offers the message`() {
+        val fired = com.example.solanceapp.data.model.Reminder(java.time.LocalDateTime.of(2026, 12, 28, 10, 0))
+        val market = Transaction(3, 1, "Súper", 2_000.0, "Supermercado", java.time.LocalDate.of(2026, 12, 21).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
+        val debt = com.example.solanceapp.utils.ReminderDebt("Papá", 500.0, 1_000.0)
+        fun notice(remaining: Double, vararg debts: com.example.solanceapp.utils.ReminderDebt) = com.example.solanceapp.utils.ReminderNotice(market, card, debts.toList(), remaining)
+
+        val person = notifier.buildReminder(notice(1_500.0, debt), fired, false)
+        assertEquals("Recuérdale a Papá", person.title())
+        assertEquals(listOf("Enviarle mensaje", "Ya pagó", "Mañana"), person.labels())
+        assertEquals("Recordatorio de una compra", person.publicVersion.title())
+        val view = render(person, "reminder_person")
+        assertEquals("Recuérdale a Papá, $500.00, Súper · 21 de diciembre", view.findViewById<View>(R.id.slab).contentDescription.toString())
+        render(person, "reminder_person_closed", open = false)
+        val chooser = org.robolectric.Shadows.shadowOf(person.actions[0].actionIntent).savedIntent
+        @Suppress("DEPRECATION") val message = chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!.getStringExtra(android.content.Intent.EXTRA_TEXT)
+        assertEquals("Hola, te recuerdo lo de Súper del 21 de diciembre. Te faltan $500.00 de los $1,000.00 que te tocan.", message)
+        val pay = org.robolectric.Shadows.shadowOf(person.actions[1].actionIntent).savedIntent
+        assertEquals("add_payment_transaction/1/3?refund=false&person=Pap%C3%A1", com.example.solanceapp.navigation.AppLink.routeOf(pay))
+
+        val several = notifier.buildReminder(notice(2_000.0, debt.copy(name = "Ana"), debt.copy(name = "Luis")), fired, false)
+        assertEquals("Recuérdales a Ana y Luis", several.title())
+        assertEquals(listOf("Enviarles mensaje", "Ya pagaron", "Mañana"), several.labels())
+        render(several, "reminder_several")
+
+        val own = notifier.buildReminder(notice(2_000.0), fired, false)
+        assertEquals("Súper" to listOf("Pagar", "Mañana", "Listo"), own.title() to own.labels())
+        render(own, "reminder_own")
+        assertEquals("Ya pagada no se ofrece pagar", listOf("Mañana", "Listo"), notifier.buildReminder(notice(0.0), fired, false).labels())
+
+        val hidden = notifier.buildReminder(notice(1_500.0, debt), fired, true)
+        assertFalse(hidden.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains('$'))
+        assertEquals("Pasa antes por la app", "transaction_detail/1/3?send=true",
+            com.example.solanceapp.navigation.AppLink.routeOf(org.robolectric.Shadows.shadowOf(hidden.actions[0].actionIntent).savedIntent))
+    }
+
     @Test fun `saved and budget notices offer the next step`() {
         val saved = notifier.buildSaved(7, SavedPurchase(Transaction(3, 1, "Starbucks", 89.0), card), 100.0)
         assertEquals(listOf("Deshacer"), saved.labels())

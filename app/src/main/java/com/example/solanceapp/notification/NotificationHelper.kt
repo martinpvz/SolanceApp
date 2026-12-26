@@ -42,6 +42,7 @@ class NotificationHelper @Inject constructor(
         const val CHANNEL_DETECTED_NAME = "Compras detectadas"
         const val CHANNEL_DETECTED_DESCRIPTION = "Compras leídas de los avisos de tu banco"
         const val CHANNEL_PLANNING = "planning"
+        const val CHANNEL_REMINDERS = "purchase_reminders"
         const val CHANNEL_CONFIRMATIONS = "confirmations"
         
         const val NOTIFICATION_TYPE_CUTOFF = "cutoff"
@@ -114,6 +115,7 @@ class NotificationHelper @Inject constructor(
         context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
             channel(CHANNEL_ID, CHANNEL_NAME, CHANNEL_DESCRIPTION, high),
             channel(CHANNEL_DETECTED_TRANSACTIONS, CHANNEL_DETECTED_NAME, CHANNEL_DETECTED_DESCRIPTION, high),
+            channel(CHANNEL_REMINDERS, "Recordatorios de compras", "Los que tú pones en una compra", high),
             channel(CHANNEL_PLANNING, "Suscripciones y presupuestos", "Cargos recurrentes y topes por categoría", NotificationManager.IMPORTANCE_DEFAULT),
             channel(CHANNEL_CONFIRMATIONS, "Confirmaciones", "Aviso breve al guardar una compra desde una notificación", NotificationManager.IMPORTANCE_LOW),
         ))

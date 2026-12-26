@@ -435,7 +435,7 @@ fun SolanceNavGraph(
                         )
                     }
 
-                    screen(Screen.TransactionDetail.route, longArgs("cardId", "transactionId")) {
+                    screen(Screen.TransactionDetail.route, longArgs("cardId", "transactionId") + navArgument("send") { type = NavType.BoolType; defaultValue = false }) { backStackEntry ->
                         TransactionDetailScreen(
                             viewModel = hiltViewModel<TransactionDetailViewModel>(),
                             onNavigateBack = nav::back,
@@ -450,6 +450,7 @@ fun SolanceNavGraph(
                             },
                             onRefund = { cardId, txId -> nav.go(Screen.AddPaymentForTransaction.createRoute(cardId, txId, refund = true)) },
                             onOpenTag = { nav.go(Screen.AllTransactions.createRoute(query = "#$it")) },
+                            sendReminder = backStackEntry.arguments?.getBoolean("send") == true,
                         )
                     }
 

@@ -100,6 +100,15 @@ import com.example.solanceapp.ui.components.MetricLine
 import com.example.solanceapp.ui.components.MoneyDisplay
 import com.example.solanceapp.ui.components.PaymentListItem
 import com.example.solanceapp.ui.components.TextLink
+import com.example.solanceapp.ui.components.ReminderRow
+import com.example.solanceapp.ui.components.ReminderSheet
+import com.example.solanceapp.ui.components.rememberNoticePermission
+import com.example.solanceapp.utils.ReminderNotice
+import com.example.solanceapp.utils.Reminders
+import com.example.solanceapp.utils.shareText
+import com.example.solanceapp.utils.tryStart
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.LocalHideAmounts
 import com.example.solanceapp.utils.ForeignCurrency
@@ -119,17 +128,30 @@ fun TransactionDetailScreen(
     onEditPayment: (Long, Long) -> Unit,
     onRefund: (Long, Long) -> Unit = { _, _ -> },
     onOpenTag: (String) -> Unit = {},
+    /** Se llegó desde un aviso con los montos ocultos para mandar el mensaje. */
+    sendReminder: Boolean = false,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var receiptToDelete by remember { mutableStateOf<Pair<String, Receipt>?>(null) }
     var paymentToDelete by remember { mutableStateOf<Payment?>(null) }
+    var editingReminder by rememberSaveable { mutableStateOf(false) }
+    val permission = rememberNoticePermission()
     val transaction = state.transaction
     val card = state.card
+    val context = LocalContext.current
+    var sent by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(sendReminder, state.isLoading) {
+        if (!sendReminder || sent || transaction == null || card == null || state.debts.isEmpty()) return@LaunchedEffect
+        sent = true
+        context.tryStart(shareText(Reminders.message(ReminderNotice(transaction, card, state.debts, state.remainingAmount))))
+    }
 
     val tone = card?.takeIf { transaction != null }?.let { cardTone(it) } ?: screenTone(SolLilac)
     ColorScreen("Compra", onNavigateBack, tone, actions = {
         if (transaction != null && card != null) Row {
+            // Ya puesto, se cambia desde su fila.
+            if (state.reminder == null) IconBtn(SolIcons.BellRinging, "Recordármelo", { editingReminder = true }, filled = false)
             IconBtn(SolIcons.Edit, "Editar compra", { onEditTransaction(card.id, transaction.id) }, filled = false)
             IconBtn(SolIcons.Delete, "Eliminar compra", { confirmDelete = true }, filled = false)
         }
@@ -148,6 +170,9 @@ fun TransactionDetailScreen(
                 }
                 if (state.people.isNotEmpty()) item(key = "people") {
                     PeoplePanel(state, tone, viewModel::openSplit) { person -> onAddPayment(card.id, transaction.id, person) }
+                }
+                state.reminder?.let { reminder ->
+                    item(key = "reminder") { ReminderRow(reminder, state.debts, tone, permission, { editingReminder = true }, Modifier.animateItem()) }
                 }
                 if (transaction.isInstallment) item(key = "msi") { InstallmentGrid(transaction, state.totalPaid, state.refunded, tone) }
                 if (state.stillOwed(transaction) > 0) item(key = "money-back") {
@@ -197,6 +222,14 @@ fun TransactionDetailScreen(
     }
     val known = state.knownPeople
     if (known != null && transaction != null) SplitSheet(transaction.split, transaction.amount - state.refunded, known, state.lockedPeople, viewModel::setSplit, viewModel::closeSplit)
+    if (editingReminder && transaction != null && card != null) ReminderSheet(
+        card, state.reminder, state.debts, state.remainingAmount, transaction.isInstallment, onDismiss = { editingReminder = false },
+        onSave = { reminder ->
+            editingReminder = false
+            viewModel.setReminder(reminder)
+            if (reminder != null && !permission.allowed) permission.ask()
+        },
+    )
     state.error?.let { MessageDialog("No se completó la operación", it, viewModel::clearError) }
 }
 

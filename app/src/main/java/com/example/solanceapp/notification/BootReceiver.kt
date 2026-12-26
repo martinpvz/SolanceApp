@@ -21,6 +21,7 @@ class BootReceiver : BroadcastReceiver() {
     interface BootReceiverEntryPoint {
         fun creditCardDao(): CreditCardDao
         fun planningAlarm(): PlanningScheduler
+        fun reminders(): ReminderScheduler
         fun preferences(): UserPreferencesRepository
         fun notifier(): PurchaseNotifier
         fun access(): NotificationAccess
@@ -45,9 +46,21 @@ class BootReceiver : BroadcastReceiver() {
             val entry = EntryPointAccessors.fromApplication(context.applicationContext, BootReceiverEntryPoint::class.java)
             if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) entry.checkDetection()
             entry.planningAlarm().schedule()
+            entry.deliverReminders()
             val notificationHelper = NotificationHelper(context.applicationContext)
             entry.creditCardDao().getAllCardsOnce().filter { it.notificationsEnabled }
                 .forEach { notificationHelper.scheduleNotification(it) }
+        }
+    }
+
+    /** Los que tocaban con el teléfono apagado suenan ahora. Si falla, las fechas de corte y de pago siguen. */
+    private suspend fun BootReceiverEntryPoint.deliverReminders() {
+        try {
+            reminders().deliver()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.e("BootReceiver", "No fue posible mostrar los recordatorios de compras", error)
         }
     }
 

@@ -7,7 +7,9 @@ import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Receipt
 import com.example.solanceapp.data.model.Share
+import com.example.solanceapp.data.model.Reminder
 import com.example.solanceapp.data.model.Split
+import com.example.solanceapp.utils.localNow
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.model.PaymentKind
 import com.example.solanceapp.data.repository.FinanceRepository
@@ -73,7 +75,8 @@ class DataImporter(
 
                         cardData.transactions.forEach { transaction ->
                             val newId = repository.insertTransaction(
-                                transaction.copy(id = 0, cardId = newCardId, split = splitOf(transaction, cardData.payments), reimbursable = false, reimbursedAt = null)
+                                transaction.copy(id = 0, cardId = newCardId, split = splitOf(transaction, cardData.payments),
+                                    reminder = Reminder.upcoming(transaction.reminder, localNow()), reimbursable = false, reimbursedAt = null)
                             )
                             transactionIdMap[transaction.id] = newId
                             lineKeys["t${transaction.id}"] = "t$newId"
@@ -166,7 +169,7 @@ class DataImporter(
         }
         root.objects("cards").forEach { data ->
             (data.get("card") as? JsonObject)?.apply { missingText("cashback", ""); missingText("additionals", "") }
-            data.objects("transactions").forEach { it.missingText("tags", ""); it.missingText("split", "") }
+            data.objects("transactions").forEach { it.missingText("tags", ""); it.missingText("split", ""); it.missingText("reminder", "") }
             data.objects("payments").forEach { it.missingText("kind", PaymentKind.PAYMENT.name) }
         }
         return root
@@ -190,7 +193,7 @@ class DataImporter(
         exportData.cards.forEach { data ->
             val card: CreditCard? = data?.card
             require(!missing(data, card, card?.cardNickname, card?.lastFourDigits, card?.cardType, card?.bankType, card?.cashback, card?.additionals, data?.transactions, data?.payments)) { "Tarjeta incompleta" }
-            data.transactions.forEach { require(!missing(it, it?.description, it?.category, it?.notes, it?.tags, it?.split)) { "Compra incompleta" } }
+            data.transactions.forEach { require(!missing(it, it?.description, it?.category, it?.notes, it?.tags, it?.split, it?.reminder)) { "Compra incompleta" } }
             data.payments.forEach { require(!missing(it, it?.notes, it?.kind)) { "Pago incompleto" } }
         }
         require(exportData.cards.map { it.card.id }.distinct().size == exportData.cards.size) {

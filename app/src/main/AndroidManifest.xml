@@ -72,6 +72,11 @@
             android:name=".notification.PlanningReceiver"
             android:exported="false" />
 
+        <!-- Recordatorios puestos en una compra -->
+        <receiver
+            android:name=".notification.ReminderReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".widget.SolanceWidget"
             android:exported="false"
