@@ -23,6 +23,10 @@ sealed class Screen(val route: String) {
         fun createRoute(refund: Boolean = false) = "add_payment_from_home?refund=$refund"
     }
     object Future : Screen("future")
+    /** Lo que te debe alguien en todas las tarjetas. */
+    object Person : Screen("person/{name}") {
+        fun createRoute(name: String) = "person/${Uri.encode(name)}"
+    }
     object ActiveExpenses : Screen("active_expenses")
     object Merchants : Screen("merchants")
     object Statement : Screen("statement/{cardId}") {

@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.layout.offset
 import com.example.solanceapp.ui.components.AdditionalsSheet
 import com.example.solanceapp.ui.components.FlatRow
 import com.example.solanceapp.ui.components.PeopleColors
@@ -122,6 +123,7 @@ fun CardDetailScreen(
     onEditCard: (Long) -> Unit = {},
     onViewTransactionDetail: (Long, Long) -> Unit = { _, _ -> },
     onReviewStatement: (Long) -> Unit = {},
+    onOpenPerson: (String) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -145,7 +147,7 @@ fun CardDetailScreen(
                     IconBtn(SolIcons.More, "Más opciones", { showMenu = true }, filled = false, tint = tone.ink)
                 }
                 CardDetailContent(card, tone, state, viewModel::updateFilters,
-                    onAddTransaction, onAddPayment, onViewPayments, onViewTransactionDetail, onReviewStatement) { showAdditionals = true }
+                    onAddTransaction, onAddPayment, onViewPayments, onViewTransactionDetail, onReviewStatement, onOpenPerson) { showAdditionals = true }
             }
             state.isLoading || state.isDeleting || state.isDeleted -> LoadingIndicator()
             else -> {
@@ -193,7 +195,7 @@ private fun CardDetailContent(
     onAddPayment: (Long, String) -> Unit,
     onViewPayments: (Long, Long, Long) -> Unit,
     onTxClick: (Long, Long) -> Unit,
-    onReviewStatement: (Long) -> Unit,
+    onReviewStatement: (Long) -> Unit, onOpenPerson: (String) -> Unit,
     onAdditionals: () -> Unit,
 ) {
     val gutter = Modifier.padding(horizontal = 24.dp)
@@ -225,7 +227,7 @@ private fun CardDetailContent(
         val shared = state.people.isNotEmpty()
         // Lo primero de la hoja lleva su esquina redonda, sea esto o las compras.
         if (shared) item(key = "people") {
-            SheetTop(tone.fill) { CardPeople(state.people, card, tone, gutter.padding(top = 26.dp), { onAddPayment(card.id, it) }, onAdditionals) }
+            SheetTop(tone.fill) { CardPeople(state.people, card, tone, gutter.padding(top = 26.dp), { onAddPayment(card.id, "") }, onOpenPerson, onAdditionals) }
         }
         item(key = "tx-header") {
             SheetTop(if (shared) SolanceDesign.bg else tone.fill) {
@@ -291,9 +293,9 @@ private enum class CardMenu(val label: String, val icon: ImageVector, val color:
     STATEMENT("Comparar con mi estado de cuenta", SolIcons.Note, SolSun), DELETE("Eliminar tarjeta", SolIcons.Delete, SolOrange),
 }
 
-/** Lo que se debe de la tarjeta, por persona. Al tocar a alguien se registra su pago. */
+/** Lo que se debe de la tarjeta, por persona. Al tocar a alguien se ve todo lo que te debe y se le puede mandar. */
 @Composable
-private fun CardPeople(people: List<CardPerson>, card: CreditCard, tone: CardTone, modifier: Modifier, onPay: (String) -> Unit, onAdditionals: () -> Unit) {
+private fun CardPeople(people: List<CardPerson>, card: CreditCard, tone: CardTone, modifier: Modifier, onPay: () -> Unit, onOpenPerson: (String) -> Unit, onAdditionals: () -> Unit) {
     val colors = PeopleColors.of(tone)
     Column(modifier) {
         Text("¿De quién es?", Modifier.semantics { heading() }, color = SolanceDesign.text, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 38.sp))
@@ -314,10 +316,10 @@ private fun CardPeople(people: List<CardPerson>, card: CreditCard, tone: CardTon
                     else -> null
                 },
             ).joinToString(" · ")
-            FlatRow(if (person.isYou) "Tuyo" else person.label, detail, detailLines = 2, onClick = if (person.owes > 0) ({ onPay(person.name) }) else null, onClickLabel = if (person.isYou) "Pagar" else "Registrar pago de ${person.name}",
+            FlatRow(if (person.isYou) "Tuyo" else person.label, detail, detailLines = 2, onClick = if (person.owes > 0) ({ if (person.isYou) onPay() else onOpenPerson(person.name) }) else null, onClickLabel = if (person.isYou) "Pagar" else "Ver lo que debe ${person.name}",
                 leading = { PersonAvatar(person.name, colors) }) { Text(money(person.owes), color = SolanceDesign.text, style = AmountStyle, maxLines = 1) }
         }
-        TextLink(if (card.additionalCards.isEmpty()) "Agregar tarjeta adicional" else "Tarjetas adicionales", onAdditionals)
+        TextLink(if (card.additionalCards.isEmpty()) "Agregar tarjeta adicional" else "Tarjetas adicionales", onAdditionals, Modifier.offset(x = (-12).dp))
     }
 }
 

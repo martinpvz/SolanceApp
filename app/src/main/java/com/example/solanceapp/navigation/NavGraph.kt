@@ -29,6 +29,8 @@ import com.example.solanceapp.ui.components.ExpenseActionsHost
 import com.example.solanceapp.ui.components.ExpenseUndoBar
 import com.example.solanceapp.ui.screens.AnalysisActions
 import com.example.solanceapp.ui.screens.FutureScreen
+import com.example.solanceapp.ui.screens.PersonScreen
+import com.example.solanceapp.viewmodel.PersonViewModel
 import com.example.solanceapp.ui.screens.HomePlanActions
 import com.example.solanceapp.ui.screens.BudgetsScreen
 import com.example.solanceapp.ui.screens.MerchantsScreen
@@ -321,6 +323,7 @@ fun SolanceNavGraph(
                                 onOpenFuture = { nav.go(Screen.Future.route) },
                                 onSearch = { nav.go(Screen.AllTransactions.createRoute(query = it)) },
                                 onExport = { month -> exporting = month },
+                                onOpenPerson = { nav.go(Screen.Person.createRoute(it)) },
                             ),
                         )
                         ReportSheet(hiltViewModel<ReportViewModel>(), exporting) { exporting = null }
@@ -409,9 +412,19 @@ fun SolanceNavGraph(
                             },
                             onEditCard = { nav.go(Screen.EditCard.createRoute(it)) },
                             onReviewStatement = { nav.go(Screen.Statement.createRoute(it)) },
+                            onOpenPerson = { nav.go(Screen.Person.createRoute(it)) },
                             onViewTransactionDetail = { cardId, txId ->
                                 nav.go(Screen.TransactionDetail.createRoute(cardId, txId))
                             },
+                        )
+                    }
+
+                    screen(Screen.Person.route, listOf(navArgument("name") { type = NavType.StringType })) {
+                        PersonScreen(
+                            viewModel = hiltViewModel<PersonViewModel>(),
+                            onNavigateBack = nav::back,
+                            onPurchaseClick = { cardId, txId -> nav.go(Screen.TransactionDetail.createRoute(cardId, txId)) },
+                            onAddPayment = { cardId, person -> nav.go(Screen.AddPayment.createRoute(cardId, person)) },
                         )
                     }
 

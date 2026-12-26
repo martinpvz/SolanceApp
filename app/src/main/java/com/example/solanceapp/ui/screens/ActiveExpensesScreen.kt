@@ -1,8 +1,7 @@
 package com.example.solanceapp.ui.screens
 
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.runtime.derivedStateOf
+import com.example.solanceapp.ui.components.bottomFill
 import com.example.solanceapp.ui.components.screenTone
 import com.example.solanceapp.ui.components.LocalTone
 import com.example.solanceapp.ui.components.Slab
@@ -147,14 +146,7 @@ internal fun ActiveExpensesContent(
     val pop = solBrand.pop
     // Detrás de los botones de Android está la placa que en ese momento llega hasta abajo.
     val fills = visible.associate { it.id to screenTone(cardFill(it.card)).fill }
-    val currentFills by rememberUpdatedState(fills)
-    val bottomCard by remember(list) {
-        derivedStateOf {
-            val info = list.layoutInfo
-            info.visibleItemsInfo.lastOrNull()?.takeIf { it.offset + it.size >= info.viewportEndOffset }?.contentType as? Long
-        }
-    }
-    StatusBarOver(field, currentFills[bottomCard] ?: field)
+    StatusBarOver(field, list.bottomFill(fills, field))
     CompositionLocalProvider(LocalTone provides CardTone(field, Color.White)) {
         Column(Modifier.fillMaxSize().background(field).screenInsets()) {
             SolTopBar("Todos tus gastos activos", onBack)

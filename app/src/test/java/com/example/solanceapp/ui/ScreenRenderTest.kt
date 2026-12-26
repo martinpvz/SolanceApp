@@ -827,6 +827,37 @@ class PeopleRenderTest : ScreenRenderer() {
         assertEquals("|33;Papá|35;Luis|32", vm.uiState.value.split)
     }
 
+    @Test @Config(qualifiers = TALL) fun person() {
+        val vm = com.example.solanceapp.viewmodel.PersonViewModel(household(), handle("name" to "Papá"))
+        var paid: Pair<Long, String>? = null
+        show { com.example.solanceapp.ui.screens.PersonScreen(vm, {}, { _, _ -> }, { card, name -> paid = card to name }) }; capture("person")
+        compose.onAllNodesWithText("Registrar un pago").onFirst().performClick()
+        assertEquals(1L to "Papá", paid)
+        compose.onNodeWithText("Mandar resumen").performClick(); settle()
+        @Suppress("DEPRECATION") val sent = org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+            ?.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)?.getStringExtra(android.content.Intent.EXTRA_TEXT)
+        println("RESUMEN $sent"); assertEquals(true, sent!!.startsWith("Hola, Papá."))
+    }
+
+    @Test fun personLight() {
+        val vm = com.example.solanceapp.viewmodel.PersonViewModel(household(), handle("name" to "Papá"))
+        show(dark = false) { com.example.solanceapp.ui.screens.PersonScreen(vm, {}, { _, _ -> }, { _, _ -> }) }; capture("person_light")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 1.6f) fun personLarge() {
+        val vm = com.example.solanceapp.viewmodel.PersonViewModel(household(), handle("name" to "Papá"))
+        show { com.example.solanceapp.ui.screens.PersonScreen(vm, {}, { _, _ -> }, { _, _ -> }) }; capture("person_large")
+    }
+
+    @Test fun personSettled() {
+        val vm = com.example.solanceapp.viewmodel.PersonViewModel(household(), handle("name" to "Hermana"))
+        show { com.example.solanceapp.ui.screens.PersonScreen(vm, {}, { _, _ -> }, { _, _ -> }) }; capture("person_settled")
+        compose.onNodeWithText("Están a mano").assertExists()
+    }
+
+    private fun household() = SampleData.repository(cards = SampleData.sharedCards, payments = SampleData.sharedPayments,
+        transactions = SampleData.sharedPurchases.map { when (it.id) { 1L -> it.copy(split = "Papá|1"); 2L -> it.copy(split = "|1;Papá|1"); else -> it } })
+
     @Test fun lists() {
         val vm = AllTransactionsViewModel(shared())
         show { AllTransactionsScreen(vm, {}) }; capture("people_movements")

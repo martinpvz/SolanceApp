@@ -335,7 +335,7 @@ private fun AnalysisContent(
             SectionTitle("Te deben", Modifier.padding(horizontal = 8.dp).padding(top = 18.dp))
             val top = summary.owedBy.maxOf { it.second }.coerceAtLeast(1.0)
             summary.owedBy.take(5).forEach { (name, amount) ->
-                FillPill(name, money(amount), (amount / top).toFloat(), SolSun, icon = SolIcons.User, onClick = { actions.onSearch(name) }, onClickLabel = "Ver sus compras")
+                FillPill(name, money(amount), (amount / top).toFloat(), SolSun, icon = SolIcons.User, onClick = { actions.onOpenPerson(name) }, onClickLabel = "Ver lo que debe")
             }
         }
 
@@ -484,7 +484,7 @@ private fun FutureTile(projection: Projection, onOpen: () -> Unit) {
 }
 
 /** A dónde se puede ir desde Análisis. Sin ellas (en la ventana del inicio) esos paneles no aparecen. */
-class AnalysisActions(val onOpenFuture: () -> Unit, val onSearch: (String) -> Unit, val onExport: (YearMonth) -> Unit)
+class AnalysisActions(val onOpenFuture: () -> Unit, val onSearch: (String) -> Unit, val onExport: (YearMonth) -> Unit, val onOpenPerson: (String) -> Unit = onSearch)
 
 /** "Marzo", o "Marzo 2028" si no es de este año. */
 internal fun monthTitle(month: YearMonth): String =

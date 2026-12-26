@@ -1,5 +1,12 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.8.0 (26 de diciembre, 2026)
+
+### Lo que te debe cada persona
+- Al tocar a alguien en una tarjeta o en «Te deben» de Análisis se abre su cuenta: el total de todas tus tarjetas, con sus compras por tarjeta y un acceso para registrar su pago en cada una.
+- «Mandar resumen» prepara el mensaje con sus compras y el total para enviarlo por la app que elijas. En compras a meses separa lo que toca ahora de lo que falta. No incluye la terminación de tus tarjetas y, con los montos ocultos, va sin cantidades.
+- El sol de las pantallas vacías ya no sale cortado por abajo.
+
 ## Versión 2.7.3 (26 de diciembre, 2026)
 
 ### Respaldo

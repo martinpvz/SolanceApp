@@ -623,7 +623,7 @@ fun MessageState(
         Text(title, Modifier.semantics { heading() }, color = toneInk, style = MaterialTheme.typography.displaySmall)
         Text(message, Modifier.padding(end = 24.dp), color = toneInk, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 24.sp))
         if (actionLabel != null) BigButton(actionLabel, onAction)
-        if (icon != SolIcons.Warning) Box(Modifier.fillMaxWidth().height(230.dp), contentAlignment = Alignment.TopEnd) {
+        if (icon != SolIcons.Warning) Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.TopEnd) {
             SunFace(SunMood.UP, Modifier.requiredSize(270.dp).offset(x = 46.dp, y = 14.dp).graphicsLayer { rotationZ = 9f })
         }
     }

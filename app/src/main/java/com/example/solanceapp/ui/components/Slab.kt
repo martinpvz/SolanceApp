@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.runtime.derivedStateOf
 import com.example.solanceapp.ui.theme.fadingBackground
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.solanceapp.ui.theme.AmountStyle
@@ -111,6 +112,18 @@ internal fun ColorScreen(
             content()
         }
     }
+}
+
+/** El color de la placa que llega hasta abajo, según el `contentType` de sus renglones; [field] si ninguna. */
+@Composable
+internal fun LazyListState.bottomFill(fills: Map<Long, Color>, field: Color): Color {
+    val card by remember(this) {
+        derivedStateOf {
+            val info = layoutInfo
+            info.visibleItemsInfo.lastOrNull()?.takeIf { it.offset + it.size >= info.viewportEndOffset }?.contentType as? Long
+        }
+    }
+    return fills[card] ?: field
 }
 
 /** Placa a todo lo ancho. Se dibuja sobre [under], el color de la placa que cubre. */
