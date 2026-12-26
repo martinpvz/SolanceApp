@@ -31,6 +31,7 @@ import com.example.solanceapp.ui.components.SolIcons
 import com.example.solanceapp.ui.components.categoryVivid
 import com.example.solanceapp.ui.components.categoryIcon
 import com.example.solanceapp.utils.BudgetStatus
+import com.example.solanceapp.utils.DetectedCardMatcher
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.MoneyMath
 import com.example.solanceapp.utils.PriceRise
@@ -59,7 +60,10 @@ class PurchaseNotifier @Inject constructor(
         silent: Boolean = false,
     ): Notification {
         val amount = amount(purchase.amount, purchase.currencyCode)
+        // Con una adicional: su terminación y quién la trae.
+        val holder = DetectedCardMatcher.holder(card, purchase.cardLastDigits)
         val cardLine = when {
+            card != null && holder != null -> "${card.cardNickname} ··${purchase.cardLastDigits} · $holder"
             card != null -> "${card.cardNickname} ··${card.lastFourDigits}"
             purchase.cardLastDigits != null -> "${purchase.bankName} ··${purchase.cardLastDigits}"
             else -> purchase.bankName

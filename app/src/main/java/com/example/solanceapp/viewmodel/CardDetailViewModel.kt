@@ -3,7 +3,10 @@ package com.example.solanceapp.viewmodel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.solanceapp.data.model.AdditionalCard
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.utils.CardPerson
+import com.example.solanceapp.utils.SharedPurchases
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.repository.FinanceRepository
@@ -75,6 +78,8 @@ data class CardDetailUiState(
     val waiver: WaiverProgress? = null,
     val nextFee: LocalDate? = null,
     val duplicates: Set<Long> = emptySet(),
+    /** Quién debe qué, tú primero. Vacío si la tarjeta es solo tuya. */
+    val people: List<CardPerson> = emptyList(),
     val currentPeriodBalance: Double = 0.0,
     val statementIsClosed: Boolean = false,
     val statementClosingBalance: Double = 0.0,
@@ -96,7 +101,9 @@ data class TransactionWithPayments(
     val generalPaid: Double,
     val remainingAmount: Double,
     val paidInstallments: Int,
-    val payments: List<Payment>
+    val payments: List<Payment>,
+    /** Lo que otros todavía no ponen. */
+    val owed: Double = 0.0,
 )
 
 @HiltViewModel
@@ -178,6 +185,7 @@ class CardDetailViewModel @Inject constructor(
                     remainingAmount = allocation.remainingAmount,
                     paidInstallments = InstallmentManager.fullyPaidMonths(transaction, allocation.totalPaid, allocation.refunded),
                     payments = paymentsByTransaction[transaction.id]?.sortedByDescending { it.date }.orEmpty(),
+                    owed = allocation.owedByOthers,
                 )
             },
             outstandingBalance = financials.currentBalance,
@@ -195,6 +203,7 @@ class CardDetailViewModel @Inject constructor(
             waiver = FeeWaiver.progress(card, transactions, payments),
             nextFee = FeeWaiver.nextFee(card),
             duplicates = DuplicateCharges.find(transactions, payments).keys,
+            people = SharedPurchases.onCard(card, transactions, allocations),
             currentPeriodBalance = statement.amountToAvoidInterest,
             statementIsClosed = statement.isClosed,
             statementClosingBalance = statement.closingBalance,
@@ -224,6 +233,22 @@ class CardDetailViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(isDeleting = false, error = "Error al eliminar tarjeta: ${e.message}")
                 }
+            }
+        }
+    }
+
+    fun saveAdditional(previous: AdditionalCard?, additional: AdditionalCard) = change { repository.saveAdditional(cardId, previous, additional) }
+
+    fun deleteAdditional(additional: AdditionalCard) = change { repository.deleteAdditional(cardId, additional) }
+
+    private fun change(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message ?: "No se pudo guardar el cambio") }
             }
         }
     }

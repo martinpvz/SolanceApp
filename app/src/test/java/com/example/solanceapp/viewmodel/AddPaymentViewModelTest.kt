@@ -159,4 +159,55 @@ class AddPaymentViewModelTest {
         assertFalse(vm.uiState.value.isSaved)
         org.junit.Assert.assertEquals("500", vm.uiState.value.amount)
     }
+
+    // --- Compras repartidas
+
+    private fun shared(purchase: Transaction, payments: List<com.example.solanceapp.data.model.Payment> = emptyList(), person: String = "Papá"): AddPaymentViewModel {
+        every { repository.getCardById(1) } returns flowOf(card)
+        every { repository.getTransactionById(1) } returns flowOf(purchase)
+        every { repository.getTransactionsByCard(1) } returns flowOf(listOf(purchase))
+        every { repository.getPaymentsByCard(1) } returns flowOf(payments)
+        coEvery { repository.calculateCardFinancialSnapshot(1, any()) } returns mockk<CardFinancialSnapshot>(relaxed = true)
+        coEvery { repository.savePaymentAtomic(any()) } returns 5L
+        return AddPaymentViewModel(repository, SavedStateHandle(mapOf("cardId" to 1L, "transactionId" to 1L, "person" to person)))
+            .also { dispatcher.scheduler.advanceUntilIdle() }
+    }
+    private val yesterday = System.currentTimeMillis() - 86_400_000L
+
+    @Test fun `someone's part is paid to the card in their name`() = runTest {
+        val vm = shared(Transaction(id = 1, cardId = 1, description = "Súper", amount = 2_000.0, date = yesterday, split = "|1;Papá|1"))
+        assertEquals(listOf("", "Papá"), vm.uiState.value.payers)
+        assertEquals(1_000.0, vm.uiState.value.personOwes, 0.0)
+        assertFalse(vm.uiState.value.toMe)
+        vm.updateAmount("500"); vm.savePayment(); dispatcher.scheduler.advanceUntilIdle()
+        coVerify { repository.savePaymentAtomic(match { it.person == "Papá" && it.amount == 500.0 && it.transactionId == 1L }) }
+    }
+
+    @Test fun `if you already paid it the money comes to you and never more than owed`() = runTest {
+        coEvery { repository.receiveFrom(any(), any(), any(), any(), any()) } returns mapOf(1L to "|1;Papá|1")
+        val vm = shared(Transaction(id = 1, cardId = 1, description = "Súper", amount = 2_000.0, date = yesterday, split = "|1;Papá|1"),
+            listOf(com.example.solanceapp.data.model.Payment(1, 1, 1, 2_000.0, yesterday)))
+        org.junit.Assert.assertTrue(vm.uiState.value.toMe)
+        vm.updateAmount("1500"); vm.savePayment()
+        assertEquals("Papá solo debe ${'$'}1,000.00", vm.uiState.value.error)
+        vm.clearError(); vm.updateAmount("1000"); vm.savePayment(); dispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 0) { repository.savePaymentAtomic(any()) }
+        coVerify { repository.receiveFrom("Papá", 1, 1, 1_000.0, any()) }
+        vm.undoPayment(); dispatcher.scheduler.advanceUntilIdle()
+        coVerify { repository.restoreSplits(mapOf(1L to "|1;Papá|1")) }
+    }
+
+    @Test fun `in a purchase in months each one is offered their own month`() = runTest {
+        val vm = shared(Transaction(id = 1, cardId = 1, description = "Laptop", amount = 12_000.0, date = yesterday, isInstallment = true, installmentMonths = 12, split = "|3;Papá|1"))
+        assertEquals("250.00", vm.uiState.value.amount)
+        vm.setPaymentMode(PaymentMode.PREPAY_MONTHS, 3)
+        assertEquals("750.00", vm.uiState.value.amount)
+        vm.selectPerson("")
+        assertEquals("750.00" to PaymentMode.CURRENT_MONTH, vm.uiState.value.amount to vm.uiState.value.paymentMode)
+        assertEquals(9_000.0, vm.uiState.value.personOwes, 0.0)
+        vm.selectKind(com.example.solanceapp.data.model.PaymentKind.REFUND)
+        assertEquals("12000.00", vm.uiState.value.amount)
+        vm.savePayment(); dispatcher.scheduler.advanceUntilIdle()
+        coVerify { repository.savePaymentAtomic(match { it.person == null }) }
+    }
 }

@@ -4,6 +4,7 @@ import com.example.solanceapp.ui.components.AmountScreen
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
@@ -25,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.data.model.PaymentKind
+import com.example.solanceapp.data.model.Split
 import com.example.solanceapp.ui.components.CategoryField
 import com.example.solanceapp.ui.components.CardChips
 import com.example.solanceapp.ui.components.SegmentedControl
@@ -66,15 +68,18 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isEdit = viewModel.isEdit
     val refund = state.isRefund
+    val other = state.byOther
     val pending = when {
         refund -> if (state.isTransactionPayment) state.refundable else 0.0
-        state.isTransactionPayment -> state.transactionRemaining
-        else -> state.cardOutstandingBalance
+        other -> state.personOwes
+        else -> state.cardPending
     }
+    // De una compra repartida, lo tuyo no es todo lo que falta.
+    val mine = if (!refund && !other && state.isTransactionPayment && state.payers.isNotEmpty()) state.personOwes else null
     // Se decide antes de guardar: después el saldo ya bajó.
     var finished by rememberSaveable { mutableStateOf(false) }
     val paying = MoneyMath.toMinor(state.amount.toDoubleOrNull() ?: 0.0)
-    val covers = !isEdit && !refund && pending > 0 && paying >= MoneyMath.toMinor(pending)
+    val covers = !isEdit && !refund && !state.toMe && state.cardPending > 0 && paying >= MoneyMath.toMinor(state.cardPending)
     if (!state.isSaved) SideEffect { finished = covers }
     val gutter = Modifier.padding(horizontal = 16.dp)
     val chips = PaddingValues(horizontal = 16.dp)
@@ -86,6 +91,7 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
     Box(Modifier.fillMaxSize()) {
         AmountScreen(
             when {
+                other -> "Pago de ${state.person}"
                 state.kind == PaymentKind.PAYMENT -> if (isEdit) "Editar pago" else if (card != null) "Pagar ${card.cardNickname}" else "Nuevo pago"
                 isEdit -> "Editar ${state.kind.label.lowercase()}"
                 else -> "Nueva ${state.kind.label.lowercase()}"
@@ -94,6 +100,8 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
                 state.availableCards.isNotEmpty() && state.selectedCardId == null -> if (refund) "Elige a qué tarjeta llegó" else "Elige la tarjeta que pagaste"
                 refund && state.isTransactionPayment -> if (pending > 0) "Te pueden devolver hasta ${money(pending)}" else "Ya se devolvió completa"
                 refund -> "Baja lo que debes y lo que gastaste"
+                other -> if (pending > 0) "Debe ${money(pending)}" else "Ya puso su parte"
+                mine != null && pending > 0 -> if (mine > 0) "Te tocan ${money(mine)} de ${money(pending)}" else "Ya pagaste lo tuyo. Faltan ${money(pending)}"
                 pending > 0 -> "Debes ${money(pending)}"
                 else -> "Sin saldo pendiente"
             },
@@ -107,14 +115,26 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
         ) {
                 SegmentedControl(PaymentKind.entries, state.kind, viewModel::selectKind, { it.label }, gutter)
                 if (state.availableCards.isNotEmpty()) CardChips(state.availableCards, state.selectedCardId, viewModel::selectCard)
+                if (!refund && state.payers.isNotEmpty()) {
+                    Eyebrow("¿Quién paga?", gutter, tone.ink)
+                    LazyRow(contentPadding = chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(state.payers) { name -> SolChip(name.ifEmpty { "Tú" }, Split.same(name, state.person), { viewModel.selectPerson(name) }) }
+                    }
+                }
+                if (other && !isEdit) SegmentedControl(listOf(false, true), state.toMe, viewModel::setToMe, { if (it) "Me lo dio a mí" else "A la tarjeta" }, gutter)
                 if (pending > 0) {
                     val total = MoneyMath.toMinor(pending)
-                    val due = MoneyMath.toMinor(state.statementDue)
+                    val due = MoneyMath.toMinor(if (other) state.personDue else state.statementDue)
                     // Lo del corte solo tiene sentido al pagar la tarjeta y si no es ya todo lo que se debe.
                     // La mitad de un centavo no se puede pagar.
-                    val first = if (!refund && !state.isTransactionPayment && due in 1 until total) "Lo que vence" to due else ("La mitad" to total / 2).takeIf { it.second > 0 }
+                    val ownPart = MoneyMath.toMinor(mine ?: 0.0)
+                    val first = when {
+                        !refund && !state.isTransactionPayment && due in 1 until total -> "Lo que vence" to due
+                        ownPart in 1 until total -> "Tu parte" to ownPart
+                        else -> ("La mitad" to total / 2).takeIf { it.second > 0 }
+                    }
                     Row(gutter.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOfNotNull(first, "Todo" to total).forEach { (label, value) ->
+                        listOfNotNull(first, (if (other && state.isTransactionPayment && !state.isInstallmentTransaction) "Su parte" else "Todo") to total).forEach { (label, value) ->
                             // Se comparan centavos: "500" y "500.00" son lo mismo.
                             AmountOption(label, MoneyMath.fromMinor(value), paying > 0 && paying == value, tone, Modifier.weight(1f).fillMaxHeight()) {
                                 viewModel.updateAmount(MoneyMath.formatEditable(MoneyMath.fromMinor(value)))
@@ -140,12 +160,13 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
                 }
                 DateField(state.paymentDate, viewModel::updatePaymentDate, gutter, label = if (refund) "Fecha" else "Fecha del pago")
                 if (refund && !state.isTransactionPayment) CategoryField(state.category, viewModel::updateCategory, gutter)
-                SolField(state.notes, viewModel::updateNotes, "Notas (opcional)", gutter,
+                // Lo que te dan a ti se anota en la compra, que ya tiene sus notas.
+                if (!state.toMe) SolField(state.notes, viewModel::updateNotes, "Notas (opcional)", gutter,
                     icon = SolIcons.Note, imeAction = ImeAction.Done)
         }
         if (state.isSaved && finished) Celebration(
             if (state.isTransactionPayment) "¡Pagada!" else "¡En ceros!",
-            "Pagaste ${money(state.amount.toDoubleOrNull() ?: 0.0)} y ${if (state.isTransactionPayment) "ya no debes nada de ${state.transactionDescription}" else "${card?.cardNickname ?: "tu tarjeta"} quedó sin deuda"}.",
+            "${if (other) "${state.person} pagó" else "Pagaste"} ${money(state.amount.toDoubleOrNull() ?: 0.0)} y ${if (state.isTransactionPayment) "ya no debes nada de ${state.transactionDescription}" else "${card?.cardNickname ?: "tu tarjeta"} quedó sin deuda"}.",
             tone, onNavigateBack, viewModel::undoPayment.takeIf { state.canUndo },
         ) else SavedOverlay(state.isSaved, onNavigateBack)
     }

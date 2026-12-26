@@ -46,11 +46,13 @@ sealed class Screen(val route: String) {
     object EditTransaction : Screen("edit_transaction/{cardId}/{transactionId}") {
         fun createRoute(cardId: Long, transactionId: Long) = "edit_transaction/$cardId/$transactionId"
     }
-    object AddPayment : Screen("add_payment/{cardId}") {
-        fun createRoute(cardId: Long) = "add_payment/$cardId"
+    object AddPayment : Screen("add_payment/{cardId}?person={person}") {
+        fun createRoute(cardId: Long, person: String = "") = "add_payment/$cardId?person=${Uri.encode(person)}"
     }
-    object AddPaymentForTransaction : Screen("add_payment_transaction/{cardId}/{transactionId}?refund={refund}") {
-        fun createRoute(cardId: Long, transactionId: Long, refund: Boolean = false) = "add_payment_transaction/$cardId/$transactionId?refund=$refund"
+    object AddPaymentForTransaction : Screen("add_payment_transaction/{cardId}/{transactionId}?refund={refund}&person={person}") {
+        /** Con [person] se abre como pago de esa persona. */
+        fun createRoute(cardId: Long, transactionId: Long, refund: Boolean = false, person: String = "") =
+            "add_payment_transaction/$cardId/$transactionId?refund=$refund&person=${Uri.encode(person)}"
     }
     object EditPayment : Screen("edit_payment/{cardId}/{paymentId}") {
         fun createRoute(cardId: Long, paymentId: Long) = "edit_payment/$cardId/$paymentId"

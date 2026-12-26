@@ -15,6 +15,12 @@ import com.example.solanceapp.data.model.CategoryBudget
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.StatementCheck
 import com.example.solanceapp.data.model.Tags
+import com.example.solanceapp.data.model.AdditionalCard
+import com.example.solanceapp.data.model.Additionals
+import com.example.solanceapp.utils.FormatUtils
+import com.example.solanceapp.data.model.Receipt
+import com.example.solanceapp.data.model.Split
+import com.example.solanceapp.utils.SharedPurchases
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.model.UserProfile
 import com.example.solanceapp.data.model.InstallmentPayment
@@ -229,6 +235,73 @@ class FinanceRepository(
         SettledExpense(savePaymentAtomic(payment), transaction, remaining)
     }
 
+    /**
+     * Alguien te dio dinero a ti: baja lo que esa persona debe, no el saldo de la tarjeta. Sin [transactionId]
+     * se reparte entre sus compras de la tarjeta, primero lo que ya vence. Devuelve cómo estaban, para deshacerlo.
+     */
+    suspend fun receiveFrom(person: String, cardId: Long, transactionId: Long?, amount: Double, date: Long): Map<Long, String> = database.withTransaction {
+        val card = requireNotNull(creditCardDao.getCardByIdOnce(cardId)) { "Tarjeta no encontrada" }
+        val now = System.currentTimeMillis()
+        val transactions = transactionDao.getTransactionsByCardOnce(cardId)
+        val allocations = PaymentAllocationCalculator.allocate(transactions, paymentDao.getPaymentsByCardOnce(cardId), now)
+        // Cada compra con lo que ya vence y lo que falta en total.
+        val pending = transactions.filter { (transactionId == null && it.date <= now) || it.id == transactionId }.sortedWith(compareBy({ it.date }, { it.id })).mapNotNull { purchase ->
+            val allocation = allocations.getValue(purchase.id)
+            val balance = allocation.people.firstOrNull { !it.isYou && Split.same(it.name, person) }?.takeUnless { it.settled } ?: return@mapNotNull null
+            val due = if (purchase.isInstallment) SharedPurchases.plan(purchase, balance, allocation.refunded, SharedPurchases.billedMonths(purchase, card, now)).dueNow else balance.owes
+            Triple(purchase, MoneyMath.toMinor(due), MoneyMath.toMinor(balance.owes))
+        }
+        var left = MoneyMath.toMinor(amount)
+        require(left > 0L) { "El pago debe ser mayor a cero" }
+        require(left <= pending.sumOf { it.third }) { "$person solo debe ${FormatUtils.formatCurrency(MoneyMath.fromMinor(pending.sumOf { it.third }))}" }
+        val taken = LongArray(pending.size)
+        listOf<(Triple<Transaction, Long, Long>) -> Long>({ it.second }, { it.third }).forEach { limit ->
+            pending.forEachIndexed { index, item -> minOf(left, limit(item) - taken[index]).takeIf { it > 0L }?.let { taken[index] += it; left -= it } }
+        }
+        pending.mapIndexedNotNull { index, (purchase) ->
+            if (taken[index] <= 0L) return@mapIndexedNotNull null
+            transactionDao.updateTransaction(purchase.copy(split = Split.format(Split.parse(purchase.split).map {
+                if (!it.isYou && Split.same(it.name, person)) it.copy(receipts = it.receipts + Receipt(taken[index], date)) else it
+            })))
+            purchase.id to purchase.split
+        }.toMap()
+    }
+
+    /** Regresa los repartos a como estaban. */
+    suspend fun restoreSplits(previous: Map<Long, String>) = database.withTransaction {
+        previous.forEach { (id, split) -> transactionDao.getTransactionByIdOnce(id)?.let { transactionDao.updateTransaction(it.copy(split = split)) } }
+    }
+
+    /** Agrega o corrige una tarjeta adicional. Si cambia el nombre, cambia también en sus compras y pagos. */
+    suspend fun saveAdditional(cardId: Long, previous: AdditionalCard?, additional: AdditionalCard) = database.withTransaction {
+        val name = Split.cleanName(additional.name)
+        val card = requireNotNull(creditCardDao.getCardByIdOnce(cardId)) { "Tarjeta no encontrada" }
+        require(name.isNotEmpty()) { "Escribe de quién es" }
+        require(additional.digits.length == 4 && additional.digits.all(Char::isDigit)) { "Escribe los últimos 4 dígitos" }
+        val rest = card.additionalCards.filter { it != previous }
+        require(additional.digits != card.lastFourDigits && rest.none { it.digits == additional.digits }) { "Esa terminación ya está en esta tarjeta" }
+        creditCardDao.updateCard(normalizeCard(card.copy(additionals = Additionals.format(rest + additional.copy(name = name)))))
+        if (previous != null && previous.name != name) renamePerson(previous.name, name)
+    }
+
+    suspend fun deleteAdditional(cardId: Long, additional: AdditionalCard) = database.withTransaction {
+        creditCardDao.getCardByIdOnce(cardId)?.let { creditCardDao.updateCard(normalizeCard(it.copy(additionals = Additionals.format(it.additionalCards - additional)))) }
+        Unit
+    }
+
+    private suspend fun renamePerson(from: String, to: String) {
+        creditCardDao.getAllCardsOnce().forEach { card ->
+            val additionals = Additionals.format(card.additionalCards.map { if (Split.same(it.name, from)) it.copy(name = to) else it })
+            if (additionals != card.additionals) creditCardDao.updateCard(card.copy(additionals = additionals))
+            transactionDao.getTransactionsByCardOnce(card.id).forEach { purchase ->
+                val split = Split.rename(purchase.split, from, to)
+                if (split != purchase.split) transactionDao.updateTransaction(purchase.copy(split = split))
+            }
+            paymentDao.getPaymentsByCardOnce(card.id).filter { it.person != null && Split.same(it.person, from) }
+                .forEach { paymentDao.updatePayment(it.copy(person = to)) }
+        }
+    }
+
     /** Quita ese pago y devuelve la marca de "Apartada" que tenía la compra. */
     suspend fun undoSettle(settled: SettledExpense) = database.withTransaction {
         deletePaymentAndReconcile(settled.paymentId)
@@ -414,6 +487,7 @@ class FinanceRepository(
             waiverSpend = if (fee > 0) goal else 0.0,
             annualFeeMonth = card.annualFeeMonth.takeIf { fee > 0 }, waiverPeriod = card.waiverPeriod.takeIf { fee > 0 && goal > 0 },
             cashback = Cashback.format(Cashback.parse(card.cashback)),
+            additionals = Additionals.format(card.additionalCards.filter { it.digits != card.lastFourDigits }),
         )
     }
 
@@ -438,7 +512,7 @@ class FinanceRepository(
             notes = transaction.notes.trim(),
             amount = amount,
             tags = Tags.join(transaction.tagList),
-            reimbursedAt = transaction.reimbursedAt.takeIf { transaction.reimbursable },
+            split = Split.normalize(transaction.split),
             installmentMonthlyAmount = if (transaction.isInstallment) {
                 MoneyMath.installmentAmount(amount, transaction.installmentMonths, 1)
             } else {
@@ -453,7 +527,8 @@ class FinanceRepository(
     private fun normalizePayment(payment: Payment): Payment {
         val amount = MoneyMath.requireValidMajor(payment.amount)
         require(amount > 0.0) { "El pago debe ser mayor a cero" }
-        return payment.copy(amount = amount, notes = payment.notes.trim(), category = payment.category.takeUnless { payment.isPayment })
+        return payment.copy(amount = amount, notes = payment.notes.trim(), category = payment.category.takeUnless { payment.isPayment },
+            person = payment.person?.takeIf { payment.isPayment }?.let(Split::cleanName)?.takeIf { it.isNotEmpty() })
     }
 
     private fun normalizeProfile(profile: UserProfile): UserProfile {

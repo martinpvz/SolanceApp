@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.Split
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.utils.ForeignCurrency
@@ -29,6 +30,8 @@ class MonthlyReport private constructor(
     data class Row(
         val date: String, val type: String, val concept: String, val category: String, val card: String, val amount: Double,
         val months: Int = 0, val original: String = "", val tags: String = "", val notes: String = "",
+        /** De quién es la compra o quién hizo el pago; vacío si eres tú. */
+        val person: String = "",
     )
 
     val title: String get() = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", FormatUtils.mexicanLocale)).replaceFirstChar(Char::titlecase)
@@ -36,10 +39,10 @@ class MonthlyReport private constructor(
     fun csv(): String = buildString {
         // La marca inicial hace que Excel respete los acentos.
         append('\uFEFF')
-        append("Fecha,Tipo,Concepto,Categoría,Tarjeta,Importe MXN,Meses,Importe original,Etiquetas,Notas\r\n")
+        append("Fecha,Tipo,Concepto,Categoría,Tarjeta,Importe MXN,Meses,Importe original,Etiquetas,Notas,De quién\r\n")
         rows.forEach { row ->
             append(listOf(row.date, row.type, text(row.concept), text(row.category), text(row.card), MoneyMath.formatInput(row.amount),
-                if (row.months > 0) row.months.toString() else "", text(row.original), text(row.tags), text(row.notes)).joinToString(",")).append("\r\n")
+                if (row.months > 0) row.months.toString() else "", text(row.original), text(row.tags), text(row.notes), text(row.person)).joinToString(",")).append("\r\n")
         }
     }
 
@@ -113,7 +116,7 @@ class MonthlyReport private constructor(
                 // La tarjeta usa lo que deje libre el importe.
                 left(row.card, MARGIN + 300f, end - paint.measureText(amount) - 10f - (MARGIN + 300f), soft)
                 y += 11f
-                left(listOf(row.type, row.category, if (row.months > 0) "${row.months} meses" else "", row.original, row.tags).filter { it.isNotBlank() }.joinToString(" · "),
+                left(listOf(row.type, row.category, if (row.months > 0) "${row.months} meses" else "", row.original, row.tags, row.person).filter { it.isNotBlank() }.joinToString(" · "),
                     MARGIN + 64f, 400f, soft)
                 page.drawLine(MARGIN, y + 5f, end, y + 5f, rule); y += 3f
             }
@@ -146,12 +149,12 @@ class MonthlyReport private constructor(
             val purchases = bought.map {
                 it.date to Row(day(it.date).toString(), "Compra", it.description, it.category, names[it.cardId].orEmpty(), it.amount, it.installmentMonths,
                     it.originalCurrency?.let { code -> it.originalAmount?.let { amount -> ForeignCurrency.format(amount, code) } }.orEmpty(),
-                    it.tagList.joinToString(" ") { tag -> "#$tag" }, it.notes)
+                    it.tagList.joinToString(" ") { tag -> "#$tag" }, it.notes, Split.describe(it.split))
             }
             val credits = received.map {
                 val purchase = it.transactionId?.let(byId::get)
                 it.date to Row(day(it.date).toString(), it.kind.label, purchase?.description ?: if (it.isPayment) "Pago a la tarjeta" else it.kind.label,
-                    if (it.isPayment) "" else purchase?.category ?: it.category.orEmpty(), names[it.cardId].orEmpty(), -it.amount, notes = it.notes)
+                    if (it.isPayment) "" else purchase?.category ?: it.category.orEmpty(), names[it.cardId].orEmpty(), -it.amount, notes = it.notes, person = it.person.orEmpty())
             }
             return MonthlyReport(
                 month, (purchases + credits).sortedBy { it.first }.map { it.second },

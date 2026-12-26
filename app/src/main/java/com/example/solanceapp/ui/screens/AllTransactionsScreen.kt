@@ -1,11 +1,13 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.PersonMark
 import com.example.solanceapp.ui.components.NetworkMark
 import androidx.compose.ui.semantics.Role
 import com.example.solanceapp.ui.components.merchantIcon
 import com.example.solanceapp.ui.theme.shrinkToFit
 import com.example.solanceapp.ui.theme.SolMotion
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.Split
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
@@ -239,6 +241,7 @@ private fun TransactionList(state: AllTransactionsUiState, tab: Boolean, onClick
                             isPaid = item.allocation.remainingAmount <= 0.0,
                             isReserved = tx.markedAsPaid && item.allocation.remainingAmount > 0.0,
                             duplicate = tx.id in state.duplicates,
+                            split = tx.split, owed = item.allocation.owedByOthers,
                             modifier = actions,
                             onClick = { onClick(item.card.id, tx.id) },
                         )
@@ -343,7 +346,14 @@ private fun PurchaseTile(item: TransactionWithCard, turn: Int, perRow: Int, modi
             Column(Modifier.weight(1f)) {
                 Text(tx.description, color = base.ink, style = MaterialTheme.typography.titleMedium.copy(fontSize = if (small) 14.sp else 17.sp),
                     maxLines = if (small) 1 else 2, overflow = TextOverflow.Ellipsis)
-                NetworkMark(item.card.cardType, if (small) 10.sp else 12.sp, base.ink, Modifier.padding(top = 5.dp))
+                Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NetworkMark(item.card.cardType, if (small) 10.sp else 12.sp, base.ink)
+                    val whose = remember(tx.split) { Split.label(tx.split) }
+                    if (whose != null) {
+                        PersonMark(tx.split, if (small) 16.dp else 18.dp, base.ink, fill, Modifier.semantics { if (small) contentDescription = whose })
+                        if (!small) Text(whose, color = base.ink, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
             if (!small) Icon(merchantIcon(tx.description, tx.category), null, Modifier.size(if (perRow == 1) 34.dp else 28.dp), tint = base.ink)
         }

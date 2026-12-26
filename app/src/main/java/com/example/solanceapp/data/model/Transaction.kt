@@ -46,14 +46,16 @@ data class Transaction(
     val originalCurrency: String? = null,
     /** Etiquetas separadas por espacios, sin "#". Ver [tagList]. */
     @ColumnInfo(defaultValue = "") val tags: String = "",
-    /** Alguien te la va a reembolsar. Mientras [reimbursedAt] sea nulo, está por cobrar. */
+    /** Hasta la 2.5 marcaban lo que alguien te iba a pagar. Ahora eso vive en [split]; solo se leen de respaldos viejos. */
     @ColumnInfo(defaultValue = "0") val reimbursable: Boolean = false,
     val reimbursedAt: Long? = null,
     /** Ya se revisó que no es un cargo repetido. */
     @ColumnInfo(defaultValue = "0") val duplicateReviewed: Boolean = false,
+    /** De quién es, ver [Split]. Vacío = toda tuya. */
+    @ColumnInfo(defaultValue = "") val split: String = "",
 ) {
     val tagList: List<String> get() = Tags.parse(tags)
-    val isReceivable: Boolean get() = reimbursable && reimbursedAt == null
+    val isShared: Boolean get() = split.isNotEmpty()
 }
 
 /** "Viaje Oaxaca, #trabajo" se guarda como "viaje-oaxaca trabajo". */

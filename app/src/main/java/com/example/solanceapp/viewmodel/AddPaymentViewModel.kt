@@ -3,6 +3,9 @@ package com.example.solanceapp.viewmodel
 import com.example.solanceapp.data.repository.SettledExpense
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.PaymentKind
+import com.example.solanceapp.data.model.Split
+import com.example.solanceapp.utils.CardPerson
+import com.example.solanceapp.utils.SharedPurchases
 import com.example.solanceapp.utils.FormatUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -71,7 +74,20 @@ data class AddPaymentUiState(
     val statementDue: Double = 0.0,
     /** El pago recién guardado todavía se puede quitar. */
     val canUndo: Boolean = false,
+    /** Quiénes pueden pagar; sin nombre eres tú. Vacío si nada de esto se comparte. */
+    val payers: List<String> = emptyList(),
+    /** Quién paga. Vacío eres tú. */
+    val person: String = "",
+    /** Lo que le falta a quien paga, de esta compra o de toda la tarjeta. */
+    val personOwes: Double = 0.0,
+    /** De eso, lo que ya vence en este corte. Solo al pagar la tarjeta. */
+    val personDue: Double = 0.0,
+    /** Te dio el dinero a ti: baja lo que te debe, no el saldo de la tarjeta. */
+    val toMe: Boolean = false,
 ) {
+    val byOther: Boolean get() = person.isNotEmpty() && !isRefund
+    /** Lo máximo que baja el saldo con este pago. */
+    val cardPending: Double get() = if (isTransactionPayment) transactionRemaining else cardOutstandingBalance
     val refundable: Double get() = MoneyMath.normalize(transactionAmount - transactionRefunded).coerceAtLeast(0.0)
     val isRefund: Boolean get() = kind != PaymentKind.PAYMENT
 }
@@ -91,11 +107,17 @@ class AddPaymentViewModel @Inject constructor(
     private var cardId: Long = savedStateHandle.get<Long>("cardId") ?: 0L
     private var balancesJob: Job? = null
     private var cardJob: Job? = null
+    /** Lo último que se leyó: al cambiar quién paga se vuelve a calcular con lo mismo. */
+    private var purchaseData: (() -> Unit)? = null
+    private var cardData: (() -> Unit)? = null
+    /** Mientras no se elija a mano, se propone según lo que falte en la tarjeta. */
+    private var choseReceiver = false
     private val routeTransactionId: Long? = savedStateHandle.get<Long>("transactionId")
     private val routePaymentId: Long? = savedStateHandle.get<Long>("paymentId")
 
     private val _uiState = MutableStateFlow(AddPaymentUiState(
         kind = if (savedStateHandle.get<Boolean>("refund") == true) PaymentKind.REFUND else PaymentKind.PAYMENT,
+        person = savedStateHandle.get<String>("person").orEmpty(),
     ))
     val uiState: StateFlow<AddPaymentUiState> = _uiState.asStateFlow()
     val isEdit: Boolean = routePaymentId != null
@@ -130,7 +152,8 @@ class AddPaymentViewModel @Inject constructor(
         // Lo escrito antes de elegir la primera sí se conserva.
         val firstChoice = cardId <= 0L
         cardId = card.id
-        _uiState.update { it.copy(selectedCardId = card.id, amount = if (firstChoice) it.amount else "") }
+        choseReceiver = false
+        _uiState.update { it.copy(selectedCardId = card.id, amount = if (firstChoice) it.amount else "", payers = emptyList(), person = "", toMe = false) }
         loadCard()
         observeBalances()
     }
@@ -154,11 +177,17 @@ class AddPaymentViewModel @Inject constructor(
             combine(
                 repository.getTransactionsByCard(cardId),
                 repository.getPaymentsByCard(cardId),
-            ) { _, _ -> repository.calculateCardFinancialSnapshot(cardId) }
+                repository.getCardById(cardId),
+            ) { transactions, payments, card ->
+                val others = payments.filter { it.id != _uiState.value.paymentId }
+                val people = card?.let { SharedPurchases.onCard(it, transactions, PaymentAllocationCalculator.allocate(transactions, others)) }.orEmpty()
+                repository.calculateCardFinancialSnapshot(cardId) to people
+            }
                 // Por ejemplo, si la tarjeta se borró mientras se calculaba.
                 .catch { error -> _uiState.update { it.copy(error = error.message ?: "No se pudo calcular el saldo") } }
-                .collect { financials ->
+                .collect { (financials, people) ->
                     applyFinancials(financials)
+                    if (routeTransactionId == null) cardData = { applyPeople(people) }.also { it() }
                 }
         }
     }
@@ -182,17 +211,55 @@ class AddPaymentViewModel @Inject constructor(
         }
     }
 
+    /** Quién puede pagar la tarjeta y lo que debe de ella. */
+    private fun applyPeople(people: List<CardPerson>) = _uiState.update { state ->
+        if (state.isLoading || state.isSaved || state.isTransactionPayment) return@update state
+        val person = people.firstOrNull { Split.same(it.name, state.person) }
+        state.copy(
+            payers = payers(people.map { it.name }, state.person), personOwes = person?.owes ?: 0.0, personDue = person?.dueNow ?: 0.0,
+        ).withReceiver()
+    }
+
+    private fun payers(names: List<String>, chosen: String): List<String> =
+        (listOf("") + names + chosen).distinctBy { it.lowercase() }.takeIf { it.size > 1 }.orEmpty()
+
+    /** Si en la tarjeta ya no se debe tanto, es que tú ya lo pagaste: lo normal es que te lo dé a ti. */
+    private fun AddPaymentUiState.withReceiver(): AddPaymentUiState = copy(toMe = when {
+        !byOther || paymentId != null -> false
+        choseReceiver -> toMe
+        else -> MoneyMath.toMinor(personOwes) > MoneyMath.toMinor(cardPending)
+    })
+
+    fun selectPerson(name: String) {
+        val state = _uiState.value
+        if (state.isLoading || state.isSaved || state.person == name) return
+        choseReceiver = false
+        // El importe se elige viendo lo que debe esa persona.
+        _uiState.update { it.copy(person = name, amount = if (it.paymentId != null) it.amount else "", customAmount = "", paymentMode = PaymentMode.CURRENT_MONTH, prepayMonths = 1) }
+        (if (state.isTransactionPayment) purchaseData else cardData)?.invoke()
+        _uiState.update { if (it.paymentId == null && it.isInstallmentTransaction) it.copy(amount = formatInputAmount(it.installmentMonthlyAmount)) else it }
+    }
+
+    fun setToMe(value: Boolean) {
+        choseReceiver = true
+        _uiState.update { if (it.isLoading || it.isSaved || !it.byOther) it else it.copy(toMe = value) }
+    }
+
     private fun observeTransaction(transactionId: Long) {
         viewModelScope.launch {
             combine(
                 repository.getTransactionById(transactionId),
                 repository.getTransactionsByCard(cardId),
                 repository.getPaymentsByCard(cardId),
-            ) { transaction, transactions, payments -> Triple(transaction, transactions, payments) }
+                repository.getCardById(cardId),
+            ) { transaction, transactions, payments, card ->
+                transaction?.let { { updateTransactionState(it, transactions, payments, card) } }
+            }
                 .catch { error -> _uiState.update { it.copy(error = error.message ?: "No se pudo cargar la compra") } }
-                .collect { (transaction, transactions, payments) ->
-                    if (transaction != null) {
-                        updateTransactionState(transaction, transactions, payments)
+                .collect { apply ->
+                    if (apply != null) {
+                        purchaseData = apply
+                        apply()
                     } else {
                         _uiState.update { it.copy(error = "La transacción ya no existe") }
                     }
@@ -204,6 +271,7 @@ class AddPaymentViewModel @Inject constructor(
         transaction: Transaction,
         cardTransactions: List<Transaction>,
         cardPayments: List<Payment>,
+        card: CreditCard?,
     ) {
         val currentPaymentId = _uiState.value.paymentId
         val paymentsWithoutCurrent = cardPayments.filter { it.id != currentPaymentId }
@@ -215,7 +283,14 @@ class AddPaymentViewModel @Inject constructor(
         val remaining = allocation?.remainingAmount ?: transaction.amount
         // También cuentan las que tienen fecha futura: entre todas no pueden pasar del precio.
         val refunded = MoneyMath.sumMajor(paymentsWithoutCurrent.filter { !it.isPayment && it.transactionId == transaction.id }.map { it.amount })
-        val unpaidAmounts = if (transaction.isInstallment) {
+        val people = allocation?.people.orEmpty()
+        val person = people.firstOrNull { Split.same(it.name, _uiState.value.person) }
+        // Cada quien lleva sus propios meses: que tú adelantes no significa que los demás ya pagaron.
+        val plan = if (person == null || card == null || !transaction.isInstallment) null
+            else SharedPurchases.plan(transaction, person, allocation?.refunded ?: 0.0, SharedPurchases.billedMonths(transaction, card, System.currentTimeMillis()))
+        val unpaidAmounts = if (plan != null) {
+            plan.pending
+        } else if (transaction.isInstallment) {
             InstallmentManager.nextUnpaidMonthAmounts(transaction, paidForTransaction, allocation?.refunded ?: 0.0)
         } else {
             emptyList()
@@ -234,7 +309,8 @@ class AddPaymentViewModel @Inject constructor(
 
         _uiState.update { state ->
             if (state.isLoading || state.isSaved) return@update state
-            val suggested = unpaidAmounts.firstOrNull()?.coerceAtMost(remaining) ?: 0.0
+            // Lo que ya venció de su parte, aunque sean dos meses; si va al corriente, el que sigue.
+            val suggested = plan?.dueNow?.takeIf { it > 0 } ?: unpaidAmounts.firstOrNull()?.let { if (plan != null) it else it.coerceAtMost(remaining) } ?: 0.0
             state.copy(
                 targetTransactionId = transaction.id,
                 transactionDescription = transaction.description,
@@ -250,6 +326,8 @@ class AddPaymentViewModel @Inject constructor(
                 installmentCurrentMonth = firstUnpaidMonth.coerceAtLeast(1),
                 installmentRemainingMonths = unpaidAmounts.size,
                 unpaidInstallmentAmounts = unpaidAmounts,
+                payers = if (people.isEmpty() && state.person.isEmpty()) emptyList() else payers(people.map { it.name }, state.person),
+                personOwes = person?.owes ?: 0.0,
                 amount = when {
                     state.paymentId != null -> state.amount
                     state.isRefund -> if (state.targetTransactionId == null && state.amount.isBlank())
@@ -257,7 +335,7 @@ class AddPaymentViewModel @Inject constructor(
                     transaction.isInstallment && state.targetTransactionId == null && state.amount.isBlank() -> formatInputAmount(suggested)
                     else -> state.amount
                 },
-            )
+            ).withReceiver()
         }
     }
 
@@ -272,11 +350,11 @@ class AddPaymentViewModel @Inject constructor(
                 amount = when {
                     !it.isTransactionPayment || it.paymentId != null -> it.amount
                     kind == PaymentKind.REFUND -> formatInputAmount(it.refundable)
-                    kind == PaymentKind.PAYMENT && it.isInstallmentTransaction -> formatInputAmount(it.unpaidInstallmentAmounts.firstOrNull() ?: 0.0)
+                    kind == PaymentKind.PAYMENT && it.isInstallmentTransaction -> formatInputAmount(it.installmentMonthlyAmount)
                     else -> ""
                 },
                 paymentMode = PaymentMode.CURRENT_MONTH,
-            )
+            ).withReceiver()
         }
     }
 
@@ -287,12 +365,12 @@ class AddPaymentViewModel @Inject constructor(
         if (state.isLoading || state.isSaved) return
         val clampedMonths = prepayMonths.coerceIn(1, state.unpaidInstallmentAmounts.size.coerceAtLeast(1))
         val amount = when (mode) {
-            PaymentMode.CURRENT_MONTH -> state.unpaidInstallmentAmounts.firstOrNull() ?: 0.0
+            PaymentMode.CURRENT_MONTH -> state.installmentMonthlyAmount
             PaymentMode.PREPAY_MONTHS -> MoneyMath.sumMajor(
                 state.unpaidInstallmentAmounts.take(clampedMonths)
             )
             PaymentMode.CUSTOM_AMOUNT -> state.customAmount.toDoubleOrNull() ?: 0.0
-        }.coerceAtMost(state.transactionRemaining)
+        }.let { if (state.toMe) it else it.coerceAtMost(state.transactionRemaining) }
 
         _uiState.update {
             it.copy(
@@ -370,12 +448,17 @@ class AddPaymentViewModel @Inject constructor(
             confirmSavePayment()
             return
         }
-        val reference = if (state.isTransactionPayment) {
-            state.transactionRemaining
-        } else {
-            state.cardOutstandingBalance
+        if (state.toMe) {
+            val problem = when {
+                MoneyMath.toMinor(state.personOwes) <= 0L -> "${state.person} ya no debe nada"
+                MoneyMath.toMinor(amount) > MoneyMath.toMinor(state.personOwes) -> "${state.person} solo debe ${FormatUtils.formatCurrency(state.personOwes)}"
+                BillingPeriodUtils.isBeforeCalendarDay(System.currentTimeMillis(), state.paymentDate) -> "Elige el día en que te lo dio"
+                else -> null
+            }
+            if (problem != null) _uiState.update { it.copy(error = problem) } else confirmSavePayment()
+            return
         }
-        val excessMinor = MoneyMath.toMinor(amount) - MoneyMath.toMinor(reference)
+        val excessMinor = MoneyMath.toMinor(amount) - MoneyMath.toMinor(state.cardPending)
         if (excessMinor > 0L && !state.showExcessPaymentDialog) {
             _uiState.update {
                 it.copy(
@@ -404,6 +487,12 @@ class AddPaymentViewModel @Inject constructor(
         }
         viewModelScope.launch {
             try {
+                if (state.toMe) {
+                    val before = repository.receiveFrom(state.person, cardId, state.targetTransactionId.takeIf { state.isTransactionPayment }, MoneyMath.normalize(amount), state.paymentDate)
+                    undo = { repository.restoreSplits(before) }
+                    _uiState.update { it.copy(isLoading = false, isSaved = true, canUndo = true) }
+                    return@launch
+                }
                 val purchase = state.targetTransactionId?.takeIf { state.isTransactionPayment && !isEdit }?.let { repository.getTransactionById(it).firstOrNull() }
                 val savedId = repository.savePaymentAtomic(
                     Payment(
@@ -415,9 +504,12 @@ class AddPaymentViewModel @Inject constructor(
                         notes = state.notes.trim(),
                         kind = state.kind,
                         category = state.category.takeIf { state.isRefund && !state.isTransactionPayment },
+                        person = state.person.takeIf { state.byOther },
                     )
                 )
-                if (!isEdit) undo = savedId to purchase
+                if (!isEdit) undo = {
+                    if (purchase != null) repository.undoSettle(SettledExpense(savedId, purchase, 0.0)) else repository.deletePaymentAndReconcile(savedId)
+                }
                 _uiState.update { it.copy(isLoading = false, isSaved = true, canUndo = !isEdit) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -432,22 +524,21 @@ class AddPaymentViewModel @Inject constructor(
         }
     }
 
-    /** El pago guardado y cómo estaba la compra antes de él, por si tenía el dinero apartado. */
-    private var undo: Pair<Long, Transaction?>? = null
+    /** Quita lo guardado y deja la compra como estaba, por si tenía el dinero apartado. */
+    private var undo: (suspend () -> Unit)? = null
 
     /** Quita el pago recién registrado y regresa al formulario tal como estaba. */
     fun undoPayment() {
-        val (paymentId, purchase) = undo ?: return
+        val action = undo ?: return
         undo = null
         viewModelScope.launch {
             try {
-                if (purchase != null) repository.undoSettle(SettledExpense(paymentId, purchase, 0.0))
-                else repository.deletePaymentAndReconcile(paymentId)
+                action()
                 _uiState.update { it.copy(isSaved = false, canUndo = false) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                undo = paymentId to purchase
+                undo = action
                 _uiState.update { it.copy(error = "No se pudo deshacer: ${error.message ?: "inténtalo otra vez"}") }
             }
         }
@@ -468,10 +559,12 @@ class AddPaymentViewModel @Inject constructor(
                         isTransactionPayment = payment.transactionId != null,
                         targetTransactionId = payment.transactionId,
                         kind = payment.kind,
+                        person = payment.person.orEmpty(),
                         category = payment.category ?: "General",
                     )
                 }
                 payment.transactionId?.let(::observeTransaction)
+                if (payment.transactionId == null) observeBalances()
                 try {
                     applyFinancials(repository.calculateCardFinancialSnapshot(cardId))
                 } catch (cancelled: CancellationException) {

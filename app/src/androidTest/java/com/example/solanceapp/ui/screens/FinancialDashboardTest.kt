@@ -89,7 +89,7 @@ class FinancialDashboardTest {
         every { vm.uiState } returns MutableStateFlow(TransactionDetailUiState(card=card,
             transaction=Transaction(id=1,cardId=1,description="Restaurante Puebla",amount=908.0,category="Comida y Bebidas"),
             totalPaid=908.0,isLoading=false))
-        compose.setContent { SolanceAppTheme(darkTheme=true) { TransactionDetailScreen(vm,{},{_,_->},{_,_->},{_,_->}) } }
+        compose.setContent { SolanceAppTheme(darkTheme=true) { TransactionDetailScreen(vm,{},{_,_->},{_,_,_->},{_,_->}) } }
         compose.onNodeWithText("Compra").assertIsDisplayed()
         assertBelowSystemBars(hasContentDescription("Volver"))
         capture("1.7-transaccion-margenes.png")

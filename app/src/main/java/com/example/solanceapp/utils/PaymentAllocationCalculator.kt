@@ -1,7 +1,11 @@
 package com.example.solanceapp.utils
 
 import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.Split
 import com.example.solanceapp.data.model.Transaction
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /**
  * Conciliación visual de pagos contra compras.
@@ -10,6 +14,8 @@ import com.example.solanceapp.data.model.Transaction
  * compra concreta. Para no mostrar como "pendientes" compras que ya quedaron
  * cubiertas por pagos generales, primero se respetan las asociaciones explícitas
  * y después se distribuye el resto contra las compras más antiguas (FIFO).
+ * Si una compra se reparte entre personas, tu pago general cubre primero lo tuyo y
+ * el de otra persona cubre primero lo suyo.
  *
  * Esta asignación no se persiste ni modifica el saldo bancario; solo explica de
  * forma determinista cómo el saldo global se reparte entre los movimientos.
@@ -23,9 +29,22 @@ data class TransactionPaymentAllocation(
     val remainingAmount: Double,
     /** Parte de [linkedPaid] que no pagaste: te la devolvieron. */
     val refunded: Double = 0.0,
-)
+    /** Lo que toca a cada quien, tú primero. Vacío si la compra es solo tuya. */
+    val people: List<PersonBalance> = emptyList(),
+) {
+    /** Lo que falta que paguen los demás, a la tarjeta o a ti. */
+    val owedByOthers: Double get() = MoneyMath.sumMajor(people.filterNot { it.isYou }.map { it.owes })
+}
 
 object PaymentAllocationCalculator {
+
+    /** Mensualidades que con seguridad ya se cobraron, aunque aquí no se conozca el corte. Una compra normal se cobra completa. */
+    private fun fullMonthsSince(transaction: Transaction, now: Long): Int? {
+        if (!transaction.isInstallment) return null
+        val zone = ZoneId.systemDefault()
+        fun day(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+        return ChronoUnit.MONTHS.between(day(transaction.date), day(now)).toInt().coerceIn(1, transaction.installmentMonths.coerceAtLeast(1))
+    }
 
     fun allocate(
         transactions: List<Transaction>,
@@ -65,6 +84,8 @@ object PaymentAllocationCalculator {
         val generalMinor = transactions.associate { it.id to 0L }.toMutableMap()
 
         var generalPoolMinor = 0L
+        val sharing = transactions.filter { it.isShared }.associate { it.id to SharedPurchase(it) }
+        val personPools = LinkedHashMap<String, Long>()
         payments.asSequence()
             .filter { it.date <= asOfMillis && MoneyMath.isValidPositiveMajor(it.amount) }
             // Lo devuelto va primero: es lo que la compra dejó de costar, y lo pagado de más cubre otras.
@@ -73,6 +94,14 @@ object PaymentAllocationCalculator {
                 var paymentMinor = MoneyMath.toMinor(payment.amount)
                 val target = payment.transactionId?.let(effectiveById::get)
                     ?.takeIf { it.cardId == payment.cardId }
+                val person = payment.person?.takeIf { payment.isPayment }
+                if (person != null && target == null) {
+                    // Cada quien cubre primero lo suyo, sin importar cómo escribió su nombre.
+                    val key = personPools.keys.firstOrNull { Split.same(it, person) } ?: person
+                    personPools[key] = (personPools[key] ?: 0L) + paymentMinor
+                    return@forEach
+                }
+                if (person != null) sharing[target?.id]?.paid(person, paymentMinor)
                 if (target != null) {
                     val applied = minOf(paymentMinor, remainingMinor.getValue(target.id))
                     remainingMinor[target.id] = remainingMinor.getValue(target.id) - applied
@@ -83,12 +112,40 @@ object PaymentAllocationCalculator {
                 generalPoolMinor += paymentMinor
             }
 
-        effectiveTransactions.forEach { transaction ->
-            if (generalPoolMinor <= 0L) return@forEach
-            val applied = minOf(generalPoolMinor, remainingMinor.getValue(transaction.id))
-            remainingMinor[transaction.id] = remainingMinor.getValue(transaction.id) - applied
-            generalMinor[transaction.id] = generalMinor.getValue(transaction.id) + applied
-            generalPoolMinor -= applied
+        sharing.forEach { (id, shared) -> shared.refunded(refundedMinor[id] ?: 0L) }
+
+        fun cover(id: Long, limit: Long, pool: Long): Long {
+            val applied = minOf(pool, limit, remainingMinor.getValue(id)).coerceAtLeast(0L)
+            remainingMinor[id] = remainingMinor.getValue(id) - applied
+            generalMinor[id] = generalMinor.getValue(id) + applied
+            return applied
+        }
+
+        personPools.forEach { (person, total) ->
+            var pool = total
+            // Primero lo que ya vence: un pago del mes no debe irse completo a adelantar una compra a meses.
+            listOf(false, true).forEach { ahead ->
+                effectiveTransactions.forEach { transaction ->
+                    val shared = sharing[transaction.id]
+                    if (shared != null && pool > 0L) {
+                        val owes = shared.owes(person, if (ahead) null else fullMonthsSince(transaction, asOfMillis))
+                        val taken = minOf(pool, owes)
+                        shared.paid(person, taken)
+                        // Si tú ya habías pagado su parte, su dinero queda para lo demás de la tarjeta.
+                        generalPoolMinor += taken - cover(transaction.id, taken, taken)
+                        pool -= taken
+                    }
+                }
+            }
+            generalPoolMinor += pool
+        }
+
+        // Lo tuyo va antes que lo de los demás; sin compras repartidas es el orden de siempre.
+        listOf(false, true).forEach { everything ->
+            effectiveTransactions.forEach { transaction ->
+                val mine = if (everything) Long.MAX_VALUE else remainingMinor.getValue(transaction.id) - (sharing[transaction.id]?.owedByOthers() ?: 0L)
+                if (generalPoolMinor > 0L) generalPoolMinor -= cover(transaction.id, mine, generalPoolMinor)
+            }
         }
 
         return transactions.associate { transaction ->
@@ -106,6 +163,7 @@ object PaymentAllocationCalculator {
                     (purchaseMinor - total).coerceAtLeast(0L)
                 ),
                 refunded = MoneyMath.fromMinor(refundedMinor[transaction.id] ?: 0L),
+                people = sharing[transaction.id]?.balances(purchaseMinor - total).orEmpty(),
             )
         }
     }

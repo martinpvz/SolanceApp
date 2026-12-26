@@ -41,6 +41,8 @@ data class Payment(
     @ColumnInfo(defaultValue = "PAYMENT") val kind: PaymentKind = PaymentKind.PAYMENT,
     /** Categoría a la que se descuenta cuando no pertenece a una compra. */
     val category: String? = null,
+    /** Quién puso el dinero, si no fuiste tú. */
+    val person: String? = null,
 ) {
     val isPayment: Boolean get() = kind == PaymentKind.PAYMENT
 }

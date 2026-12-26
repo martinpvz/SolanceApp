@@ -120,7 +120,7 @@ private fun ExpenseRow(expense: ActiveExpense, card: CreditCard?, modifier: Modi
         card = card,
         isMsi = tx.isInstallment,
         msiPaid = InstallmentManager.fullyPaidMonths(tx, (tx.amount - expense.remaining).coerceAtLeast(0.0), expense.refunded),
-        msiMonths = tx.installmentMonths, showCard = showCard, isReserved = tx.markedAsPaid,
+        msiMonths = tx.installmentMonths, showCard = showCard, isReserved = tx.markedAsPaid, split = tx.split,
         modifier = modifier, onClick = { onClick(tx.cardId, tx.id) },
     )
 }

@@ -1,5 +1,27 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.6.0 (26 de diciembre, 2026)
+
+### ¿De quién es?
+- Una compra puede ser tuya, de otra persona o repartida por porcentaje entre varias. En la tarjeta sigue siendo una sola compra por el monto completo.
+- Las compras que no son solo tuyas llevan un distintivo: la inicial de la persona si es toda suya, o un círculo dividido si va repartida.
+- Al pagar se elige quién paga. Si alguien paga su parte a la tarjeta, baja el saldo y baja lo que debe esa persona; lo tuyo queda igual.
+- Si te da el dinero a ti, su deuda baja y la tarjeta no: eso ya te toca pagarlo a ti.
+- A meses, cada persona tiene su propia cuenta: cuánto le toca este mes, qué meses ya cubrió y cuánto le falta.
+- Un pago general a la tarjeta también puede ser de una persona. Cubre primero lo que ya se le cobró en sus compras.
+- Las devoluciones se reparten en la misma proporción.
+- Análisis muestra lo que te debe cada persona. En Movimientos se puede buscar y filtrar por persona.
+- Reemplaza a «Me lo van a pagar». Lo que ya estaba marcado se conserva a nombre de «Alguien», y se puede cambiar el nombre.
+
+### Tarjetas adicionales
+- Una tarjeta puede tener adicionales, con el nombre de quien la trae y sus últimos 4 dígitos. Están en el menú de la tarjeta.
+- Las compras detectadas con una adicional se anotan en la misma tarjeta, a nombre de quien la trae.
+- La tarjeta muestra cuánto de lo que se debe es de cada quien.
+
+### Datos
+- El respaldo guarda personas, adicionales y quién hizo cada pago. Los respaldos anteriores se siguen importando.
+- El CSV del mes tiene una columna con de quién es cada compra.
+
 ## Versión 2.5.4 (24 de diciembre, 2026)
 
 - Widget nuevo con el diseño de la app. Muestra lo que debes y tus compras: primero las que faltan por pagar, de la más nueva a la más vieja, y si sobra lugar, las últimas pagadas. Cada una lleva su icono en el color de la tarjeta y el logotipo de la red, y al tocarla se abre.

@@ -44,8 +44,8 @@ data class DashboardSummary(
     val refundsThisMonth: Double = 0.0,
     /** Consumo del mes por etiqueta. Una compra con dos etiquetas cuenta en las dos. */
     val tags: List<ConsumptionBucket> = emptyList(),
-    /** Compras que alguien más debe reembolsar, de cualquier mes. */
-    val receivable: Double = 0.0,
+    /** Lo que falta que paguen los demás, por persona y de cualquier mes. */
+    val owedBy: List<Pair<String, Double>> = emptyList(),
 )
 
 object DashboardCalculator {
@@ -132,7 +132,7 @@ object DashboardCalculator {
             tags = monthPurchases.filter { it.amount > 0 }.flatMap { spend -> spend.transaction?.tagList.orEmpty().map { it to spend.amount } }
                 .groupBy({ it.first }, { it.second }).map { (tag, amounts) -> ConsumptionBucket(tag, MoneyMath.sumMajor(amounts)) }
                 .sortedByDescending { it.amount },
-            receivable = NetSpending.receivable(spending),
+            owedBy = SharedPurchases.owed(purchases.map { allocations.getValue(it.id) }),
         )
     }
 }

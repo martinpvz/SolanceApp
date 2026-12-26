@@ -53,20 +53,18 @@ fun AdviceHint(best: CardAdvice, selected: Boolean, category: String, modifier: 
     }
 }
 
-/** Etiquetas, reembolso y divisa: útiles a veces, así que esperan plegadas hasta que alguna se usa. */
+/** Etiquetas y divisa: útiles a veces, así que esperan plegadas hasta que alguna se usa. */
 @Composable
 fun MoreDetails(state: AddTransactionUiState, viewModel: AddTransactionViewModel, modifier: Modifier) {
-    val used = state.tags.isNotEmpty() || state.reimbursable || state.foreignCurrency != null || state.tagDraft.isNotEmpty()
+    val used = state.tags.isNotEmpty() || state.foreignCurrency != null || state.tagDraft.isNotEmpty()
     var open by rememberSaveable { mutableStateOf(false) }
     if (!open && !used) {
-        FormRow("Etiquetas, reembolso u otra divisa", "Más detalles", modifier, "Mostrar más detalles",
+        FormRow("Etiquetas u otra divisa", "Más detalles", modifier, "Mostrar más detalles",
             leading = { Icon(SolIcons.Add, null, Modifier.size(24.dp), tint = toneInk) }) { open = true }
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TagsField(state.tags, state.knownTags, state.tagDraft, viewModel::updateTagDraft, viewModel::addTag, viewModel::removeTag, modifier)
-        FormSwitch("Me lo van a pagar", state.reimbursable, viewModel::setReimbursable, SolIcons.User, modifier,
-            detail = "Queda en «Por cobrar» hasta que te lo paguen")
         FormSwitch("Pagué en otra divisa", state.foreignCurrency != null, { viewModel.updateForeignCurrency(if (it) "USD" else null) }, SolIcons.Travel, modifier,
             detail = state.foreignLabel?.let { "$it, además del importe en pesos" })
         AnimatedVisibility(state.foreignCurrency != null) {

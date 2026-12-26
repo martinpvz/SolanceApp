@@ -61,6 +61,7 @@ import com.example.solanceapp.ui.components.UndoBar
 import com.example.solanceapp.ui.components.tick
 import com.example.solanceapp.ui.theme.appear
 import com.example.solanceapp.ui.theme.navigationBarInset
+import com.example.solanceapp.utils.DetectedCardMatcher
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.viewmodel.PendingPurchase
 import com.example.solanceapp.viewmodel.PlanningViewModel
@@ -170,7 +171,7 @@ private fun PendingBody(item: PendingPurchase, onReview: () -> Unit, onSave: () 
         Row {
             Column(Modifier.weight(1f)) {
                 Text(purchase.merchant, color = toneInk, style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("${item.card?.cardNickname ?: "Sin tarjeta"} · ${whenText(purchase.postedAt)}", color = toneInk, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${listOfNotNull(item.card?.cardNickname ?: "Sin tarjeta", DetectedCardMatcher.holder(item.card, purchase.cardLastDigits)).joinToString(" · ")} · ${whenText(purchase.postedAt)}", color = toneInk, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(merchantIcon(purchase.merchant, purchase.category), null, Modifier.size(56.dp).graphicsLayer { rotationZ = 10f }, tint = toneInk)
         }

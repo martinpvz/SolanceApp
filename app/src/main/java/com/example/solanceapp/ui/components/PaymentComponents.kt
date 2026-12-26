@@ -32,9 +32,9 @@ fun PaymentListItem(
     val general = if (payment.isPayment) "Pago general" else listOfNotNull(payment.kind.label, payment.category).joinToString(" · ")
     val linked = purchase?.let { if (payment.isPayment) it else "${payment.kind.label} · $it" }
     FlatRow(
-        title = title ?: card?.cardNickname ?: linked ?: general,
+        lead = payment.person, title = title ?: card?.cardNickname ?: linked ?: general,
         detail = listOfNotNull(dayText(payment.date).takeIf { showDate }, card?.let { "•• ${it.lastFourDigits}" },
-            (linked ?: general).takeIf { card != null || title != null }, payment.notes.takeIf { it.isNotBlank() }).joinToString(" · "),
+            (linked ?: general).takeIf { card != null }, payment.notes.takeIf { it.isNotBlank() }).joinToString(" · "),
         onClick = onEdit, onClickLabel = "Editar ${payment.kind.label.lowercase()}",
         leading = {
             IconBadge(when (payment.kind) {

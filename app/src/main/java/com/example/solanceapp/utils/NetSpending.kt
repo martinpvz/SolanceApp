@@ -23,8 +23,4 @@ object NetSpending {
         return purchases + refunds.filter { it.transactionId == null || it.transactionId !in known }
             .map { Spend(it.date, it.category ?: "General", -it.amount, it.amount) }
     }
-
-    /** Lo que falta por cobrar de las compras que hizo la persona por alguien más. */
-    fun receivable(spending: List<Spend>): Double =
-        MoneyMath.sumMajor(spending.filter { it.transaction?.isReceivable == true }.map { it.amount.coerceAtLeast(0.0) })
 }

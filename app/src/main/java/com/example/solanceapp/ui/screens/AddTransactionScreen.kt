@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.SplitField
 import com.example.solanceapp.ui.components.AmountScreen
 import com.example.solanceapp.ui.components.cardFill
 import com.example.solanceapp.ui.components.toneInk
@@ -75,12 +76,13 @@ fun AddTransactionScreen(
                     detail = "Los avisos de «${state.detectedName}» llegarán como ${state.description.trim()}, en ${state.category}",
                 )
                 InstallmentRow(state, viewModel, gutter)
+                SplitField(state.split, state.amount.toDoubleOrNull() ?: 0.0, state.knownPeople, state.lockedPeople, viewModel::updateSplit, gutter)
                 DateField(state.transactionDate, viewModel::updateTransactionDate, gutter, label = "Fecha de compra", enabled = !locked)
                 SolField(state.notes, viewModel::updateNotes, "Notas (opcional)", gutter,
                     icon = SolIcons.Note, imeAction = ImeAction.Done)
                 MoreDetails(state, viewModel, gutter)
                 if (locked) Text(
-                    "Esta compra ya tiene pagos, así que su monto, fecha y meses no se pueden cambiar. Sí puedes editar la descripción, la categoría y las notas.",
+                    "Esta compra ya tiene pagos, así que su monto, fecha y meses no se pueden cambiar. Sí puedes editar la descripción, la categoría, de quién es y las notas.",
                     gutter, color = toneInk, style = MaterialTheme.typography.bodyMedium,
                 )
         }

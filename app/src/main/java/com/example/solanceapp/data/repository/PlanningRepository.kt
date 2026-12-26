@@ -10,6 +10,7 @@ import com.example.solanceapp.data.model.MerchantRule
 import com.example.solanceapp.data.model.PurchaseReport
 import com.example.solanceapp.data.model.RecurringExpense
 import com.example.solanceapp.data.model.StatementCheck
+import com.example.solanceapp.data.model.Split
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.utils.BudgetCalculator
 import com.example.solanceapp.utils.BudgetStatus
@@ -137,6 +138,7 @@ class PlanningRepository @Inject constructor(
         val transaction = Transaction(
             cardId = card.id, description = purchase.merchant, amount = purchase.amount, category = purchase.category,
             date = purchase.postedAt, isInstallment = months > 0, installmentMonths = months,
+            split = Split.only(DetectedCardMatcher.holder(card, purchase.cardLastDigits)),
         )
         val transactionId = finance.insertTransaction(transaction)
         dao.updateDetected(purchase.copy(status = DetectionStatus.SAVED, transactionId = transactionId))
@@ -274,8 +276,10 @@ class PlanningRepository @Inject constructor(
                         PriceWatch.charge(expense, all, transactions, candidates.filter { it.status == DetectionStatus.PENDING }, date, confirmed = confirmed) != null -> Unit
                         waiting -> Unit
                         expense.autoRegister -> {
+                            // Si la compartes, el cargo nuevo se reparte igual que el anterior.
+                            val shared = transactions.firstOrNull { it.id == lastTransaction }?.split.orEmpty()
                             val transaction = Transaction(cardId = card.id, description = expense.description,
-                                amount = expense.amount, category = expense.category, date = noon)
+                                amount = expense.amount, category = expense.category, date = noon, split = Split.template(shared))
                             lastTransaction = finance.insertTransaction(transaction)
                             registered += SavedPurchase(transaction.copy(id = lastTransaction!!), card)
                         }

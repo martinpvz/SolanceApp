@@ -246,7 +246,7 @@ fun SolField(
         ) { field ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(FieldShape)
-                    .background(tone?.panel ?: SolanceDesign.surface).border(2.5.dp, border, FieldShape)
+                    .background(tone?.panel ?: restSurface).border(2.5.dp, border, FieldShape)
                     .padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),

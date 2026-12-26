@@ -4,6 +4,11 @@ import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.net.Uri
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.Receipt
+import com.example.solanceapp.data.model.Share
+import com.example.solanceapp.data.model.Split
+import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.model.PaymentKind
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.utils.BudgetCalculator
@@ -68,7 +73,7 @@ class DataImporter(
 
                         cardData.transactions.forEach { transaction ->
                             val newId = repository.insertTransaction(
-                                transaction.copy(id = 0, cardId = newCardId)
+                                transaction.copy(id = 0, cardId = newCardId, split = splitOf(transaction, cardData.payments), reimbursable = false, reimbursedAt = null)
                             )
                             transactionIdMap[transaction.id] = newId
                             lineKeys["t${transaction.id}"] = "t$newId"
@@ -125,7 +130,7 @@ class DataImporter(
     }
 
     companion object {
-        private val SUPPORTED_VERSIONS = setOf("1.0", "1.1", "1.2", "1.3", "1.4")
+        private val SUPPORTED_VERSIONS = setOf("1.0", "1.1", "1.2", "1.3", "1.4", "1.5")
         private const val MAX_BACKUP_BYTES = 50 * 1024 * 1024
     }
 
@@ -148,7 +153,7 @@ class DataImporter(
         return payload
     }
 
-    /** Los respaldos anteriores a 1.4 no traen estos campos, y Gson los dejaría en null aunque la clase no lo admita. */
+    /** Los respaldos anteriores no traen estos campos, y Gson los dejaría en null aunque la clase no lo admita. */
     private fun withNewFields(json: ByteArray): JsonElement? {
         // Directo de los bytes: un respaldo grande no se copia otra vez como texto.
         val root = json.inputStream().reader(Charsets.UTF_8).use(JsonParser::parseReader)
@@ -160,11 +165,18 @@ class DataImporter(
             missingText("formatoFecha", "dd/MM/yyyy")
         }
         root.objects("cards").forEach { data ->
-            (data.get("card") as? JsonObject)?.missingText("cashback", "")
-            data.objects("transactions").forEach { it.missingText("tags", "") }
+            (data.get("card") as? JsonObject)?.apply { missingText("cashback", ""); missingText("additionals", "") }
+            data.objects("transactions").forEach { it.missingText("tags", ""); it.missingText("split", "") }
             data.objects("payments").forEach { it.missingText("kind", PaymentKind.PAYMENT.name) }
         }
         return root
+    }
+
+    /** Hasta la 1.4 solo se sabía que «alguien» la iba a pagar y si ya lo había hecho. */
+    private fun splitOf(purchase: Transaction, payments: List<Payment>): String {
+        if (purchase.split.isNotEmpty() || !purchase.reimbursable) return purchase.split
+        val owed = MoneyMath.toMinor(purchase.amount) - MoneyMath.sumMinor(payments.filter { !it.isPayment && it.transactionId == purchase.id }.map { it.amount })
+        return Split.format(listOf(Share("Alguien", 1, listOfNotNull(purchase.reimbursedAt?.takeIf { owed > 0 }?.let { Receipt(owed, it) }))))
     }
 
     /** Gson deja en null lo que falta en el archivo, aunque la clase no lo admita. */
@@ -177,8 +189,8 @@ class DataImporter(
         }
         exportData.cards.forEach { data ->
             val card: CreditCard? = data?.card
-            require(!missing(data, card, card?.cardNickname, card?.lastFourDigits, card?.cardType, card?.bankType, card?.cashback, data?.transactions, data?.payments)) { "Tarjeta incompleta" }
-            data.transactions.forEach { require(!missing(it, it?.description, it?.category, it?.notes, it?.tags)) { "Compra incompleta" } }
+            require(!missing(data, card, card?.cardNickname, card?.lastFourDigits, card?.cardType, card?.bankType, card?.cashback, card?.additionals, data?.transactions, data?.payments)) { "Tarjeta incompleta" }
+            data.transactions.forEach { require(!missing(it, it?.description, it?.category, it?.notes, it?.tags, it?.split)) { "Compra incompleta" } }
             data.payments.forEach { require(!missing(it, it?.notes, it?.kind)) { "Pago incompleto" } }
         }
         require(exportData.cards.map { it.card.id }.distinct().size == exportData.cards.size) {

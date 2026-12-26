@@ -38,7 +38,12 @@ data class CreditCard(
     @ColumnInfo(defaultValue = "0") val waiverSpend: Double = 0.0,
     /** Cashback por categoría, ver [Cashback]. */
     @ColumnInfo(defaultValue = "") val cashback: String = "",
-)
+    /** Tarjetas adicionales de la misma cuenta, ver [Additionals]. */
+    @ColumnInfo(defaultValue = "") val additionals: String = "",
+) {
+    val additionalCards: List<AdditionalCard> get() = Additionals.parse(additionals)
+    fun hasEnding(digits: String): Boolean = lastFourDigits == digits || additionalCards.any { it.digits == digits }
+}
 
 enum class WaiverPeriod(val label: String) { MONTHLY("Cada mes"), YEARLY("En el año") }
 

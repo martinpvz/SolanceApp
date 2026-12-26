@@ -3,7 +3,6 @@ package com.example.solanceapp.utils
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Transaction
-import java.util.Calendar
 
 /** Resultado financiero único consumido por Home y Detalle de tarjeta. */
 data class CardFinancialSnapshot(
@@ -139,10 +138,8 @@ object FinanceCalculator {
         private fun refunded(purchase: Transaction, through: Long): Long =
             refunds[purchase.id]?.sumOf { if (it.date <= through) MoneyMath.toMinor(it.amount) else 0L } ?: 0L
 
-        /** Mensualidades cobradas hasta el corte de [period]. */
         private fun billedMonths(purchase: Transaction, period: BillingPeriod): Int =
-            (monthsBetween(BillingPeriodUtils.getPeriodForTransaction(purchase.date, card.cutoffDay, card.paymentDueDay), period) + 1)
-                .coerceIn(0, purchase.installmentMonths)
+            InstallmentManager.billedMonths(purchase, period, card.cutoffDay, card.paymentDueDay)
 
         private fun scheduled(purchase: Transaction, months: Int): Long =
             (1..months).sumOf { MoneyMath.toMinor(InstallmentManager.getInstallmentTargetAmount(purchase, it)) }
@@ -194,12 +191,5 @@ object FinanceCalculator {
             }
             return Movements(charges, credits)
         }
-    }
-
-    private fun monthsBetween(from: BillingPeriod, to: BillingPeriod): Int {
-        val fromCal = Calendar.getInstance().apply { timeInMillis = from.endDate }
-        val toCal = Calendar.getInstance().apply { timeInMillis = to.endDate }
-        return (toCal.get(Calendar.YEAR) - fromCal.get(Calendar.YEAR)) * 12 +
-            toCal.get(Calendar.MONTH) - fromCal.get(Calendar.MONTH)
     }
 }

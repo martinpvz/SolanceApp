@@ -49,7 +49,7 @@ fun SolSheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnSc
         scrimColor = Color.Black.copy(alpha = 0.6f),
     ) {
         // Se abre desde una placa de color, pero la hoja es blanca.
-        CompositionLocalProvider(LocalTone provides null) { Column(
+        CompositionLocalProvider(LocalTone provides null, LocalRaised provides true) { Column(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())

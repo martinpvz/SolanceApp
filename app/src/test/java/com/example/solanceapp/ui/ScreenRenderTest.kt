@@ -278,7 +278,7 @@ class LightRenderTest : ScreenRenderer() {
 
     @Test @Config(qualifiers = TALL) fun cardDetail() {
         val vm = CardDetailViewModel(repository, mockk(relaxed = true), handle("cardId" to 1L))
-        show(dark = false) { CardDetailScreen(vm, {}, {}, {}, { _, _, _ -> }) }; capture("card_detail_light")
+        show(dark = false) { CardDetailScreen(vm, {}, {}, { _, _ -> }, { _, _, _ -> }) }; capture("card_detail_light")
     }
 
     @Test fun movements() {
@@ -295,12 +295,12 @@ class LightRenderTest : ScreenRenderer() {
 class DetailRenderTest : ScreenRenderer() {
     @Test @Config(qualifiers = TALL) fun cardDetail() {
         val vm = CardDetailViewModel(repository, mockk(relaxed = true), handle("cardId" to 1L))
-        show { CardDetailScreen(vm, {}, {}, {}, { _, _, _ -> }) }; capture("card_detail")
+        show { CardDetailScreen(vm, {}, {}, { _, _ -> }, { _, _, _ -> }) }; capture("card_detail")
     }
 
     @Test @Config(qualifiers = TALL) fun transactionDetail() {
         val vm = TransactionDetailViewModel(repository, handle("cardId" to 2L, "transactionId" to 3L))
-        show { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _ -> }, { _, _ -> }) }; capture("transaction_detail")
+        show { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _, _ -> }, { _, _ -> }) }; capture("transaction_detail")
     }
 
     @Test fun movements() {
@@ -420,7 +420,7 @@ class PlanningRenderTest : ScreenRenderer() {
 
     @Test fun cardBack() {
         val vm = CardDetailViewModel(repository, mockk(relaxed = true), handle("cardId" to 1L))
-        show { CardDetailScreen(vm, {}, {}, {}, { _, _, _ -> }) }
+        show { CardDetailScreen(vm, {}, {}, { _, _ -> }, { _, _, _ -> }) }
         compose.onNode(SemanticsMatcher("Ver fechas y límite") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Ver fechas y límite" }).performClick(); settle(); capture("card_back")
         compose.onNodeWithText("Día 12").assertIsDisplayed()
     }
@@ -463,13 +463,13 @@ class FeatureRenderTest : ScreenRenderer() {
 
     @Test @Config(qualifiers = TALL) fun duplicateDetail() {
         val vm = TransactionDetailViewModel(withExtras(), handle("cardId" to 2L, "transactionId" to 14L))
-        show { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _ -> }, { _, _ -> }) }; capture("duplicate_detail")
+        show { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _, _ -> }, { _, _ -> }) }; capture("duplicate_detail")
         compose.onNodeWithText("¿Te cobraron dos veces?").assertExists()
     }
 
     @Test @Config(qualifiers = TALL) fun refundedDetail() {
         val vm = TransactionDetailViewModel(withExtras(), handle("cardId" to 2L, "transactionId" to 4L))
-        show(dark = false) { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _ -> }, { _, _ -> }) }; capture("refunded_detail")
+        show(dark = false) { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _, _ -> }, { _, _ -> }) }; capture("refunded_detail")
         compose.onNodeWithText("Te devolvieron").assertExists()
     }
 
@@ -489,7 +489,7 @@ class FeatureRenderTest : ScreenRenderer() {
         val vm = AddTransactionViewModel(repository, handle()); show { AddTransactionScreen(vm, {}) }
         compose.onNodeWithText("Te conviene", substring = true).performClick(); settle()
         compose.onNodeWithText("Buena elección").assertExists()
-        compose.onNodeWithText("Etiquetas, reembolso u otra divisa").performClick()
+        compose.onNodeWithText("Etiquetas u otra divisa").performClick()
         compose.onNodeWithContentDescription("Etiquetas").performTextInput("Viaje "); compose.onNodeWithText("Pagué en otra divisa").performClick()
         compose.onNodeWithContentDescription("Importe en USD").performTextInput("10"); settle(); capture("purchase_extras")
         // El último tipo de cambio usado propone los pesos.
@@ -649,3 +649,61 @@ class TightRenderTest : ScreenRenderer() {
 }
 
 private const val LANDSCAPE = "w891dp-h411dp-land-xhdpi"
+
+/** Compras repartidas, tarjetas adicionales y pagos de otras personas. */
+class PeopleRenderTest : ScreenRenderer() {
+    private fun shared() = SampleData.repository(cards = SampleData.sharedCards, transactions = SampleData.sharedPurchases, payments = SampleData.sharedPayments)
+
+    @Test @Config(qualifiers = TALL) fun card() {
+        val vm = CardDetailViewModel(shared(), mockk(relaxed = true), handle("cardId" to 2L))
+        show { CardDetailScreen(vm, {}, {}, { _, _ -> }, { _, _, _ -> }) }; capture("people_card")
+        compose.onNodeWithText("Tarjetas adicionales").performClick(); settle(); capture("people_additionals")
+    }
+
+    @Test @Config(qualifiers = TALL) fun cardLight() {
+        val vm = CardDetailViewModel(shared(), mockk(relaxed = true), handle("cardId" to 2L))
+        show(dark = false) { CardDetailScreen(vm, {}, {}, { _, _ -> }, { _, _, _ -> }) }; capture("people_card_light")
+    }
+
+    @Test @Config(qualifiers = TALL) fun installments() {
+        val vm = TransactionDetailViewModel(shared(), handle("cardId" to 2L, "transactionId" to 3L))
+        var paid: String? = null
+        show { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _, person -> paid = person }, { _, _ -> }) }; capture("people_msi")
+        compose.onAllNodesWithText("Papá").onFirst().performClick()
+        assertEquals("Papá", paid)
+        compose.onNodeWithText("Cambiar").performClick(); settle(); capture("people_sheet")
+        // Ya puso dinero: no se puede quitar.
+        compose.onAllNodesWithText("Papá").onLast().assertExists()
+    }
+
+    @Test @Config(qualifiers = TALL) fun four() {
+        val vm = TransactionDetailViewModel(shared(), handle("cardId" to 3L, "transactionId" to 6L))
+        show(dark = false) { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _, _ -> }, { _, _ -> }) }; capture("people_four")
+    }
+
+    @Test fun payment() {
+        val vm = AddPaymentViewModel(shared(), handle("cardId" to 2L, "transactionId" to 3L, "person" to "Papá"))
+        show { AddPaymentScreen(vm, {}) }; capture("people_payment")
+        compose.onNodeWithText("Pago de Papá").assertExists()
+        compose.onNodeWithText("Me lo dio a mí").performClick(); settle()
+        assertEquals(true, vm.uiState.value.toMe)
+    }
+
+    @Test fun form() {
+        val vm = AddTransactionViewModel(shared(), handle("cardId" to 2L))
+        show { AddTransactionScreen(vm, {}) }
+        vm.updateAmount("1200"); vm.updateDescription("Restaurante"); settle()
+        compose.onNodeWithText("¿De quién es?").performScrollTo().performClick(); settle()
+        compose.onNodeWithText("Papá").performClick(); compose.onNodeWithText("Luis").performClick(); settle(); capture("people_form")
+        compose.onNodeWithContentDescription("Subir Papá").performClick(); settle()
+        compose.onNodeWithText("Listo").performClick(); settle(); capture("people_form_done")
+        assertEquals("|33;Papá|35;Luis|32", vm.uiState.value.split)
+    }
+
+    @Test fun lists() {
+        val vm = AllTransactionsViewModel(shared())
+        show { AllTransactionsScreen(vm, {}) }; capture("people_movements")
+        vm.updateFilters(vm.uiState.value.filters.copy(searchQuery = "papá")); settle()
+        assertEquals(setOf(3L, 4L), vm.uiState.value.filteredTransactions.map { it.transaction.id }.toSet())
+    }
+}

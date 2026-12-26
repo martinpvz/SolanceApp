@@ -143,6 +143,8 @@ fun NavHostController.openLink(route: String) {
 private fun longArgs(vararg names: String): List<NamedNavArgument> =
     names.map { navArgument(it) { type = NavType.LongType } }
 
+/** Quién paga; vacío eres tú. */
+private val personArg = navArgument("person") { type = NavType.StringType; defaultValue = "" }
 private val refundArg = navArgument("refund") { type = NavType.BoolType; defaultValue = false }
 
 /** Entre pestañas, un fundido sin movimiento: primero se va una y luego llega la otra, sin verse encimadas. Hacia un detalle, avanza; al volver, retrocede. */
@@ -399,7 +401,7 @@ fun SolanceNavGraph(
                             viewModel = hiltViewModel<CardDetailViewModel>(),
                             onNavigateBack = nav::back,
                             onAddTransaction = { nav.go(Screen.AddTransaction.createRoute(it)) },
-                            onAddPayment = { nav.go(Screen.AddPayment.createRoute(it)) },
+                            onAddPayment = { cardId, person -> nav.go(Screen.AddPayment.createRoute(cardId, person)) },
                             onViewPayments = { cardId, start, end ->
                                 nav.go(Screen.PaymentHistory.createRoute(cardId, start, end))
                             },
@@ -414,10 +416,10 @@ fun SolanceNavGraph(
                     screen(Screen.AddPaymentFromHome.route, listOf(refundArg)) {
                         AddPaymentScreen(hiltViewModel<AddPaymentViewModel>(), nav::back)
                     }
-                    screen(Screen.AddPayment.route, longArgs("cardId")) {
+                    screen(Screen.AddPayment.route, longArgs("cardId") + personArg) {
                         AddPaymentScreen(hiltViewModel<AddPaymentViewModel>(), nav::back)
                     }
-                    screen(Screen.AddPaymentForTransaction.route, longArgs("cardId", "transactionId") + refundArg) {
+                    screen(Screen.AddPaymentForTransaction.route, longArgs("cardId", "transactionId") + refundArg + personArg) {
                         AddPaymentScreen(hiltViewModel<AddPaymentViewModel>(), nav::back)
                     }
                     screen(Screen.EditPayment.route, longArgs("cardId", "paymentId")) {
@@ -440,8 +442,8 @@ fun SolanceNavGraph(
                             onEditTransaction = { cardId, txId ->
                                 nav.go(Screen.EditTransaction.createRoute(cardId, txId))
                             },
-                            onAddPayment = { cardId, txId ->
-                                nav.go(Screen.AddPaymentForTransaction.createRoute(cardId, txId))
+                            onAddPayment = { cardId, txId, person ->
+                                nav.go(Screen.AddPaymentForTransaction.createRoute(cardId, txId, person = person))
                             },
                             onEditPayment = { cardId, paymentId ->
                                 nav.go(Screen.EditPayment.createRoute(cardId, paymentId))

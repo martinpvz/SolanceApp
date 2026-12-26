@@ -116,14 +116,15 @@ class BackupRoundTripTest {
 
     @Test fun `the new data travels too and older backups still open`() = runBlocking {
         val day = System.currentTimeMillis()
-        val spent = Transaction(4, 8, "Hotel", 950.0, category = "Viajes", date = day, tags = "viaje", originalAmount = 50.0, originalCurrency = "USD", reimbursable = true)
+        val spent = Transaction(4, 8, "Hotel", 950.0, category = "Viajes", date = day, tags = "viaje", originalAmount = 50.0, originalCurrency = "USD", split = "|1;Papá|1|10000@5")
         val refund = Payment(6, 8, transactionId = 4, amount = 100.0, date = day, kind = PaymentKind.REFUND)
-        val full = backup.copy(cards = listOf(CardData(card.copy(cashback = "*=2", annualFee = 700.0, annualFeeMonth = 5), listOf(spent), listOf(refund))), recurring = null,
+        val full = backup.copy(cards = listOf(CardData(card.copy(cashback = "*=2", additionals = "Papá|4830", annualFee = 700.0, annualFeeMonth = 5), listOf(spent), listOf(refund))), recurring = null,
             merchantRules = listOf(MerchantRule("upr", "Uber", "Transporte")), statementChecks = listOf(StatementCheck(8, 20_000, 850.0, "t4 p6 t99")))
         restore(Gson().toJson(full)).getOrThrow()
         val saved = finance.getAllTransactions().first().single()
         val back = finance.getAllPayments().first().single()
-        assertEquals(listOf("viaje", "USD", true), listOf(saved.tags, saved.originalCurrency, saved.reimbursable))
+        assertEquals(listOf("viaje", "USD", "|1;Papá|1|10000@5"), listOf(saved.tags, saved.originalCurrency, saved.split))
+        assertEquals("Papá|4830", finance.getAllCards().first().single().additionals)
         assertEquals(PaymentKind.REFUND, back.kind)
         val snapshot = finance.createBackupSnapshot()
         assertEquals("*=2", snapshot.cards.single().card.cashback)
@@ -132,13 +133,15 @@ class BackupRoundTripTest {
 
         val old = Gson().toJsonTree(full.copy(version = "1.3", merchantRules = null, statementChecks = null)).asJsonObject.apply {
             getAsJsonArray("cards").single().asJsonObject.apply {
-                getAsJsonObject("card").remove("cashback")
-                getAsJsonArray("transactions").single().asJsonObject.remove("tags")
+                getAsJsonObject("card").apply { remove("cashback"); remove("additionals") }
+                getAsJsonArray("transactions").single().asJsonObject.apply { remove("tags"); remove("split"); addProperty("reimbursable", true); addProperty("reimbursedAt", 9) }
                 getAsJsonArray("payments").single().asJsonObject.remove("kind")
             }
         }
         restore(old.toString()).getOrThrow()
         assertEquals(PaymentKind.PAYMENT, finance.getAllPayments().first().single().kind)
+        val converted = finance.getAllTransactions().first().single()
+        assertEquals("Lo que ya te habían pagado sigue saldado", "Alguien|1|95000@9" to false, converted.split to converted.reimbursable)
     }
 
     @Test fun `a refund larger than its purchase or a foreign amount without currency is refused`() = runBlocking {

@@ -32,7 +32,7 @@ class MonthlyReportTest {
     private val report = MonthlyReport.build(
         YearMonth.of(2026, 5), listOf(card),
         listOf(
-            Transaction(1, 1, "=SUMA(A1), \"raro\"", 100.0, "General", day(5, 2), tags = "viaje"),
+            Transaction(1, 1, "=SUMA(A1), \"raro\"", 100.0, "General", day(5, 2), tags = "viaje", split = "|1;Papá|1"),
             Transaction(2, 1, "Steam", 370.0, "Entretenimiento", day(5, 3), originalAmount = 19.99, originalCurrency = "USD"),
             Transaction(3, 1, "Laptop", 12_000.0, "Tecnología", day(4, 3), isInstallment = true, installmentMonths = 12),
         ),
@@ -45,9 +45,9 @@ class MonthlyReportTest {
         assertEquals(500.0, report.paid, 0.0)
         val lines = report.csv().removePrefix("\uFEFF").trimEnd().split("\r\n")
         assertEquals(5, lines.size)
-        assertEquals("2026-05-02,Compra,\"'=SUMA(A1), \"\"raro\"\"\",General,Diaria 1234,100.00,,,#viaje,", lines[1])
-        assertEquals("2026-05-03,Compra,Steam,Entretenimiento,Diaria 1234,370.00,,US$19.99,,", lines[2])
-        assertEquals("2026-05-12,Devolución,Steam,Entretenimiento,Diaria 1234,-70.00,,,,", lines[4])
+        assertEquals("2026-05-02,Compra,\"'=SUMA(A1), \"\"raro\"\"\",General,Diaria 1234,100.00,,,#viaje,,Tú 50% · Papá 50%", lines[1])
+        assertEquals("2026-05-03,Compra,Steam,Entretenimiento,Diaria 1234,370.00,,US$19.99,,,", lines[2])
+        assertEquals("2026-05-12,Devolución,Steam,Entretenimiento,Diaria 1234,-70.00,,,,,", lines[4])
     }
 
     @Test fun `the totals always match the listed rows`() {

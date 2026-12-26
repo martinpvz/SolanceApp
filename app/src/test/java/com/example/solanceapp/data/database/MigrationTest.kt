@@ -23,7 +23,19 @@ class MigrationTest {
 
     @Test fun `version 11 data survives the update`() = migrates(from = 11)
 
-    private fun migrates(from: Int) {
+    @Test fun `version 12 data survives and what was owed to you belongs to someone else`() = migrates(from = 12, extra = { db ->
+        fun buy(id: Int, amount: Double, reimbursable: Int, at: Long?) = db.execSQL("INSERT INTO transactions (id, cardId, description, amount, category, date, notes, markedAsPaid, isInstallment, " +
+            "installmentMonths, installmentMonthlyAmount, installmentsPaid, installmentsPrepaid, tags, reimbursable, reimbursedAt, duplicateReviewed) VALUES ($id, 1, 'Cena', $amount, 'General', 5, '', 0, 0, 0, 0, 0, 0, '', $reimbursable, $at, 0)")
+        buy(1, 100.5, 0, null); buy(2, 200.0, 1, null); buy(3, 300.1, 1, 77L)
+        db.execSQL("INSERT INTO payments (cardId, transactionId, amount, date, notes, kind) VALUES (1, 3, 100.0, 6, '', 'REFUND')")
+    }) { db ->
+        db.query("SELECT split, reimbursable, reimbursedAt FROM transactions ORDER BY id").use {
+            val rows = generateSequence { if (it.moveToNext()) listOf(it.getString(0), it.getInt(1), it.isNull(2)) else null }.toList()
+            assertEquals(listOf(listOf("", 0, true), listOf("Alguien|1", 0, true), listOf("Alguien|1|20010@77", 0, true)), rows)
+        }
+    }
+
+    private fun migrates(from: Int, extra: (SQLiteDatabase) -> Unit = {}, check: (androidx.sqlite.db.SupportSQLiteDatabase) -> Unit = {}) {
         val context = RuntimeEnvironment.getApplication()
         val file = context.getDatabasePath("migration.db").apply { parentFile?.mkdirs(); delete() }
         val schema = JSONObject(File("schemas/com.example.solanceapp.data.database.AppDatabase/$from.json").readText()).getJSONObject("database")
@@ -50,11 +62,13 @@ class MigrationTest {
                 }
             }
             db.execSQL("INSERT INTO credit_cards (${values.keys.joinToString { "`$it`" }}) VALUES (${values.values.joinToString()})")
+            extra(db)
         }
         val room = Room.databaseBuilder(context, AppDatabase::class.java, "migration.db").addMigrations(*DatabaseMigrations.ALL)
             .allowMainThreadQueries().build()
         try {
             val db = room.openHelper.writableDatabase
+            check(db)
             db.query("SELECT annualFee, cashback FROM credit_cards").use { 
                 it.moveToFirst()
                 // La 11 ya tenía estas columnas: se conserva lo guardado. Antes nacen vacías.

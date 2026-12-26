@@ -14,7 +14,7 @@ import com.example.solanceapp.data.model.UserProfile
  * Modelo para exportar/importar datos de la app.
  */
 data class ExportData(
-    val version: String = "1.4",
+    val version: String = "1.5",
     val exportDate: String,
     val userProfile: UserProfile?,
     val cards: List<CardData>,

@@ -1,5 +1,15 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.example.solanceapp.ui.components.FlatRow
+import com.example.solanceapp.ui.components.IconBadge
+import com.example.solanceapp.ui.components.PeopleColors
+import com.example.solanceapp.ui.components.PersonAvatar
+import com.example.solanceapp.ui.components.ShareBar
+import com.example.solanceapp.ui.components.SplitSheet
+import com.example.solanceapp.ui.components.tileFill
+import com.example.solanceapp.ui.components.toneSoft
+import com.example.solanceapp.ui.theme.AmountStyle
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,6 +85,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.Receipt
+import com.example.solanceapp.data.model.Split
+import com.example.solanceapp.utils.PersonBalance
+import com.example.solanceapp.utils.PersonPlan
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.ui.components.BigButton
 import com.example.solanceapp.ui.components.ConfirmDialog
@@ -101,13 +115,14 @@ fun TransactionDetailScreen(
     viewModel: TransactionDetailViewModel = hiltViewModel(),
     onNavigateBack: () -> Unit,
     onEditTransaction: (Long, Long) -> Unit,
-    onAddPayment: (Long, Long) -> Unit,
+    onAddPayment: (Long, Long, String) -> Unit,
     onEditPayment: (Long, Long) -> Unit,
     onRefund: (Long, Long) -> Unit = { _, _ -> },
     onOpenTag: (String) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var receiptToDelete by remember { mutableStateOf<Pair<String, Receipt>?>(null) }
     var paymentToDelete by remember { mutableStateOf<Payment?>(null) }
     val transaction = state.transaction
     val card = state.card
@@ -126,17 +141,21 @@ fun TransactionDetailScreen(
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 32.dp + navigationBarInset()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "hero") { Hero(transaction, card, tone) }
                 item(key = "balance") {
-                    BalancePanel(state, transaction, tone, onPay = { onAddPayment(card.id, transaction.id) }, onToggleReserved = viewModel::toggleMarkAsPaid)
+                    BalancePanel(state, transaction, tone, onPay = { onAddPayment(card.id, transaction.id, "") }, onToggleReserved = viewModel::toggleMarkAsPaid)
                 }
                 state.duplicateOf?.let { first ->
                     item(key = "duplicate") { DuplicateNotice(first, Modifier.animateItem(), viewModel::confirmNotDuplicate) { confirmDelete = true } }
                 }
+                if (state.people.isNotEmpty()) item(key = "people") {
+                    PeoplePanel(state, tone, viewModel::openSplit) { person -> onAddPayment(card.id, transaction.id, person) }
+                }
                 if (transaction.isInstallment) item(key = "msi") { InstallmentGrid(transaction, state.totalPaid, state.refunded, tone) }
-                if (state.stillOwed(transaction) > 0 || transaction.reimbursedAt != null) item(key = "money-back") {
-                    MoneyBackPanel(state, transaction, viewModel::setReimbursable, viewModel::setReimbursed) { onRefund(card.id, transaction.id) }
+                if (state.stillOwed(transaction) > 0) item(key = "money-back") {
+                    MoneyBackPanel(shared = transaction.isShared, onSplit = viewModel::openSplit) { onRefund(card.id, transaction.id) }
                 }
                 item(key = "details") { DetailsPanel(transaction, card, onOpenTag) }
-                if (state.payments.isNotEmpty()) item(key = "payments") {
+                val receipts = Split.parse(transaction.split).flatMap { share -> share.receipts.map { share.name to it } }.sortedByDescending { it.second.date }
+                if (state.payments.isNotEmpty() || receipts.isNotEmpty()) item(key = "payments") {
                     Text(if (state.refunded > 0) "Pagos y devoluciones" else "Pagos a esta compra", Modifier.padding(horizontal = 12.dp).padding(top = 18.dp).semantics { heading() },
                         color = tone.ink, style = MaterialTheme.typography.headlineLarge)
                 }
@@ -144,6 +163,15 @@ fun TransactionDetailScreen(
                     Box(Modifier.animateItem().padding(start = 12.dp)) {
                         PaymentListItem(PaymentWithContext(payment, transaction), title = if (payment.isPayment) "Abono" else payment.kind.label,
                             onEdit = { onEditPayment(card.id, payment.id) }, onDelete = { paymentToDelete = payment })
+                    }
+                }
+                itemsIndexed(receipts, key = { index, _ -> "receipt-$index" }) { _, item ->
+                    val (person, receipt) = item
+                    Box(Modifier.animateItem().padding(start = 12.dp)) {
+                        FlatRow("$person te dio", "${dayText(receipt.date)} · No pasó por la tarjeta", detailLines = 2, leading = { IconBadge(SolIcons.User, tileFill(SolSun)) }) {
+                            Text(money(MoneyMath.fromMinor(receipt.amount)), color = toneInk, style = AmountStyle, maxLines = 1)
+                            IconBtn(SolIcons.Delete, "Eliminar lo que te dio $person", { receiptToDelete = item }, filled = false, tint = toneSoft)
+                        }
                     }
                 }
             }
@@ -160,6 +188,15 @@ fun TransactionDetailScreen(
     paymentToDelete?.let { payment ->
         DeletePaymentDialog(payment, { viewModel.deletePayment(payment.id); paymentToDelete = null }, { paymentToDelete = null })
     }
+    receiptToDelete?.let { (person, receipt) ->
+        ConfirmDialog(
+            title = "¿Eliminar lo que te dio $person?", message = "Volverá a deber ${money(MoneyMath.fromMinor(receipt.amount))}. El saldo de la tarjeta no cambia.",
+            confirmLabel = "Eliminar", destructive = true,
+            onConfirm = { viewModel.deleteReceipt(person, receipt); receiptToDelete = null }, onDismiss = { receiptToDelete = null },
+        )
+    }
+    val known = state.knownPeople
+    if (known != null && transaction != null) SplitSheet(transaction.split, transaction.amount - state.refunded, known, state.lockedPeople, viewModel::setSplit, viewModel::closeSplit)
     state.error?.let { MessageDialog("No se completó la operación", it, viewModel::clearError) }
 }
 
@@ -215,6 +252,55 @@ private fun BalancePanel(state: TransactionDetailUiState, transaction: Transacti
             BigButton(if (transaction.markedAsPaid) "No apartar" else "Apartar", onToggleReserved, Modifier.weight(1f), outlined = true)
         }
     }
+}
+
+/** Cómo va cada quien. Al tocar a alguien se registra su pago. */
+@Composable
+private fun PeoplePanel(state: TransactionDetailUiState, tone: CardTone, onChange: () -> Unit, onPay: (String) -> Unit) {
+    val installment = state.transaction?.isInstallment == true
+    ToneTile(tone.copy(fill = tone.panel), Modifier.fillMaxWidth()) {
+        // Los círculos llevan el color de la pantalla, no el del mosaico.
+        val colors = PeopleColors(tone.ink, tone.fill, tone.fill, tone.ink)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("¿De quién es?", Modifier.weight(1f).semantics { heading() }, color = tone.ink, style = MaterialTheme.typography.headlineLarge)
+            TextLink("Cambiar", onChange, color = tone.ink)
+        }
+        val shares = state.people.filter { it.percent > 0 }
+        if (shares.size > 1) ShareBar(shares.map { it.name to it.percent }, colors, Modifier.padding(top = 10.dp, bottom = 4.dp))
+        state.people.forEach { person ->
+            FlatRow(
+                if (person.isYou) "Tu parte" else person.label, personLine(person, state.plans[person.name], installment, state.remainingAmount), detailLines = 2, detailColor = tone.ink,
+                onClick = if (person.settled) null else ({ onPay(person.name) }), onClickLabel = if (person.isYou) "Pagar tu parte" else "Registrar pago de ${person.name}",
+                leading = { PersonAvatar(person.name, colors) },
+            ) {
+                if (person.settled) Icon(SolIcons.Check, "Completo", Modifier.size(26.dp), tint = tone.ink)
+                else {
+                    Text(money(person.owes), color = tone.ink, style = AmountStyle, maxLines = 1)
+                    Icon(SolIcons.Next, null, Modifier.size(16.dp), tint = tone.ink)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun personLine(person: PersonBalance, plan: PersonPlan?, installment: Boolean, remaining: Double): String {
+    val paid = money(person.paid)
+    return listOfNotNull(
+        "${person.percent}%".takeIf { person.percent > 0 },
+        when {
+            person.extra > 0 -> "puso ${money(person.extra)} de más"
+            person.settled -> if (person.isYou) "ya pagaste $paid" else "ya puso $paid"
+            // Alguien te dio su parte: pasarla a la tarjeta ya te toca a ti.
+            person.isYou && person.owes > person.share -> "incluye lo que te dieron"
+            !person.isYou && remaining <= 0.0 -> "te lo debe a ti"
+            installment && plan != null && plan.dueNow > 0 && plan.dueNow < person.owes -> "este mes ${money(plan.dueNow)}"
+            installment && plan != null && plan.dueNow <= 0 -> "al corriente"
+            person.paid > 0 -> if (person.isYou) "pagaste $paid" else "puso $paid"
+            else -> null
+        },
+        plan?.takeIf { it.coveredMonths > 0 && !person.settled }?.let { "${it.coveredMonths} de ${it.months} meses" },
+    ).joinToString(" · ")
 }
 
 /** Un cuadro por mensualidad: los llenos ya están cubiertos, el del borde es el que sigue. */
@@ -281,28 +367,18 @@ private fun DuplicateNotice(first: Transaction, modifier: Modifier, onKeep: () -
 /** Lo que la compra sigue costando. En cero ya no hay nada que devolver ni que cobrarle a nadie. */
 private fun TransactionDetailUiState.stillOwed(transaction: Transaction) = MoneyMath.normalize(transaction.amount - refunded).coerceAtLeast(0.0)
 
-/** Lo que regresa a tu bolsa: el comercio que devuelve o la persona que te debe. */
+/** Lo que el comercio devuelve y, si es solo tuya, la entrada para repartirla. */
 @Composable
-private fun MoneyBackPanel(
-    state: TransactionDetailUiState, transaction: Transaction,
-    onReimbursable: (Boolean) -> Unit, onReimbursed: (Boolean) -> Unit, onRefund: () -> Unit,
-) {
-    val owed = state.stillOwed(transaction)
+private fun MoneyBackPanel(shared: Boolean, onSplit: () -> Unit, onRefund: () -> Unit) {
     TileRow {
         val half = Modifier.weight(1f).fillMaxHeight()
-        if (owed > 0) MoneyBackTile(SolIcons.Undo, "¿Te devolvieron dinero?", "Baja el saldo sin contarlo como pago", "Registrar", half, onRefund) {}
-        when {
-            !transaction.reimbursable -> MoneyBackTile(SolIcons.User, "¿Alguien te la va a pagar?", "Llévala en «Por cobrar»", "Marcar", half, { onReimbursable(true) }) {}
-            transaction.reimbursedAt == null -> MoneyBackTile(SolIcons.User, "Por cobrar: ${money(owed)}", "Márcala cuando te la paguen", "Ya me pagaron", half, { onReimbursed(true) }) {
-                TextLink("No es reembolsable", { onReimbursable(false) })
-            }
-            else -> MoneyBackTile(SolIcons.Check, "Ya te la pagaron", FormatUtils.formatLongDate(transaction.reimbursedAt), "Deshacer", half, { onReimbursed(false) }) {}
-        }
+        if (!shared) MoneyBackTile(SolIcons.User, "¿Es de alguien más?", "Toda o una parte, con lo que debe cada quien", "Repartir", half, onSplit)
+        MoneyBackTile(SolIcons.Undo, "¿Te devolvieron dinero?", "Baja el saldo sin contarlo como pago", "Registrar", half, onRefund)
     }
 }
 
 @Composable
-private fun MoneyBackTile(icon: ImageVector, title: String, detail: String, action: String, modifier: Modifier, onClick: () -> Unit, extra: @Composable () -> Unit) {
+private fun MoneyBackTile(icon: ImageVector, title: String, detail: String, action: String, modifier: Modifier, onClick: () -> Unit) {
     val tone = LocalTone.current ?: litTone(SolLilac)
     ToneTile(tone.copy(fill = tone.panel), modifier) {
         Column {
@@ -310,7 +386,7 @@ private fun MoneyBackTile(icon: ImageVector, title: String, detail: String, acti
             Text(title, Modifier.padding(top = 12.dp), color = toneInk, style = MaterialTheme.typography.titleMedium)
             Text(detail, Modifier.padding(top = 2.dp), color = toneInk, style = MaterialTheme.typography.bodySmall)
         }
-        Column(Modifier.padding(top = 10.dp)) { PillButton(action, onClick); extra() }
+        Column(Modifier.padding(top = 10.dp)) { PillButton(action, onClick) }
     }
 }
 

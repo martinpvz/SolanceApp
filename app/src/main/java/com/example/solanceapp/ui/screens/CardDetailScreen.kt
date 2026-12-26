@@ -1,5 +1,11 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.AdditionalsSheet
+import com.example.solanceapp.ui.components.FlatRow
+import com.example.solanceapp.ui.components.PeopleColors
+import com.example.solanceapp.ui.components.PersonAvatar
+import com.example.solanceapp.ui.components.ShareBar
+import com.example.solanceapp.ui.theme.AmountStyle
 import com.example.solanceapp.ui.theme.rememberChartProgress
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.geometry.Size
@@ -92,7 +98,9 @@ import com.example.solanceapp.ui.components.money
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.ui.theme.appear
 import com.example.solanceapp.ui.theme.screenInsets
+import com.example.solanceapp.data.model.Split
 import com.example.solanceapp.utils.BillingPeriod
+import com.example.solanceapp.utils.CardPerson
 import com.example.solanceapp.utils.FeeWaiver
 import com.example.solanceapp.utils.FormatUtils
 import com.example.solanceapp.viewmodel.CardDetailUiState
@@ -109,7 +117,7 @@ fun CardDetailScreen(
     viewModel: CardDetailViewModel,
     onNavigateBack: () -> Unit,
     onAddTransaction: (Long) -> Unit,
-    onAddPayment: (Long) -> Unit,
+    onAddPayment: (Long, String) -> Unit,
     onViewPayments: (Long, Long, Long) -> Unit,
     onEditCard: (Long) -> Unit = {},
     onViewTransactionDetail: (Long, Long) -> Unit = { _, _ -> },
@@ -118,6 +126,7 @@ fun CardDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
+    var showAdditionals by rememberSaveable { mutableStateOf(false) }
     var showMenu by rememberSaveable { mutableStateOf(false) }
     LifecycleResumeEffect(viewModel) {
         viewModel.onResume()
@@ -136,7 +145,7 @@ fun CardDetailScreen(
                     IconBtn(SolIcons.More, "Más opciones", { showMenu = true }, filled = false, tint = tone.ink)
                 }
                 CardDetailContent(card, tone, state, viewModel::updateFilters,
-                    onAddTransaction, onAddPayment, onViewPayments, onViewTransactionDetail, onReviewStatement)
+                    onAddTransaction, onAddPayment, onViewPayments, onViewTransactionDetail, onReviewStatement) { showAdditionals = true }
             }
             state.isLoading || state.isDeleting || state.isDeleted -> LoadingIndicator()
             else -> {
@@ -153,6 +162,7 @@ fun CardDetailScreen(
         onItemSelected = { option ->
             when (option) {
                 CardMenu.EDIT -> onEditCard(card.id)
+                CardMenu.ADDITIONALS -> showAdditionals = true
                 CardMenu.FILTER -> showFilters = true
                 CardMenu.STATEMENT -> onReviewStatement(card.id)
                 CardMenu.DELETE -> confirmDelete = true
@@ -160,6 +170,7 @@ fun CardDetailScreen(
         },
         itemLabel = { it.label }, leading = { IconBadge(it.icon, it.color, size = 44.dp) },
     )
+    if (showAdditionals && card != null) AdditionalsSheet(card, viewModel::saveAdditional, viewModel::deleteAdditional) { showAdditionals = false }
     if (confirmDelete) ConfirmDialog(
         title = "¿Eliminar esta tarjeta?",
         message = "También se borrarán sus compras, pagos y recordatorios. No se puede deshacer.",
@@ -179,10 +190,11 @@ private fun CardDetailContent(
     state: CardDetailUiState,
     onFilters: (TransactionFilters) -> Unit,
     onAddTransaction: (Long) -> Unit,
-    onAddPayment: (Long) -> Unit,
+    onAddPayment: (Long, String) -> Unit,
     onViewPayments: (Long, Long, Long) -> Unit,
     onTxClick: (Long, Long) -> Unit,
     onReviewStatement: (Long) -> Unit,
+    onAdditionals: () -> Unit,
 ) {
     val gutter = Modifier.padding(horizontal = 24.dp)
     val tile = Modifier.padding(horizontal = 14.dp)
@@ -206,12 +218,17 @@ private fun CardDetailContent(
         }
         item(key = "actions") {
             Row(Modifier.padding(horizontal = 26.dp).padding(top = 20.dp, bottom = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BigButton("Pagar", { onAddPayment(card.id) }, Modifier.weight(1f), color = tone.ink, ink = tone.fill)
+                BigButton("Pagar", { onAddPayment(card.id, "") }, Modifier.weight(1f), color = tone.ink, ink = tone.fill)
                 BigButton("Agregar compra", { onAddTransaction(card.id) }, Modifier.weight(1.15f), ink = tone.ink, outlined = true)
             }
         }
+        val shared = state.people.isNotEmpty()
+        // Lo primero de la hoja lleva su esquina redonda, sea esto o las compras.
+        if (shared) item(key = "people") {
+            SheetTop(tone.fill) { CardPeople(state.people, card, tone, gutter.padding(top = 26.dp), { onAddPayment(card.id, it) }, onAdditionals) }
+        }
         item(key = "tx-header") {
-            SheetTop(tone.fill) {
+            SheetTop(if (shared) SolanceDesign.bg else tone.fill) {
                 Column(gutter.padding(top = 26.dp, bottom = 10.dp)) {
                     Text("Lo que compraste", Modifier.semantics { heading() }, color = SolanceDesign.text, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 38.sp))
                     if (state.filters != TransactionFilters()) SolChip("Quitar filtros", true, { onFilters(TransactionFilters()) }, Modifier.padding(top = 10.dp), icon = SolIcons.Close)
@@ -270,8 +287,38 @@ private fun CardDetailContent(
 private const val PREVIEW = 5
 
 private enum class CardMenu(val label: String, val icon: ImageVector, val color: Color) {
-    EDIT("Editar tarjeta", SolIcons.Edit, SolLilac), FILTER("Filtrar compras", SolIcons.Filter, SolSky),
+    EDIT("Editar tarjeta", SolIcons.Edit, SolLilac), ADDITIONALS("Tarjetas adicionales", SolIcons.User, SolMint), FILTER("Filtrar compras", SolIcons.Filter, SolSky),
     STATEMENT("Comparar con mi estado de cuenta", SolIcons.Note, SolSun), DELETE("Eliminar tarjeta", SolIcons.Delete, SolOrange),
+}
+
+/** Lo que se debe de la tarjeta, por persona. Al tocar a alguien se registra su pago. */
+@Composable
+private fun CardPeople(people: List<CardPerson>, card: CreditCard, tone: CardTone, modifier: Modifier, onPay: (String) -> Unit, onAdditionals: () -> Unit) {
+    val colors = PeopleColors.of(tone)
+    Column(modifier) {
+        Text("¿De quién es?", Modifier.semantics { heading() }, color = SolanceDesign.text, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 38.sp))
+        val owing = people.filter { it.owes > 0 }
+        val total = owing.sumOf { it.owes }
+        if (owing.size > 1) ShareBar(
+            owing.map { it.name }.zip(Split.portions(100, owing.map { (it.owes / total * 100_000).toInt() }).map { it.toInt() }), colors, Modifier.padding(top = 14.dp, bottom = 4.dp),
+        )
+        people.forEach { person ->
+            val detail = if (person.isYou) "•• ${card.lastFourDigits}" else listOfNotNull(
+                person.digits?.let { "Adicional •• $it" },
+                when {
+                    person.owes <= 0 -> "al corriente"
+                    person.toYou >= person.owes -> "te lo debe a ti"
+                    person.toYou > 0 -> "te debe ${money(person.toYou)} a ti"
+                    person.dueNow > 0 && person.dueNow < person.owes -> "${money(person.dueNow)} en este corte"
+                    person.digits == null -> if (person.purchases == 1) "1 compra" else "${person.purchases} compras"
+                    else -> null
+                },
+            ).joinToString(" · ")
+            FlatRow(if (person.isYou) "Tuyo" else person.label, detail, detailLines = 2, onClick = if (person.owes > 0) ({ onPay(person.name) }) else null, onClickLabel = if (person.isYou) "Pagar" else "Registrar pago de ${person.name}",
+                leading = { PersonAvatar(person.name, colors) }) { Text(money(person.owes), color = SolanceDesign.text, style = AmountStyle, maxLines = 1) }
+        }
+        TextLink(if (card.additionalCards.isEmpty()) "Agregar tarjeta adicional" else "Tarjetas adicionales", onAdditionals)
+    }
 }
 
 /** Primer renglón de la hoja: su esquina redonda deja ver el color de la tarjeta. */
@@ -288,18 +335,19 @@ private fun TransactionItem(
 ) {
     val tx = detail.transaction
     val paid = detail.remainingAmount <= 0.0
-    SolanceTxRow(
+    Column { SolanceTxRow(
         description = tx.description, category = tx.category, dateMillis = tx.date, amount = tx.amount,
         card = card,
         remainingAmount = detail.remainingAmount,
         isMsi = tx.isInstallment, msiPaid = detail.paidInstallments, msiMonths = tx.installmentMonths,
         isPaid = paid, isReserved = tx.markedAsPaid && !paid, showCard = false, duplicate = duplicate,
+        split = tx.split, owed = detail.owed,
         modifier = modifier, onClick = onClick,
     )
     if (tx.notes.isNotBlank()) Text(
         tx.notes, Modifier.padding(start = 66.dp, bottom = 10.dp), color = SolanceDesign.textDim,
         style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-    )
+    ) }
 }
 
 /** Lo que toca pagar de este corte, del color de la tarjeta. */

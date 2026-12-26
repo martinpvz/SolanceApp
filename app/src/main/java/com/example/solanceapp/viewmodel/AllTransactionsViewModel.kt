@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.Split
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.utils.DuplicateCharges
@@ -154,7 +155,7 @@ class AllTransactionsViewModel @Inject constructor(
                             allPayments = loaded.payments,
                             availableTags = loaded.transactions.flatMap { item -> item.transaction.tagList }.groupingBy { tag -> tag }.eachCount()
                                 .entries.sortedByDescending { tag -> tag.value }.map { tag -> tag.key },
-                            hasReceivables = loaded.transactions.any { item -> item.transaction.isReceivable },
+                            hasReceivables = loaded.transactions.any { item -> item.allocation.owedByOthers > 0 },
                             duplicates = loaded.duplicates,
                             error = null,
                         )
@@ -233,7 +234,7 @@ class AllTransactionsViewModel @Inject constructor(
         }
 
         filters.selectedTag?.let { tag -> filtered = filtered.filter { tag in it.transaction.tagList } }
-        if (filters.receivable) filtered = filtered.filter { it.transaction.isReceivable }
+        if (filters.receivable) filtered = filtered.filter { it.allocation.owedByOthers > 0 }
 
         // Filter by free-text search (description, category, card nickname, last4)
         val q = filters.searchQuery.trim()
@@ -244,7 +245,8 @@ class AllTransactionsViewModel @Inject constructor(
                 it.transaction.category.searchable().contains(needle) ||
                 it.card.cardNickname.searchable().contains(needle) ||
                 it.transaction.tagList.any { tag -> "#${tag.searchable()}".contains(needle) } ||
-                (it.transaction.isReceivable && "por cobrar".startsWith(needle) && needle.length > 4) ||
+                Split.parse(it.transaction.split).any { share -> !share.isYou && share.name.searchable().contains(needle) } ||
+                (it.allocation.owedByOthers > 0 && "por cobrar".startsWith(needle) && needle.length > 4) ||
                 it.card.lastFourDigits.contains(needle)
             }
         }
@@ -267,7 +269,7 @@ class AllTransactionsViewModel @Inject constructor(
         val filtered = payments.filter { item ->
             (start == null || end == null || item.payment.date in start..end) &&
                 (filters.selectedCardId == null || item.card.id == filters.selectedCardId) &&
-                (needle.isEmpty() || listOf(item.card.cardNickname, item.card.lastFourDigits, item.payment.notes, item.payment.kind.label, item.purchase?.description.orEmpty())
+                (needle.isEmpty() || listOf(item.card.cardNickname, item.card.lastFourDigits, item.payment.notes, item.payment.kind.label, item.payment.person.orEmpty(), item.purchase?.description.orEmpty())
                     .any { it.searchable().contains(needle) })
         }
         return when (filters.sortBy) {

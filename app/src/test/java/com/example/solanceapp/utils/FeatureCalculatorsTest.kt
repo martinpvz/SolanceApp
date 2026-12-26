@@ -194,11 +194,11 @@ class FeatureCalculatorsTest {
 
     @Test fun `tags are cleaned and totalled`() {
         assertEquals("viaje-oaxaca trabajo", Tags.join(listOf("#Viaje Oaxaca", "trabajo", " trabajo ", "##")))
-        val purchases = listOf(buy(1, 100.0, "2026-12-01", tags = "viaje"), buy(2, 50.0, "2026-12-02", tags = "viaje trabajo").copy(reimbursable = true),
-            buy(3, 70.0, "2026-10-02").copy(reimbursable = true, reimbursedAt = 5L))
+        val purchases = listOf(buy(1, 100.0, "2026-12-01", tags = "viaje"), buy(2, 50.0, "2026-12-02", tags = "viaje trabajo").copy(split = "Papá|1"),
+            buy(3, 70.0, "2026-10-02").copy(split = "Papá|1|7000@5"))
         val summary = DashboardCalculator.calculate(purchases, emptyList(), at("2026-12-20"), zone)
         assertEquals(listOf("viaje" to 150.0, "trabajo" to 50.0), summary.tags.map { it.label to it.amount })
-        assertEquals(50.0, summary.receivable, 0.0)
+        assertEquals(listOf("Papá" to 50.0), summary.owedBy)
     }
 
     @Test fun `a different store in between does not hide a repeated charge and a refund solves it`() {

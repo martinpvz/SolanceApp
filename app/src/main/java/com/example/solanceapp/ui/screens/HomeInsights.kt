@@ -331,10 +331,17 @@ private fun AnalysisContent(
 
         if (current && actions != null && projection.months.any { it.total > 0 }) FutureTile(projection, actions.onOpenFuture)
 
-        if (actions != null && (summary.tags.isNotEmpty() || (current && summary.receivable > 0))) {
-            SectionTitle("Etiquetas y reembolsos", Modifier.padding(horizontal = 8.dp).padding(top = 18.dp))
+        if (actions != null && current && summary.owedBy.isNotEmpty()) {
+            SectionTitle("Te deben", Modifier.padding(horizontal = 8.dp).padding(top = 18.dp))
+            val top = summary.owedBy.maxOf { it.second }.coerceAtLeast(1.0)
+            summary.owedBy.take(5).forEach { (name, amount) ->
+                FillPill(name, money(amount), (amount / top).toFloat(), SolSun, icon = SolIcons.User, onClick = { actions.onSearch(name) }, onClickLabel = "Ver sus compras")
+            }
+        }
+
+        if (actions != null && summary.tags.isNotEmpty()) {
+            SectionTitle("Etiquetas", Modifier.padding(horizontal = 8.dp).padding(top = 18.dp))
             val top = summary.tags.maxOfOrNull { it.amount }?.coerceAtLeast(1.0) ?: 1.0
-            if (current && summary.receivable > 0) FillPill("Por cobrar", money(summary.receivable), 1f, SolSun, icon = SolIcons.User, onClick = { actions.onSearch("por cobrar") }, onClickLabel = "Ver compras")
             summary.tags.take(6).forEach { tag ->
                 FillPill("#${tag.label}", money(tag.amount), (tag.amount / top).toFloat() * .8f, SolSky, onClick = { actions.onSearch("#${tag.label}") }, onClickLabel = "Ver compras")
             }

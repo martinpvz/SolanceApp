@@ -5,7 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.solanceapp.data.model.MerchantRule
 import com.example.solanceapp.data.model.Tags
+import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.Split
 import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.utils.SharedPurchases
 import com.example.solanceapp.data.model.DetectionStatus
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.data.repository.PlanningRepository
@@ -66,7 +69,11 @@ data class AddTransactionUiState(
     val knownTags: List<String> = emptyList(),
     /** Etiqueta a medio escribir: se conserva al girar y se agrega al guardar. */
     val tagDraft: String = "",
-    val reimbursable: Boolean = false,
+    /** De quién es, ver [Split]. */
+    val split: String = "",
+    val knownPeople: List<String> = emptyList(),
+    /** Ya pusieron dinero para esta compra. */
+    val lockedPeople: Set<String> = emptySet(),
     /** Importe en la moneda en que se cobró. Es solo informativo: [amount] siempre son pesos. */
     val foreignAmount: String = "",
     val foreignCurrency: String? = null,
@@ -97,6 +104,7 @@ class AddTransactionViewModel @Inject constructor(
     private var categoryChosen = false
     private var rules: List<MerchantRule> = emptyList()
     private var history: List<Transaction> = emptyList()
+    private var allCards: List<CreditCard> = emptyList()
     private var advisor: AdvisorData? = null
 
     private val _uiState = MutableStateFlow(AddTransactionUiState())
@@ -124,6 +132,8 @@ class AddTransactionViewModel @Inject constructor(
             try {
                 rules = planning?.merchantRules?.firstOrNull().orEmpty()
                 history = repository.getAllTransactions().firstOrNull().orEmpty()
+                allCards = repository.getAllCards().firstOrNull().orEmpty()
+                refreshPeople()
                 val tags = history.flatMap { it.tagList }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
                 _uiState.update { it.copy(knownTags = tags) }
                 // Una compra que ya pasó o que se abrió desde su tarjeta no necesita consejo.
@@ -191,6 +201,7 @@ class AddTransactionViewModel @Inject constructor(
             )
         }
         loadCardInfo(card.id)
+        refreshPeople()
     }
 
     private fun loadCardInfo(targetCardId: Long) {
@@ -235,7 +246,9 @@ class AddTransactionViewModel @Inject constructor(
                         category = transaction.category,
                         notes = transaction.notes,
                         tags = transaction.tagList,
-                        reimbursable = transaction.reimbursable,
+                        split = transaction.split,
+                        lockedPeople = (transactionPayments.mapNotNull { payment -> payment.person } +
+                            Split.parse(transaction.split).filter { share -> share.receipts.isNotEmpty() }.map { share -> share.name }).toSet(),
                         foreignCurrency = transaction.originalCurrency,
                         foreignAmount = transaction.originalAmount?.let(MoneyMath::formatEditable).orEmpty(),
                         transactionDate = transaction.date,
@@ -327,7 +340,10 @@ class AddTransactionViewModel @Inject constructor(
 
     fun removeTag(tag: String) = _uiState.update { it.copy(tags = it.tags - tag) }
 
-    fun setReimbursable(value: Boolean) = _uiState.update { it.copy(reimbursable = value) }
+    fun updateSplit(value: String) = _uiState.update { it.copy(split = value) }
+
+    /** Primero quienes traen una adicional de la tarjeta elegida. */
+    private fun refreshPeople() = _uiState.update { it.copy(knownPeople = SharedPurchases.knownPeople(history, allCards, it.selectedCardId ?: cardId)) }
 
     /** Nulo quita la divisa. */
     fun updateForeignCurrency(code: String?) {
@@ -484,7 +500,7 @@ class AddTransactionViewModel @Inject constructor(
                     category = state.category,
                     notes = state.notes.trim(),
                     tags = Tags.join(withTag(state.tags, state.tagDraft)),
-                    reimbursable = state.reimbursable,
+                    split = state.split,
                     originalAmount = foreignAmount,
                     originalCurrency = state.foreignCurrency.takeIf { foreignAmount != null },
                     date = if (financialFieldsLocked) existingTransaction!!.date else state.transactionDate,
@@ -553,7 +569,11 @@ class AddTransactionViewModel @Inject constructor(
         
         viewModelScope.launch {
             val cards = repository.getAllCards().firstOrNull().orEmpty()
-            com.example.solanceapp.utils.DetectedCardMatcher.match(cards,cardLastDigits,bankName)?.let(::selectCard)
+            com.example.solanceapp.utils.DetectedCardMatcher.match(cards, cardLastDigits, bankName)?.let { card ->
+                selectCard(card)
+                // Se compró con una adicional: es de quien la trae.
+                com.example.solanceapp.utils.DetectedCardMatcher.holder(card, cardLastDigits)?.let { updateSplit(Split.only(it)) }
+            }
         }
     }
 

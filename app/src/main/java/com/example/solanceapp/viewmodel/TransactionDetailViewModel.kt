@@ -5,7 +5,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Payment
+import com.example.solanceapp.data.model.Receipt
+import com.example.solanceapp.data.model.Split
 import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.utils.PersonBalance
+import com.example.solanceapp.utils.PersonPlan
+import com.example.solanceapp.utils.SharedPurchases
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.di.ComputationDispatcher
 import com.example.solanceapp.utils.DuplicateCharges
@@ -35,7 +40,15 @@ data class TransactionDetailUiState(
     val now: Long = System.currentTimeMillis(),
     /** Compra anterior con la que podría estar repetida. */
     val duplicateOf: Transaction? = null,
+    /** Cómo va cada quien, tú primero. Vacío si es solo tuya. */
+    val people: List<PersonBalance> = emptyList(),
+    /** En una compra a meses, los meses de cada quien. */
+    val plans: Map<String, PersonPlan> = emptyMap(),
+    /** Para elegir de quién es; nulo mientras no se abre esa hoja. */
+    val knownPeople: List<String>? = null,
 ) {
+    /** Ya pusieron dinero: no se pueden quitar del reparto. */
+    val lockedPeople: Set<String> get() = (payments.mapNotNull { it.person } + Split.parse(transaction?.split.orEmpty()).filter { it.receipts.isNotEmpty() }.map { it.name }).toSet()
     /** Pagos ligados que ya se hicieron, completos: son los mismos que se listan abajo. */
     val linkedPaid: Double get() = MoneyMath.sumMajor(payments.filter { it.isPayment && it.date <= now }.map { it.amount })
     /** Pagado de más por esta compra, casi siempre porque después la devolvieron. Cubre otras de la tarjeta. */
@@ -88,6 +101,10 @@ class TransactionDetailViewModel @Inject constructor(
                     generalPaid = allocation.generalPaid,
                     remainingAmount = allocation.remainingAmount,
                     isLoading = false,
+                    people = allocation.people,
+                    plans = if (!transaction.isInstallment) emptyMap() else SharedPurchases.billedMonths(transaction, card, System.currentTimeMillis()).let { billed ->
+                        allocation.people.associate { it.name to SharedPurchases.plan(transaction, it, allocation.refunded, billed) }
+                    },
                     duplicateOf = DuplicateCharges.find(cardTransactions, cardPayments)[transaction.id],
                 )
             }
@@ -98,7 +115,7 @@ class TransactionDetailViewModel @Inject constructor(
                 .collect { state ->
                     // El aviso de un error no se borra porque lleguen datos nuevos.
                     // Tras borrar la compra se deja lo último que se vio mientras la pantalla se cierra.
-                    _uiState.update { if (it.isDeleted && state.transaction == null) it else state.copy(error = it.error, isDeleted = it.isDeleted) }
+                    _uiState.update { if (it.isDeleted && state.transaction == null) it else state.copy(error = it.error, isDeleted = it.isDeleted, knownPeople = it.knownPeople) }
                 }
         }
     }
@@ -153,9 +170,30 @@ class TransactionDetailViewModel @Inject constructor(
     /** No es un cobro doble: se deja de avisar. */
     fun confirmNotDuplicate() = change { it.copy(duplicateReviewed = true) }
 
-    fun setReimbursable(value: Boolean) = change { it.copy(reimbursable = value, reimbursedAt = null) }
+    fun openSplit() {
+        viewModelScope.launch {
+            val people = try {
+                SharedPurchases.knownPeople(repository.getAllTransactions().first(), repository.getAllCards().first(), cardId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                emptyList()
+            }
+            _uiState.update { it.copy(knownPeople = people) }
+        }
+    }
 
-    fun setReimbursed(value: Boolean) = change { it.copy(reimbursedAt = if (value) System.currentTimeMillis() else null) }
+    fun closeSplit() = _uiState.update { it.copy(knownPeople = null) }
+
+    fun setSplit(value: String) {
+        closeSplit()
+        change { it.copy(split = value) }
+    }
+
+    /** Lo que alguien te dio se anotó por error. */
+    fun deleteReceipt(person: String, receipt: Receipt) = change { purchase ->
+        purchase.copy(split = Split.format(Split.parse(purchase.split).map { if (Split.same(it.name, person)) it.copy(receipts = it.receipts - receipt) else it }))
+    }
 
     private fun change(edit: (Transaction) -> Transaction) {
         val transaction = _uiState.value.transaction ?: return

@@ -24,6 +24,11 @@ object InstallmentManager {
         return monthNumber.takeIf { it in 1..transaction.installmentMonths }
     }
 
+    /** Mensualidades cobradas hasta el corte de [period]. */
+    fun billedMonths(transaction: Transaction, period: BillingPeriod, cutoffDay: Int, paymentDueDay: Int): Int =
+        (monthsBetweenPeriods(BillingPeriodUtils.getPeriodForTransaction(transaction.date, cutoffDay, paymentDueDay), period) + 1)
+            .coerceIn(0, transaction.installmentMonths)
+
     fun getInstallmentTargetAmount(transaction: Transaction, monthNumber: Int): Double {
         if (!transaction.isInstallment || transaction.installmentMonths <= 0) return 0.0
         return MoneyMath.installmentAmount(

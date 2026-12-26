@@ -1,5 +1,12 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.example.solanceapp.data.model.Split
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import com.example.solanceapp.data.model.CreditCard
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.drawText
@@ -99,6 +106,13 @@ fun money(amount: Double): String =
 
 const val HIDDEN_AMOUNT = "$ ••••"
 
+/** Dentro de una hoja o un diálogo, que en oscuro ya son del color de los campos. */
+internal val LocalRaised = staticCompositionLocalOf { false }
+
+/** Fondo de lo que se puede tocar y no está elegido. */
+internal val restSurface: Color
+    @Composable @ReadOnlyComposable get() = if (LocalRaised.current && SolanceDesign.isDark) SolanceDesign.surfaceAlt else SolanceDesign.surface
+
 /** Etiqueta pequeña que acompaña a un dato. */
 @Composable
 fun Eyebrow(
@@ -183,7 +197,7 @@ fun SolChip(
 ) {
     val tone = LocalTone.current
     val bg by animateColorAsState(
-        if (selected) tone?.ink ?: actionFill else tone?.panel ?: SolanceDesign.surface, tween(SolMotion.MEDIUM), label = "chipBg",
+        if (selected) tone?.ink ?: actionFill else tone?.panel ?: restSurface, tween(SolMotion.MEDIUM), label = "chipBg",
     )
     val fg = if (selected) tone?.fill ?: onAction else tone?.ink ?: SolanceDesign.text
     Row(
@@ -492,23 +506,27 @@ fun SolanceTxRow(
     showDate: Boolean = true,
     /** Se parece demasiado a otro cobro reciente. */
     duplicate: Boolean = false,
+    /** De quién es, si no es solo tuya. */
+    split: String = "",
+    /** Lo que otros todavía no ponen de esta compra. */
+    owed: Double = 0.0,
 ) {
     val remaining = remainingAmount?.coerceIn(0.0, amount)
     val partiallyPaid = remaining != null && remaining > 0.0 && MoneyMath.toMinor(remaining) < MoneyMath.toMinor(amount)
     val date = remember(dateMillis) { dayText(dateMillis) }
     val status = when {
         duplicate -> "¿Cobro doble?"
-        isPaid -> "Pagada"
+        isPaid -> if (MoneyMath.toMinor(owed) > 0) "Te deben ${money(owed)}" else "Pagada"
         isReserved -> "Apartada"
-        isMsi && msiMonths > 0 -> if (showCard && card != null) "$msiPaid/$msiMonths MSI" else "$msiPaid de $msiMonths meses"
+        isMsi && msiMonths > 0 -> if ((showCard && card != null) || split.isNotEmpty()) "$msiPaid/$msiMonths MSI" else "$msiPaid de $msiMonths meses"
         partiallyPaid -> "Falta"
         else -> null
     }
     FlatRow(
         title = description,
-        detail = listOfNotNull(date.takeIf { showDate }, status).joinToString(" · "), card = card.takeIf { showCard },
+        detail = listOfNotNull(date.takeIf { showDate }, status).joinToString(" · "), card = card.takeIf { showCard }, lead = remember(split) { Split.label(split) },
         modifier = modifier, onClick = onClick, detailColor = if (duplicate) SolanceDesign.warning else toneSoft,
-        leading = { MerchantBadge(description, category, fill = tileFill(cardFill(card))) },
+        leading = { SharedBadge(split) { MerchantBadge(description, category, fill = tileFill(cardFill(card))) } },
     ) {
         Text(money(if (partiallyPaid) remaining!! else amount), color = if (isPaid) toneSoft else toneInk, style = AmountStyle, maxLines = 1)
     }
@@ -526,9 +544,17 @@ fun FlatRow(
     detailLines: Int = 1,
     /** Tarjeta cuya red va antes del detalle, en su color. */
     card: CreditCard? = null,
+    /** Lo primero del detalle y más visible: de quién es. */
+    lead: String? = null,
     leading: @Composable (() -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
 ) {
+    val ink = toneInk
+    val line = remember(lead, detail, ink) { buildAnnotatedString {
+        if (lead != null) withStyle(SpanStyle(color = ink, fontWeight = FontWeight.SemiBold)) { append(lead) }
+        if (lead != null && !detail.isNullOrEmpty()) append(" · ")
+        append(detail.orEmpty())
+    } }
     Row(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.springTap(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
             .heightIn(min = 70.dp).padding(vertical = 8.dp),
@@ -539,8 +565,8 @@ fun FlatRow(
             Text(title, color = toneInk, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (card != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 NetworkMark(card.cardType, 11.sp, SolanceDesign.ink(cardFill(card)))
-                if (!detail.isNullOrEmpty()) Text(" · $detail", color = detailColor, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            } else if (!detail.isNullOrEmpty()) Text(detail, color = detailColor, style = MaterialTheme.typography.bodyMedium, maxLines = detailLines, overflow = TextOverflow.Ellipsis)
+                if (line.isNotEmpty()) Text(buildAnnotatedString { append(" · "); append(line) }, color = detailColor, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else if (line.isNotEmpty()) Text(line, color = detailColor, style = MaterialTheme.typography.bodyMedium, maxLines = detailLines, overflow = TextOverflow.Ellipsis)
         }
         trailing()
     }

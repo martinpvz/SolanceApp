@@ -173,6 +173,7 @@ internal fun LazyListScope.weekSection(
                     isPaid = item.allocation.remainingAmount <= 0.0,
                     isReserved = tx.markedAsPaid && item.allocation.remainingAmount > 0.0,
                     showDate = day == null,
+                    split = tx.split, owed = item.allocation.owedByOthers,
                     onClick = { onTxClick(item.card.id, tx.id) },
                 )
             }

@@ -62,7 +62,7 @@ fun FilterBottomSheet(
             SolChip("Todas", draft.selectedTag == null, { draft = draft.copy(selectedTag = null) })
             availableTags.take(20).forEach { tag -> SolChip("#$tag", draft.selectedTag == tag, { draft = draft.copy(selectedTag = tag) }) }
         }
-        if (hasReceivables || draft.receivable) ChipGroup("Reembolsos") {
+        if (hasReceivables || draft.receivable) ChipGroup("De otras personas") {
             SolChip("Todas", !draft.receivable, { draft = draft.copy(receivable = false) })
             SolChip("Por cobrar", draft.receivable, { draft = draft.copy(receivable = true) })
         }

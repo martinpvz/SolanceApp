@@ -56,9 +56,9 @@ internal object SampleData {
         Transaction(3, 2, "Laptop de trabajo", 24_999.0, "Tecnología", daysAgo(40), isInstallment = true,
             installmentMonths = 12, installmentMonthlyAmount = 2_083.25),
         Transaction(4, 2, "Volaris", 4_620.5, "Viajes", daysAgo(5), notes = "Vacaciones de fin de año", tags = "viaje-oaxaca familia",
-            reimbursable = true, originalAmount = 249.99, originalCurrency = "USD"),
+            split = "Papá|1", originalAmount = 249.99, originalCurrency = "USD"),
         Transaction(5, 3, "Amazon", 1_899.0, "Tecnología", daysAgo(9), markedAsPaid = true, markedAsPaidDate = daysAgo(2)),
-        Transaction(6, 3, "Cena de aniversario", 1_460.0, "Comida y Bebidas", daysAgo(12)),
+        Transaction(6, 3, "Cena de aniversario", 1_460.0, "Comida y Bebidas", daysAgo(12), split = "|1;Luis|1;Ana|1;Diego|1"),
         Transaction(10, 1, "Starbucks", 94.0, "Comida y Bebidas", daysAgo(0)),
         Transaction(11, 3, "Uber", 138.5, "Transporte", daysAgo(3)),
         Transaction(12, 1, "Netflix", 249.0, "Suscripciones", daysAgo(4)),
@@ -123,7 +123,12 @@ internal object SampleData {
         every { repo.merchantRules } returns flowOf(rules)
     }
 
-    fun repository(empty: Boolean = false): FinanceRepository {
+    /** La Platinum con una adicional y una compra a meses entre dos. */
+    val sharedCards = cards.map { if (it.id == 2L) it.copy(additionals = "Papá|4830") else it }
+    val sharedPurchases = transactions.map { if (it.id == 3L) it.copy(split = "|1;Papá|1|208325@${daysAgo(3)}") else it }
+    val sharedPayments = payments.map { if (it.id == 1L) it.copy(amount = 1_041.62, notes = "", person = "Papá") else it }
+
+    fun repository(empty: Boolean = false, cards: List<CreditCard> = this.cards, transactions: List<Transaction> = this.transactions, payments: List<Payment> = this.payments): FinanceRepository {
         val cards = if (empty) emptyList() else cards
         return mockk<FinanceRepository>(relaxed = true).also { repo ->
             every { repo.getAllCards() } returns flowOf(cards)

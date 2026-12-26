@@ -145,5 +145,21 @@ object DatabaseMigrations {
         }
     }
 
-    val ALL = arrayOf(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+    /** Compras repartidas entre personas y tarjetas adicionales. Lo que estaba «por cobrar» pasa a ser de alguien más. */
+    val MIGRATION_12_13 = object : Migration(12, 13) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `transactions` ADD COLUMN `split` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE `payments` ADD COLUMN `person` TEXT")
+            db.execSQL("ALTER TABLE `credit_cards` ADD COLUMN `additionals` TEXT NOT NULL DEFAULT ''")
+            db.execSQL("UPDATE `transactions` SET `split` = 'Alguien|1' WHERE `reimbursable` = 1")
+            // Ya se había cobrado: lo que costó, menos lo que devolvió la tienda.
+            val net = "CAST(ROUND(`amount` * 100) AS INTEGER) - (SELECT COALESCE(SUM(CAST(ROUND(p.`amount` * 100) AS INTEGER)), 0) " +
+                "FROM `payments` p WHERE p.`transactionId` = `transactions`.`id` AND p.`kind` <> 'PAYMENT')"
+            db.execSQL("UPDATE `transactions` SET `split` = `split` || '|' || ($net) || '@' || `reimbursedAt` " +
+                "WHERE `reimbursable` = 1 AND `reimbursedAt` IS NOT NULL AND ($net) > 0")
+            db.execSQL("UPDATE `transactions` SET `reimbursable` = 0, `reimbursedAt` = NULL")
+        }
+    }
+
+    val ALL = arrayOf(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
 }
