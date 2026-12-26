@@ -164,11 +164,12 @@ fun AddPaymentScreen(viewModel: AddPaymentViewModel, onNavigateBack: () -> Unit)
                 if (!state.toMe) SolField(state.notes, viewModel::updateNotes, "Notas (opcional)", gutter,
                     icon = SolIcons.Note, imeAction = ImeAction.Done)
         }
+        val leave = { if (!viewModel.uiState.value.isUndoing) onNavigateBack() }
         if (state.isSaved && finished) Celebration(
             if (state.isTransactionPayment) "¡Pagada!" else "¡En ceros!",
             "${if (other) "${state.person} pagó" else "Pagaste"} ${money(state.amount.toDoubleOrNull() ?: 0.0)} y ${if (state.isTransactionPayment) "ya no debes nada de ${state.transactionDescription}" else "${card?.cardNickname ?: "tu tarjeta"} quedó sin deuda"}.",
-            tone, onNavigateBack, viewModel::undoPayment.takeIf { state.canUndo },
-        ) else SavedOverlay(state.isSaved, onNavigateBack,
+            tone, leave, viewModel::undoPayment.takeIf { state.canUndo },
+        ) else SavedOverlay(state.isSaved, leave,
             // Lo que te dan a ti puede repartirse entre varias compras: a mano sería largo de deshacer.
             onUndo = viewModel::undoPayment.takeIf { state.canUndo && state.toMe })
     }

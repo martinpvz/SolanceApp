@@ -139,7 +139,6 @@ class DataImporter(
 
     companion object {
         private val SUPPORTED_VERSIONS = setOf("1.0", "1.1", "1.2", "1.3", "1.4", "1.5")
-        private const val MAX_PEOPLE = 100
         private const val MAX_BACKUP_BYTES = 50 * 1024 * 1024
     }
 
@@ -147,10 +146,9 @@ class DataImporter(
     private suspend fun restorePeople(stored: FrequentPeople?) {
         if (stored == null || preferences == null) return
         // Gson deja en null lo que venga vacío en el archivo.
-        val names = (stored.saved as List<String?>?).orEmpty().map { Split.cleanName(it.orEmpty()) }.filter { it.isNotEmpty() }.distinctBy(FrequentPeople::key)
-        val hidden = (stored.hidden as Set<String?>?).orEmpty().map { FrequentPeople.key(it.orEmpty()) }.filter { it.isNotEmpty() }.toSet()
+        val people = FrequentPeople((stored.saved as List<String?>?).orEmpty().filterNotNull(), (stored.hidden as Set<String?>?).orEmpty().filterNotNull().toSet()).cleaned()
         try {
-            preferences.updateFrequentPeople { FrequentPeople(names.take(MAX_PEOPLE), hidden) }
+            preferences.updateFrequentPeople { people }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

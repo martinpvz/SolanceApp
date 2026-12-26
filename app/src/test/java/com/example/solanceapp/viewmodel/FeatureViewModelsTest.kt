@@ -198,4 +198,22 @@ class FeatureViewModelsTest {
         assertEquals(50.0, saved.last().bankTotal!!, 0.0)
         assertEquals(1, saved.map { it.cutoffDate }.distinct().size)
     }
+
+    @Test fun `paying a shared purchase only warns when someone still owes their part`() = runTest(dispatcher) {
+        val shared = Transaction(7, 1, "Cena", 800.0, date = daysAgo(2), split = "|1;Papá|1")
+        coEvery { finance.settleTransaction(7) } returns null
+        val vm = ExpenseActionsViewModel(finance, mockk(relaxed = true))
+        coEvery { finance.isOwedByOthers(7) } returns true
+        vm.pay(shared, 800.0); advanceUntilIdle()
+        assertTrue(vm.uiState.value.toSettle!!.forOthers)
+        coVerify(exactly = 0) { finance.settleTransaction(any()) }
+        vm.cancel()
+        coEvery { finance.isOwedByOthers(7) } returns false
+        vm.pay(shared, 800.0); advanceUntilIdle()
+        assertNull(vm.uiState.value.toSettle)
+        coVerify(exactly = 1) { finance.settleTransaction(7) }
+        // A meses se confirma siempre, pero sin hablar de los demás.
+        vm.pay(shared.copy(isInstallment = true, installmentMonths = 6), 800.0); advanceUntilIdle()
+        assertFalse(vm.uiState.value.toSettle!!.forOthers)
+    }
 }

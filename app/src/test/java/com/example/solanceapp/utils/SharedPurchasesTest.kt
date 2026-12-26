@@ -12,6 +12,7 @@ import com.example.solanceapp.data.model.Share
 import com.example.solanceapp.data.model.Split
 import com.example.solanceapp.data.model.Transaction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -89,11 +90,31 @@ class SharedPurchasesTest {
     @Test fun `frequent people start with the family and remember who you add`() {
         val start = com.example.solanceapp.data.model.FrequentPeople()
         assertEquals(listOf("Papá", "Mamá", "Pareja", "Hermano", "Hermana"), start.suggestions(emptyList()))
-        assertEquals("Lo usado va primero y no se repite por un acento", listOf("Luis", "papa", "Mamá", "Pareja", "Hermano", "Hermana"), start.suggestions(listOf("Luis", "papa")))
+        assertEquals("Lo usado va primero y no se repite por un acento", listOf("Luis", "Papá", "Mamá", "Pareja", "Hermano", "Hermana"), start.suggestions(listOf("Luis", "papa")))
         val edited = start.with("Tía Lupita").with("tia lupita").without("Hermana").without("Luis")
         assertEquals(listOf("tia lupita", "Papá", "Mamá", "Pareja", "Hermano"), edited.suggestions(listOf("Luis")))
         assertEquals("Volver a escribirla la regresa", true, "Luis" in edited.with("Luis").suggestions(emptyList()))
         assertEquals(edited, edited.with(" yo "))
+        assertEquals("Sin nombre no hay a quién quitar", edited, edited.without(" "))
+        val many = (1..150).fold(start) { list, n -> list.with("P$n") }
+        assertEquals(100, many.saved.size)
+        assertEquals("La última que se agregó siempre queda", "P150", many.saved.last())
+    }
+
+    @Test fun `the same person with and without an accent has one account`() {
+        assertTrue(Split.same("Papa", "papá") && Split.same("JOSÉ", "jose"))
+        assertFalse("La ñ es otra letra", Split.same("Toño", "Tono"))
+        val purchases = listOf(buy(1, 1_000.0, "2026-12-01", "Papa|1"), buy(2, 600.0, "2026-12-02", "|1;Papá|1"))
+        val result = allocate(purchases, pay(1, 1_200.0, purchase = null, person = "Papá"))
+        assertEquals(listOf("Papá" to 100.0), SharedPurchases.owed(result.values))
+        assertEquals(listOf("", "Papá"), SharedPurchases.onCard(card, purchases, result, now).map { it.name })
+        assertEquals(listOf("Papá"), SharedPurchases.knownPeople(purchases, listOf(card)))
+        listOf("Papa", "Papá").forEach { name ->
+            val summary = PersonSummaries.of(name, listOf(card), purchases, listOf(pay(1, 1_200.0, purchase = null, person = "Papá")), now)
+            assertEquals("Papá" to 100.0, summary.name to summary.total)
+        }
+        // Las dos formas dentro de una misma compra.
+        assertEquals(listOf(Share("", 1), Share("Papá", 2)), Split.parse("|1;Papa|1;Papá|1"))
     }
 
     @Test fun `money he will give you later does not count yet`() {

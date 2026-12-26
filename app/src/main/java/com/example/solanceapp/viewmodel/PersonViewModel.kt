@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 
 data class PersonUiState(val summary: PersonSummary, val isLoading: Boolean = true, val error: String? = null)
@@ -34,9 +35,14 @@ class PersonViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(PersonUiState(PersonSummary(name, emptyList())))
     val uiState: StateFlow<PersonUiState> = _uiState.asStateFlow()
 
+    private val today = MutableStateFlow(LocalDate.now())
+
+    /** Lo que ya le toca depende de la fecha: al volver otro día se recalcula. */
+    fun onResume() { today.value = LocalDate.now() }
+
     init {
         viewModelScope.launch {
-            combine(finance.getAllCards(), finance.getAllTransactions(), finance.getAllPayments()) { cards, purchases, payments ->
+            combine(finance.getAllCards(), finance.getAllTransactions(), finance.getAllPayments(), today) { cards, purchases, payments, _ ->
                 PersonUiState(PersonSummaries.of(name, cards, purchases, payments), isLoading = false)
             }
                 .conflate()

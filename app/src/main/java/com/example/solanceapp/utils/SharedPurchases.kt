@@ -130,9 +130,9 @@ object SharedPurchases {
         now: Long = System.currentTimeMillis(),
     ): List<CardPerson> {
         val period = BillingPeriodUtils.getCurrentBillingPeriodAt(card.cutoffDay, card.paymentDueDay, now)
-        class Sum(val name: String) { var owes = 0L; var due = 0L; var toYou = 0L; var count = 0 }
+        class Sum(var name: String) { var owes = 0L; var due = 0L; var toYou = 0L; var count = 0 }
         val people = LinkedHashMap<String, Sum>()
-        fun of(name: String) = people.getOrPut(name.lowercase()) { Sum(name) }
+        fun of(name: String) = people.getOrPut(Split.key(name)) { Sum(name) }.also { it.name = Split.spelling(listOf(it.name, name)) }
         val additionals = card.additionalCards
         additionals.forEach { of(it.name) }
         var mine = 0L
@@ -165,14 +165,14 @@ object SharedPurchases {
 
     /** Lo que te debe cada persona en todas tus tarjetas, de más a menos. */
     fun owed(allocations: Collection<TransactionPaymentAllocation>): List<Pair<String, Double>> = allocations.flatMap { it.people }
-        .filterNot { it.isYou || it.settled }.groupBy { it.name.lowercase() }
-        .map { (_, same) -> same.first().name to MoneyMath.sumMajor(same.map { it.owes }) }.sortedByDescending { it.second }
+        .filterNot { it.isYou || it.settled }.groupBy { Split.key(it.name) }
+        .map { (_, same) -> Split.spelling(same.map { it.name }) to MoneyMath.sumMajor(same.map { it.owes }) }.sortedByDescending { it.second }
 
     /** Nombres ya usados, para no volver a escribirlos: primero los de esta tarjeta y luego los más frecuentes. */
     fun knownPeople(transactions: List<Transaction>, cards: List<CreditCard>, cardId: Long? = null): List<String> {
         val here = cards.filter { it.id == cardId }.flatMap { it.additionalCards }.map { it.name }
         val used = transactions.flatMap { Split.parse(it.split) }.filterNot { it.isYou }.map { it.name }
-            .groupBy { it.lowercase() }.values.sortedByDescending { it.size }.map { it.first() }
-        return (here + used + cards.flatMap { it.additionalCards }.map { it.name }).distinctBy { it.lowercase() }
+            .groupBy(Split::key).values.sortedByDescending { it.size }.map(Split::spelling)
+        return Split.distinct(here + used + cards.flatMap { it.additionalCards }.map { it.name })
     }
 }

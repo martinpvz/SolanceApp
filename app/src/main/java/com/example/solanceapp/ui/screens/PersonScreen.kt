@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.ui.theme.AmountStyle
 import com.example.solanceapp.ui.components.BigButton
@@ -61,6 +62,7 @@ import com.example.solanceapp.viewmodel.PersonViewModel
 @Composable
 fun PersonScreen(viewModel: PersonViewModel, onNavigateBack: () -> Unit, onPurchaseClick: (Long, Long) -> Unit, onAddPayment: (Long, String) -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(viewModel) { viewModel.onResume(); onPauseOrDispose { } }
     val context = LocalContext.current
     val hideAmounts = LocalHideAmounts.current
     val summary = state.summary

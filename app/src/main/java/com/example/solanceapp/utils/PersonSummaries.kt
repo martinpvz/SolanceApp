@@ -41,7 +41,7 @@ object PersonSummaries {
     fun of(name: String, cards: List<CreditCard>, transactions: List<Transaction>, payments: List<Payment>, now: Long = System.currentTimeMillis()): PersonSummary {
         val byCard = transactions.groupBy { it.cardId }
         val paymentsByCard = payments.groupBy { it.cardId }
-        var stored: String? = null
+        val spellings = mutableListOf<String>()
         val debts = cards.mapNotNull { card ->
             val all = byCard[card.id].orEmpty()
             fun Transaction.isShared() = Split.parse(split).any { !it.isYou && Split.same(it.name, name) }
@@ -52,12 +52,12 @@ object PersonSummaries {
                 val allocation = allocations.getValue(purchase.id)
                 val person = allocation.people.firstOrNull { !it.isYou && Split.same(it.name, name) }?.takeUnless { it.settled } ?: return@mapNotNull null
                 val debt = Reminders.debts(purchase, card, allocation, now).first { Split.same(it.name, name) }
-                stored = stored ?: person.name
+                spellings += person.name
                 PersonPurchase(purchase, person.owes, debt.amount, debt.upToDate, person.paid, person.percent, MoneyMath.normalize(purchase.amount - allocation.refunded))
             }
             if (owed.isEmpty()) null else PersonCardDebt(card, owed)
         }
-        return PersonSummary(stored ?: name, debts)
+        return PersonSummary(Split.spelling(spellings.ifEmpty { listOf(name) }), debts)
     }
 
     /** El resumen listo para mandarse. Las tarjetas van solo con su nombre: la terminación no hace falta. Sin montos si la app los oculta. */

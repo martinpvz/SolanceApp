@@ -1,5 +1,21 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.8.1 (26 de diciembre, 2026)
+
+### Personas
+- «Papa» y «Papá» son la misma persona en compras, pagos, cuentas y resúmenes. La ñ sigue siendo otra letra.
+- La app ya no se cierra al abrir la cuenta de alguien llamado «null».
+- «Te deben» permite ver a todos cuando son más de cinco.
+- Al repartir, un monto largo ya no se corta en pantallas angostas y un nombre que no sirve se avisa en vez de perderse.
+- La lista de personas de un respaldo se limpia y tiene un tope, también la de quienes se quitaron.
+- La cuenta de una persona se recalcula al volver a la app otro día.
+
+### Pagos y avisos
+- Mientras se deshace un pago no se puede cerrar la pantalla.
+- Al deslizar una compra compartida solo se advierte de los demás si alguien todavía debe su parte.
+- Los recordatorios hacen la cuenta a la hora en que suenan y no fallan si la compra se borra en ese momento.
+- Si no se puede mostrar el aviso de ejemplo, se dice.
+
 ## Versión 2.8.0 (26 de diciembre, 2026)
 
 ### Lo que te debe cada persona

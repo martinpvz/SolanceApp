@@ -171,6 +171,11 @@ class BackupRoundTripTest {
         assertEquals(mine, preferences.frequentPeopleFlow.first())
         restore(withPeople("""{"saved":["Ana|1;",null,"","ana 1","yo"],"hidden":null}""").toString()).getOrThrow()
         assertEquals(FrequentPeople(listOf("Ana 1")), preferences.frequentPeopleFlow.first())
+        val gone = (1..300).joinToString(",") { "\"X$it\"" }
+        restore(withPeople("""{"saved":["Papá"],"hidden":["papa","Mamá",$gone]}""").toString()).getOrThrow()
+        val cleaned = preferences.frequentPeopleFlow.first()
+        assertEquals(listOf("Papá"), cleaned.saved)
+        assertTrue("Quien está en la lista no está quitado", "papa" !in cleaned.hidden && "mama" in cleaned.hidden && cleaned.hidden.size == 100)
         preferences.updateFrequentPeople { FrequentPeople() }
     }
 

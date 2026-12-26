@@ -15,7 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class SettleRequest(val transaction: Transaction, val remaining: Double)
+/** [forOthers]: hay quien todavía no pone su parte, y la estarías pagando tú. */
+data class SettleRequest(val transaction: Transaction, val remaining: Double, val forOthers: Boolean = false)
 
 data class ExpenseActionsUiState(
     val toDelete: Transaction? = null,
@@ -41,8 +42,12 @@ class ExpenseActionsViewModel @Inject constructor(
 
     fun pay(transaction: Transaction, remaining: Double) {
         learned()
-        if (transaction.isInstallment || transaction.isShared) _uiState.update { it.copy(toSettle = SettleRequest(transaction, remaining)) }
-        else settle(transaction)
+        if (!transaction.isInstallment && !transaction.isShared) return settle(transaction)
+        act("pagar la compra") {
+            val forOthers = transaction.isShared && repository.isOwedByOthers(transaction.id)
+            if (forOthers || transaction.isInstallment) _uiState.update { it.copy(toSettle = SettleRequest(transaction, remaining, forOthers)) }
+            else settle(transaction)
+        }
     }
 
     fun confirmSettle() {

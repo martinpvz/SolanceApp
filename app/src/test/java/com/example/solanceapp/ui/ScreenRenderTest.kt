@@ -729,6 +729,17 @@ class PeopleRenderTest : ScreenRenderer() {
         show { SplitSheet("|50;Papá|30;Ana Sofía|20", 12_345.67, listOf("Papá", "Ana Sofía"), emptySet(), {}, {}) }; capture("narrow_split")
     }
 
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 1.2f) fun narrowSplitBigAmount() {
+        var stored: String? = null
+        show { SplitSheet("|50;Papá|50", 1_234_567.89, emptyList(), emptySet(), { stored = it }, {}) }; capture("narrow_split_amount")
+        // Un nombre que no sirve se avisa; no se cierra como si nada.
+        compose.onNodeWithText("Persona").performScrollTo().performClick(); settle()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("yo"); settle()
+        compose.onNodeWithText("Listo").performScrollTo().performClick(); settle()
+        assertEquals(null, stored)
+        compose.onNodeWithText("Escribe el nombre de la otra persona.").assertExists()
+    }
+
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 1.6f) fun largeSplit() {
         show { SplitSheet("|50;Papá|30;Ana Sofía|20", 12_345.67, listOf("Papá", "Ana Sofía"), emptySet(), {}, {}) }; capture("narrow_split_large")
     }
@@ -837,6 +848,17 @@ class PeopleRenderTest : ScreenRenderer() {
         @Suppress("DEPRECATION") val sent = org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
             ?.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)?.getStringExtra(android.content.Intent.EXTRA_TEXT)
         println("RESUMEN $sent"); assertEquals(true, sent!!.startsWith("Hola, Papá."))
+    }
+
+    @Test @Config(qualifiers = "w411dp-h3900dp-xhdpi") fun manyPeopleOweYou() {
+        val base = SampleData.sharedPurchases.first()
+        val repository = SampleData.repository(cards = SampleData.sharedCards,
+            transactions = List(7) { base.copy(id = 100L + it, amount = 100.0 * (it + 1), split = "Persona $it|1", date = System.currentTimeMillis()) })
+        val vm = CardsViewModel(repository, preferences, mockk(relaxed = true))
+        show { AnalysisScreen(vm, {}, {}, budgets = emptyList(), onOpenBudgets = {}, projection = SampleData.plan.projection, actions = AnalysisActions({}, {}, {})) }
+        compose.onNodeWithText("Persona 0").assertDoesNotExist(); capture("analysis_many_people")
+        compose.onNodeWithText("Ver a las 7 personas").performClick(); settle()
+        compose.onNodeWithText("Persona 0").assertExists()
     }
 
     @Test fun personLight() {

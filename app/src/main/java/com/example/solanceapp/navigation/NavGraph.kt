@@ -67,6 +67,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import android.os.Bundle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -148,7 +149,13 @@ private fun longArgs(vararg names: String): List<NamedNavArgument> =
     names.map { navArgument(it) { type = NavType.LongType } }
 
 /** Quién paga; vacío eres tú. */
-private val personArg = navArgument("person") { type = NavType.StringType; defaultValue = "" }
+/** Un nombre tal cual: el tipo de texto de siempre toma «null» como vacío y cierra la app. */
+private val NameType = object : NavType<String>(isNullableAllowed = false) {
+    override fun put(bundle: Bundle, key: String, value: String) = bundle.putString(key, value)
+    override fun get(bundle: Bundle, key: String): String? = bundle.getString(key)
+    override fun parseValue(value: String): String = value
+}
+private val personArg = navArgument("person") { type = NameType; defaultValue = "" }
 private val refundArg = navArgument("refund") { type = NavType.BoolType; defaultValue = false }
 
 /** Entre pestañas, un fundido sin movimiento: primero se va una y luego llega la otra, sin verse encimadas. Hacia un detalle, avanza; al volver, retrocede. */
@@ -419,7 +426,7 @@ fun SolanceNavGraph(
                         )
                     }
 
-                    screen(Screen.Person.route, listOf(navArgument("name") { type = NavType.StringType })) {
+                    screen(Screen.Person.route, listOf(navArgument("name") { type = NameType })) {
                         PersonScreen(
                             viewModel = hiltViewModel<PersonViewModel>(),
                             onNavigateBack = nav::back,

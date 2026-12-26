@@ -62,7 +62,7 @@ class ReminderScheduler @Inject constructor(
         val hidden = if (due.isEmpty()) false else preferences.hidesAmounts()
         due.groupBy { it.first.cardId }.forEach { (cardId, items) ->
             val card = finance.getCardById(cardId).first() ?: return@forEach
-            val allocations = PaymentAllocationCalculator.allocate(finance.getTransactionsByCard(cardId).first(), finance.getPaymentsByCard(cardId).first())
+            val allocations = PaymentAllocationCalculator.allocate(finance.getTransactionsByCard(cardId).first(), finance.getPaymentsByCard(cardId).first(), now)
             items.forEach { (purchase, reminder) ->
                 val allocation = allocations[purchase.id] ?: return@forEach
                 val debts = Reminders.debts(purchase, card, allocation, now)
@@ -92,7 +92,8 @@ class ReminderScheduler @Inject constructor(
         val card = purchase?.let { finance.getCardById(it.cardId).first() }
         val fired = shown.fired
         if (purchase == null || card == null || fired == null || Reminder.parse(purchase.reminder) != shown.left) return@forEach notifier.cancelReminder(id)
-        val allocation = PaymentAllocationCalculator.allocate(finance.getTransactionsByCard(card.id).first(), finance.getPaymentsByCard(card.id).first()).getValue(id)
+        val allocation = PaymentAllocationCalculator.allocate(finance.getTransactionsByCard(card.id).first(), finance.getPaymentsByCard(card.id).first())[id]
+            ?: return@forEach notifier.cancelReminder(id) // Se eliminó entre una lectura y otra.
         val owed = PurchaseNotifier.owed(allocation.remainingAmount, allocation.people)
         if (owed == shown.owed) return@forEach
         val debts = Reminders.debts(purchase, card, allocation, System.currentTimeMillis())

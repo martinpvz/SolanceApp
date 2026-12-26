@@ -154,7 +154,9 @@ class AddPaymentViewModelTest {
         org.junit.Assert.assertTrue(vm.uiState.value.isSaved && vm.uiState.value.canUndo)
         // Tocar dos veces no borra otra cosa.
         vm.undoPayment(); vm.undoPayment()
+        org.junit.Assert.assertTrue("Mientras tanto no se puede salir", vm.uiState.value.isUndoing)
         dispatcher.scheduler.advanceUntilIdle()
+        assertFalse(vm.uiState.value.isUndoing)
         coVerify(exactly = 1) { repository.deletePaymentAndReconcile(77L) }
         assertFalse(vm.uiState.value.isSaved)
         org.junit.Assert.assertEquals("500", vm.uiState.value.amount)

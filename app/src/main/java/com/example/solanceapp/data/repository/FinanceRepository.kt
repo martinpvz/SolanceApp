@@ -243,6 +243,13 @@ class FinanceRepository(
         SettledExpense(savePaymentAtomic(payment), transaction, remaining)
     }
 
+    /** Si alguien más todavía debe parte de esa compra. */
+    suspend fun isOwedByOthers(transactionId: Long): Boolean = database.withTransaction {
+        val transaction = transactionDao.getTransactionByIdOnce(transactionId) ?: return@withTransaction false
+        val allocation = PaymentAllocationCalculator.allocate(transactionDao.getTransactionsByCardOnce(transaction.cardId), paymentDao.getPaymentsByCardOnce(transaction.cardId))
+        MoneyMath.toMinor(allocation[transactionId]?.owedByOthers ?: 0.0) > 0L
+    }
+
     /**
      * Alguien te dio dinero a ti: baja lo que esa persona debe, no el saldo de la tarjeta. Sin [transactionId]
      * se reparte entre sus compras de la tarjeta, primero lo que ya vence. Devuelve cómo estaban, para deshacerlo.

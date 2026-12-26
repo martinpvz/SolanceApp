@@ -279,10 +279,16 @@ class SettingsViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            val card = repository.getAllCards().first().firstOrNull()
-            // Dibujar el aviso carga las letras y sus imágenes: no debe detener la pantalla.
-            withContext(Dispatchers.Default) { notifier.showSample(card) }
-            _uiState.update { it.copy(successMessage = "Listo: baja la barra de avisos para verlo") }
+            try {
+                val card = repository.getAllCards().first().firstOrNull()
+                // Dibujar el aviso carga las letras y sus imágenes: no debe detener la pantalla.
+                withContext(Dispatchers.Default) { notifier.showSample(card) }
+                _uiState.update { it.copy(successMessage = "Listo: baja la barra de avisos para verlo") }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update { it.copy(error = "No se pudo mostrar el aviso de ejemplo") }
+            }
         }
     }
 

@@ -8,6 +8,8 @@ import com.example.solanceapp.utils.CardPerson
 import com.example.solanceapp.utils.SharedPurchases
 import com.example.solanceapp.utils.FormatUtils
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -74,6 +76,8 @@ data class AddPaymentUiState(
     val statementDue: Double = 0.0,
     /** El pago recién guardado todavía se puede quitar. */
     val canUndo: Boolean = false,
+    /** Mientras se deshace no se puede salir: la pantalla vuelve al formulario. */
+    val isUndoing: Boolean = false,
     /** Quiénes pueden pagar; sin nombre eres tú. Vacío si nada de esto se comparte. */
     val payers: List<String> = emptyList(),
     /** Quién paga. Vacío eres tú. */
@@ -221,7 +225,7 @@ class AddPaymentViewModel @Inject constructor(
     }
 
     private fun payers(names: List<String>, chosen: String): List<String> =
-        (listOf("") + names + chosen).distinctBy { it.lowercase() }.takeIf { it.size > 1 }.orEmpty()
+        Split.distinct(listOf("") + names + chosen).takeIf { it.size > 1 }.orEmpty()
 
     /** Si en la tarjeta ya no se debe tanto, es que tú ya lo pagaste: lo normal es que te lo dé a ti. */
     private fun AddPaymentUiState.withReceiver(): AddPaymentUiState = copy(toMe = when {
@@ -531,15 +535,17 @@ class AddPaymentViewModel @Inject constructor(
     fun undoPayment() {
         val action = undo ?: return
         undo = null
+        _uiState.update { it.copy(isUndoing = true) }
         viewModelScope.launch {
             try {
-                action()
-                _uiState.update { it.copy(isSaved = false, canUndo = false) }
+                // Aunque se cierre la pantalla, lo que se pidió deshacer se deshace.
+                withContext(NonCancellable) { action() }
+                _uiState.update { it.copy(isSaved = false, canUndo = false, isUndoing = false) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 undo = action
-                _uiState.update { it.copy(error = "No se pudo deshacer: ${error.message ?: "inténtalo otra vez"}") }
+                _uiState.update { it.copy(isUndoing = false, error = "No se pudo deshacer: ${error.message ?: "inténtalo otra vez"}") }
             }
         }
     }

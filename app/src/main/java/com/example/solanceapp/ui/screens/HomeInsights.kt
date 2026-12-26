@@ -334,9 +334,11 @@ private fun AnalysisContent(
         if (actions != null && current && summary.owedBy.isNotEmpty()) {
             SectionTitle("Te deben", Modifier.padding(horizontal = 8.dp).padding(top = 18.dp))
             val top = summary.owedBy.maxOf { it.second }.coerceAtLeast(1.0)
-            summary.owedBy.take(5).forEach { (name, amount) ->
+            var everyone by rememberSaveable { mutableStateOf(false) }
+            summary.owedBy.take(if (everyone) Int.MAX_VALUE else 5).forEach { (name, amount) ->
                 FillPill(name, money(amount), (amount / top).toFloat(), SolSun, icon = SolIcons.User, onClick = { actions.onOpenPerson(name) }, onClickLabel = "Ver lo que debe")
             }
+            if (summary.owedBy.size > 5 && !everyone) TextLink("Ver a las ${summary.owedBy.size} personas", { everyone = true })
         }
 
         if (actions != null && summary.tags.isNotEmpty()) {

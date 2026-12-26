@@ -49,6 +49,7 @@ import com.example.solanceapp.data.model.AdditionalCard
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Share
 import com.example.solanceapp.data.model.Split
+import com.example.solanceapp.ui.theme.shrinkToFit
 import com.example.solanceapp.ui.theme.SolanceDesign
 import com.example.solanceapp.utils.MoneyMath
 import java.util.Locale
@@ -197,11 +198,11 @@ internal fun SplitSheet(split: String, amount: Double, known: List<String>, lock
     fun add(): Boolean {
         val name = Split.cleanName(draft)
         if (name.isEmpty()) { notice = "Escribe el nombre de la otra persona."; return false }
-        val who = (names + suggestions).firstOrNull { FrequentPeople.key(it) == FrequentPeople.key(name) } ?: name
+        val who = (names + suggestions).firstOrNull { Split.same(it, name) } ?: name
         if (names.none { Split.same(it, who) }) toggle(who)
         if (names.none { Split.same(it, who) }) return false
         // Para no volver a escribirlo.
-        if (who !in suggestions) book.onEdit { it.with(who) }
+        if (suggestions.none { Split.same(it, who) }) book.onEdit { it.with(who) }
         draft = ""; adding = false
         return true
     }
@@ -223,7 +224,7 @@ internal fun SplitSheet(split: String, amount: Double, known: List<String>, lock
                 }
                 SolChip("Terminar", true, { editing = false }, icon = SolIcons.Check)
             } else {
-                (listOf("") + suggestions + names).distinctBy { it.lowercase(Locale.ROOT) }.forEach { name ->
+                (listOf("") + suggestions + names).distinctBy(Split::key).forEach { name ->
                     SolChip(name.ifEmpty { "Tú" }, names.any { Split.same(it, name) }, { toggle(name) })
                 }
                 if (!adding) SolChip("Persona", false, { adding = true }, icon = SolIcons.Add)
@@ -253,7 +254,7 @@ internal fun SplitSheet(split: String, amount: Double, known: List<String>, lock
                     PersonAvatar(name, colors)
                     Column(Modifier.weight(1f)) {
                         Text(name.ifEmpty { "Tu parte" }, color = SolanceDesign.text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (amount > 0) Text(money(MoneyMath.fromMinor(amounts[index])), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
+                        if (amount > 0) Text(money(MoneyMath.fromMinor(amounts[index])), Modifier.shrinkToFit(), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
                     }
                     if (!roomy) controls()
                 }
@@ -268,8 +269,8 @@ internal fun SplitSheet(split: String, amount: Double, known: List<String>, lock
             SolToggle(equal)
         }
         BigButton("Listo", {
-            // Un nombre a medio escribir también cuenta.
-            if (adding && Split.cleanName(draft).isNotEmpty() && !add()) return@BigButton
+            // Un nombre a medio escribir también cuenta; si no sirve, se avisa en lugar de perderlo.
+            if (adding && draft.isNotBlank() && !add()) return@BigButton
             val before = Split.parse(split)
             onSave(Split.format(names.mapIndexed { index, name ->
                 Share(name, if (equal) 1 else percents[index], before.firstOrNull { it.isYou == name.isEmpty() && Split.same(it.name, name) }?.receipts.orEmpty())

@@ -26,21 +26,35 @@ object Split {
     /** Vacío si no sirve como nombre de otra persona. */
     fun cleanName(raw: String): String = raw.replace(reserved, " ").trim().take(24).trim().takeUnless { it.lowercase(Locale.ROOT) in you }.orEmpty()
 
-    fun same(a: String, b: String): Boolean = a.equals(b, ignoreCase = true)
+    private val accents = Regex("[\\p{M}&&[^\u0303]]+")
 
-    fun parse(stored: String): List<Share> = stored.split(';').filter { '|' in it }.mapNotNull { part ->
+    /** Lo que distingue a una persona: «papa» y «Papá» son la misma, pero la ñ es otra letra. */
+    fun key(name: String): String =
+        (if (name.all { it.code < 128 }) name else Normalizer.normalize(name, Normalizer.Form.NFD).replace(accents, "")).trim().lowercase(Locale.ROOT)
+
+    fun same(a: String, b: String): Boolean = a.equals(b, ignoreCase = true) || key(a) == key(b)
+
+    /** De las formas en que se escribió a una misma persona, la que lleva acentos. */
+    fun spelling(names: List<String>): String = names.firstOrNull { name -> name.any { it.code >= 128 } } ?: names.first()
+
+    /** Cada persona una sola vez, en el orden en que aparece. */
+    fun distinct(names: List<String>): List<String> = names.groupBy(::key).values.map(::spelling)
+
+    /** Dos veces la misma persona es una sola, con lo de ambas. */
+    private fun merge(shares: List<Share>): List<Share> = shares.groupBy { key(it.name) }.values
+        .map { same -> same.singleOrNull() ?: Share(spelling(same.map { it.name }), same.sumOf { it.weight }, same.flatMap { it.receipts }) }
+
+    fun parse(stored: String): List<Share> = merge(stored.split(';').filter { '|' in it }.mapNotNull { part ->
         val fields = part.split('|')
         val weight = fields[1].toIntOrNull()?.takeIf { it in 0..MAX_WEIGHT } ?: return@mapNotNull null
         Share(fields[0], weight, fields.getOrNull(2).orEmpty().split(',').mapNotNull { receipt ->
             val amount = receipt.substringBefore('@').toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
             Receipt(amount, receipt.substringAfter('@', "").toLongOrNull() ?: return@mapNotNull null)
         })
-    }
+    })
 
     fun format(shares: List<Share>): String {
-        // Dos veces la misma persona es una sola, con lo de ambas.
-        val merged = shares.map { if (it.isYou) it else it.copy(name = cleanName(it.name)) }.groupBy { it.name.lowercase(Locale.ROOT) }
-            .map { (_, same) -> Share(same.first().name, same.sumOf { it.weight }, same.flatMap { it.receipts }) }
+        val merged = merge(shares.map { if (it.isYou) it else it.copy(name = cleanName(it.name)) })
             .filter { it.weight > 0 || it.receipts.isNotEmpty() }
         if (merged.none { !it.isYou } || merged.sumOf { it.weight } <= 0) return ""
         // Al juntar personas el peso puede pasar del tope que se acepta al leer: se reduce sin cambiar la proporción.
@@ -105,23 +119,28 @@ object Split {
  */
 data class FrequentPeople(val saved: List<String> = emptyList(), val hidden: Set<String> = emptySet()) {
     /** Primero las que ya se usaron, luego las agregadas y al final las de siempre. */
-    fun suggestions(used: List<String>): List<String> = (used.filterNot(::isHidden).take(MAX_USED) + saved + PRESETS).filterNot(::isHidden).distinctBy(::key)
+    fun suggestions(used: List<String>): List<String> = Split.distinct((used.filterNot(::isHidden).take(MAX_USED) + saved + PRESETS).filterNot(::isHidden))
 
     fun with(name: String): FrequentPeople = Split.cleanName(name).let { clean ->
-        if (clean.isEmpty()) this else FrequentPeople(saved.filterNot { key(it) == key(clean) } + clean, hidden - key(clean))
+        if (clean.isEmpty()) this else FrequentPeople((saved.filterNot { Split.same(it, clean) } + clean).takeLast(MAX), hidden - Split.key(clean))
     }
 
-    fun without(name: String): FrequentPeople = FrequentPeople(saved.filterNot { key(it) == key(name) }, hidden + key(name))
+    fun without(name: String): FrequentPeople = Split.key(name).let { key ->
+        if (key.isEmpty()) this else FrequentPeople(saved.filterNot { Split.same(it, name) }, (hidden - key + key).toList().takeLast(MAX).toSet())
+    }
 
-    private fun isHidden(name: String) = key(name) in hidden
+    /** Lo que viene de un respaldo, sin nombres vacíos, repetidos ni listas sin fin. Quien está en la lista no puede estar quitado. */
+    fun cleaned(): FrequentPeople {
+        val names = Split.distinct(saved.map(Split::cleanName).filter { it.isNotEmpty() }).take(MAX)
+        return FrequentPeople(names, hidden.map { Split.key(Split.cleanName(it)) }.filter { it.isNotEmpty() }.toSet().minus(names.map(Split::key).toSet()).take(MAX).toSet())
+    }
+
+    private fun isHidden(name: String) = Split.key(name) in hidden
 
     companion object {
         val PRESETS = listOf("Papá", "Mamá", "Pareja", "Hermano", "Hermana")
         private const val MAX_USED = 8
-        private val marks = Regex("\\p{M}+")
-
-        /** «papa» y «Papá» son la misma persona al elegirla. */
-        fun key(name: String): String = Normalizer.normalize(name, Normalizer.Form.NFD).replace(marks, "").trim().lowercase(Locale.ROOT)
+        private const val MAX = 100
     }
 }
 

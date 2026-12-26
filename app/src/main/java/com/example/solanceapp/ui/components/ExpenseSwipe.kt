@@ -75,11 +75,11 @@ fun ExpenseActionsHost(viewModel: ExpenseActionsViewModel, content: @Composable 
             confirmLabel = "Eliminar", destructive = true, onConfirm = viewModel::confirmDelete, onDismiss = viewModel::cancel,
         )
     }
-    state.toSettle?.let { (transaction, remaining) ->
+    state.toSettle?.let { (transaction, remaining, forOthers) ->
         ConfirmDialog(
             title = if (transaction.isInstallment) "¿Liquidar todos los meses?" else "¿Pagarla toda tú?",
-            message = "Se registrará un pago${if (transaction.isShared) " tuyo" else ""} de ${money(remaining)}, todo lo que falta de ${transaction.description}." +
-                if (transaction.isShared) "\n\nLo que les toca a los demás te lo seguirán debiendo a ti. Si alguien ya pagó su parte, regístralo desde la compra." else "",
+            message = "Se registrará un pago${if (forOthers) " tuyo" else ""} de ${money(remaining)}, todo lo que falta de ${transaction.description}." +
+                if (forOthers) "\n\nLo que les toca a los demás te lo seguirán debiendo a ti. Si alguien ya pagó su parte, regístralo desde la compra." else "",
             confirmLabel = "Pagar todo", onConfirm = viewModel::confirmSettle, onDismiss = viewModel::cancel,
         )
     }

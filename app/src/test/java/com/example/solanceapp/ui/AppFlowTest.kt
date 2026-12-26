@@ -522,6 +522,22 @@ class AppFlowTest {
         runBlocking { preferences.updateFrequentPeople { com.example.solanceapp.data.model.FrequentPeople() } }
     }
 
+    /** Navigation toma «null» como vacío: antes cerraba la app. */
+    @Test fun aPersonCanBeCalledNull() {
+        addCard()
+        runBlocking {
+            val card = repository.getAllCards().first().single().id
+            repository.insertTransaction(Transaction(cardId = card, description = "Tacos", amount = 80.0, split = "null|1"))
+        }
+        compose.onNodeWithText("Tarjeta prueba").performClick()
+        waitFor("Debes en esta tarjeta")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("1 compra"))
+        compose.onNodeWithText("1 compra").performClick()
+        waitFor("Mandar resumen")
+        compose.onNodeWithText("Registrar un pago").performClick()
+        waitFor("Pago de null")
+    }
+
     /** De la tarjeta a la persona, y de ahí a registrar su pago. */
     @Test fun aPersonOpensFromTheCard() {
         addCard()
