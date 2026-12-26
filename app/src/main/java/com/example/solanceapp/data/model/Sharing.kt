@@ -1,6 +1,7 @@
 package com.example.solanceapp.data.model
 
 import java.math.BigInteger
+import java.text.Normalizer
 import java.util.Locale
 
 /** Dinero que alguien te dio a ti por una compra, sin pasar por la tarjeta. En centavos. */
@@ -95,6 +96,32 @@ object Split {
     /** «Papá 50% · Tú 50%», para el reporte. */
     fun describe(stored: String): String = parse(stored).let { shares ->
         shares.zip(percents(shares)).joinToString(" · ") { (share, percent) -> "${share.name.ifEmpty { "Tú" }} $percent%" }
+    }
+}
+
+/**
+ * Las personas que se ofrecen al repartir: las de siempre y las que se agregaron. [hidden] son las que se quitaron de la lista.
+ * Quitar a alguien de aquí no toca sus compras.
+ */
+data class FrequentPeople(val saved: List<String> = emptyList(), val hidden: Set<String> = emptySet()) {
+    /** Primero las que ya se usaron, luego las agregadas y al final las de siempre. */
+    fun suggestions(used: List<String>): List<String> = (used.filterNot(::isHidden).take(MAX_USED) + saved + PRESETS).filterNot(::isHidden).distinctBy(::key)
+
+    fun with(name: String): FrequentPeople = Split.cleanName(name).let { clean ->
+        if (clean.isEmpty()) this else FrequentPeople(saved.filterNot { key(it) == key(clean) } + clean, hidden - key(clean))
+    }
+
+    fun without(name: String): FrequentPeople = FrequentPeople(saved.filterNot { key(it) == key(name) }, hidden + key(name))
+
+    private fun isHidden(name: String) = key(name) in hidden
+
+    companion object {
+        val PRESETS = listOf("Papá", "Mamá", "Pareja", "Hermano", "Hermana")
+        private const val MAX_USED = 8
+        private val marks = Regex("\\p{M}+")
+
+        /** «papa» y «Papá» son la misma persona al elegirla. */
+        fun key(name: String): String = Normalizer.normalize(name, Normalizer.Form.NFD).replace(marks, "").trim().lowercase(Locale.ROOT)
     }
 }
 

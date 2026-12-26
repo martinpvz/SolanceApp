@@ -74,6 +74,28 @@ class SharedPurchasesTest {
         assertEquals(200.0, back.getValue(2).remainingAmount, 0.0)
     }
 
+    @Test fun `anyone can reach the whole purchase except over who already paid`() {
+        assertEquals(listOf(0, 100), com.example.solanceapp.ui.components.stepPercent(listOf(5, 95), 1, true))
+        assertEquals(listOf(5, 95), com.example.solanceapp.ui.components.stepPercent(listOf(0, 100), 1, false))
+        assertEquals("Quien ya puso dinero no se queda sin parte", listOf(0, 99, 1), com.example.solanceapp.ui.components.stepPercent(listOf(2, 97, 1), 1, true, listOf(0, 0, 1)))
+        val random = Random(3)
+        repeat(500) {
+            var parts = Split.portions(100, List(random.nextInt(2, 6)) { random.nextInt(1, 9) }).map { it.toInt() }
+            repeat(8) { parts = com.example.solanceapp.ui.components.stepPercent(parts, random.nextInt(parts.size), random.nextBoolean()) }
+            assertTrue(parts.toString(), parts.sum() == 100 && parts.all { it in 0..100 })
+        }
+    }
+
+    @Test fun `frequent people start with the family and remember who you add`() {
+        val start = com.example.solanceapp.data.model.FrequentPeople()
+        assertEquals(listOf("Papá", "Mamá", "Pareja", "Hermano", "Hermana"), start.suggestions(emptyList()))
+        assertEquals("Lo usado va primero y no se repite por un acento", listOf("Luis", "papa", "Mamá", "Pareja", "Hermano", "Hermana"), start.suggestions(listOf("Luis", "papa")))
+        val edited = start.with("Tía Lupita").with("tia lupita").without("Hermana").without("Luis")
+        assertEquals(listOf("tia lupita", "Papá", "Mamá", "Pareja", "Hermano"), edited.suggestions(listOf("Luis")))
+        assertEquals("Volver a escribirla la regresa", true, "Luis" in edited.with("Luis").suggestions(emptyList()))
+        assertEquals(edited, edited.with(" yo "))
+    }
+
     @Test fun `money he will give you later does not count yet`() {
         val future = buy(1, 1_000.0, "2026-12-01", "Papá|1|100000@${at("2026-12-25")}")
         assertEquals(1_000.0, allocate(listOf(future)).getValue(1).owes("Papá"), 0.0)

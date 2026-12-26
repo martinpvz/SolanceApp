@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui
 
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Column
 import com.example.solanceapp.ui.components.ReminderRow
 import com.example.solanceapp.ui.components.ReminderSheet
@@ -730,6 +733,44 @@ class PeopleRenderTest : ScreenRenderer() {
         show { SplitSheet("|50;Papá|30;Ana Sofía|20", 12_345.67, listOf("Papá", "Ana Sofía"), emptySet(), {}, {}) }; capture("narrow_split_large")
     }
 
+    @Test fun wholePurchaseIsSomeoneElses() {
+        var stored = ""
+        show { SplitSheet("", 2_000.0, emptyList(), emptySet(), { stored = it }, {}) }
+        compose.onNodeWithText("Mamá").performClick(); settle()
+        compose.onNodeWithText("Listo").performClick(); settle()
+        assertEquals("Mamá|1", stored)
+        // Con los botones también se llega al 100%, y de vuelta.
+        compose.onNodeWithText("Tú").performClick(); settle()
+        repeat(10) { compose.onNodeWithContentDescription("Subir Mamá").performClick() }; settle(); capture("split_whole_steps")
+        compose.onNodeWithContentDescription("Subir Mamá").assertIsNotEnabled()
+        compose.onNodeWithText("Listo").performClick(); settle()
+        assertEquals("Mamá|100", stored)
+        compose.onNodeWithContentDescription("Bajar Mamá").performClick(); settle()
+        compose.onNodeWithText("Listo").performClick(); settle()
+        assertEquals("|5;Mamá|95", stored)
+    }
+
+    /** Quien se escribe una vez se queda como opción, y se puede quitar. */
+    @Test fun frequentPeople() {
+        var people by androidx.compose.runtime.mutableStateOf(com.example.solanceapp.data.model.FrequentPeople())
+        var stored = ""
+        show {
+            androidx.compose.runtime.CompositionLocalProvider(com.example.solanceapp.ui.components.LocalPeopleBook provides com.example.solanceapp.ui.components.PeopleBook(people) { people = it(people) }) {
+                SplitSheet("", 2_000.0, emptyList(), emptySet(), { stored = it }, {})
+            }
+        }
+        capture("split_presets")
+        compose.onNodeWithText("Persona").performClick(); settle()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Tía Lupita"); settle()
+        compose.onNodeWithText("Listo").performScrollTo().performClick(); settle()
+        assertEquals("Tía Lupita|1", stored)
+        assertEquals(listOf("Tía Lupita"), people.saved)
+        compose.onNodeWithContentDescription("Editar la lista").performScrollTo().performClick(); settle(); capture("split_edit")
+        compose.onNodeWithContentDescription("Quitar a Pareja de la lista").performClick(); settle()
+        compose.onNodeWithText("Terminar").performClick(); settle()
+        assertEquals(0, compose.onAllNodesWithText("Pareja").fetchSemanticsNodes().size)
+    }
+
     @Test fun fullSplit() {
         val names = List(com.example.solanceapp.data.model.Split.MAX_PEOPLE) { "P$it" }
         var stored: String? = null
@@ -738,7 +779,7 @@ class PeopleRenderTest : ScreenRenderer() {
         compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Papá"); settle()
         compose.onNodeWithText("Listo").performScrollTo().performClick(); settle()
         assertEquals("La hoja sigue abierta con lo escrito", null, stored)
-        compose.onNodeWithText("Papá").assertExists()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction() and hasText("Papá")).assertExists()
     }
 
     @Test @Config(qualifiers = TALL) fun reminderSet() {
@@ -777,7 +818,10 @@ class PeopleRenderTest : ScreenRenderer() {
         show { AddTransactionScreen(vm, {}) }
         vm.updateAmount("1200"); vm.updateDescription("Restaurante"); settle()
         compose.onNodeWithText("¿De quién es?").performScrollTo().performClick(); settle()
-        compose.onNodeWithText("Papá").performClick(); compose.onNodeWithText("Luis").performClick(); settle(); capture("people_form")
+        // Un toque y es toda de Papá; para compartirla se agrega «Tú».
+        compose.onNodeWithText("Papá").performClick(); settle(); capture("people_form_whole")
+        compose.onNodeWithText("Toda es de Papá. Si tú pones una parte, toca «Tú».").assertExists()
+        compose.onNodeWithText("Tú").performClick(); compose.onNodeWithText("Luis").performClick(); settle(); capture("people_form")
         compose.onNodeWithContentDescription("Subir Papá").performClick(); settle()
         compose.onNodeWithText("Listo").performClick(); settle(); capture("people_form_done")
         assertEquals("|33;Papá|35;Luis|32", vm.uiState.value.split)

@@ -1,5 +1,12 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.7.2 (26 de diciembre, 2026)
+
+### Compras de otra persona
+- Con un toque la compra queda 100% de otra persona; para compartirla se toca también «Tú». Los botones de más y menos ya llegan a 100% y a 0%.
+- Papá, Mamá, Pareja, Hermano y Hermana ya vienen puestos. Quien escribas se guarda y aparece la próxima vez, y con el lápiz se quita a quien no uses.
+- Las mismas personas se ofrecen al agregar una tarjeta adicional.
+
 ## Versión 2.7.1 (26 de diciembre, 2026)
 
 ### Recordatorios

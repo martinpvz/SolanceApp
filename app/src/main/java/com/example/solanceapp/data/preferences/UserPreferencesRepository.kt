@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.solanceapp.data.model.FrequentPeople
 import java.io.IOException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -174,6 +175,18 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    val frequentPeopleFlow: Flow<FrequentPeople> = preferences.map(::people)
+
+    suspend fun updateFrequentPeople(edit: (FrequentPeople) -> FrequentPeople) {
+        save { prefs ->
+            val people = edit(people(prefs))
+            prefs[PEOPLE_KEY] = people.saved.joinToString("\n")
+            prefs[HIDDEN_PEOPLE_KEY] = people.hidden
+        }
+    }
+
+    private fun people(prefs: Preferences) = FrequentPeople(prefs[PEOPLE_KEY].orEmpty().lines().filter { it.isNotEmpty() }, prefs[HIDDEN_PEOPLE_KEY].orEmpty())
+
     /** Avisos del inicio que ya se atendieron o se descartaron. */
     val dismissedAlertsFlow: Flow<Set<String>> = preferences.map { prefs -> prefs[DISMISSED_ALERTS_KEY].orEmpty() }
 
@@ -215,6 +228,8 @@ class UserPreferencesRepository(private val context: Context) {
         private val AUTO_BACKUP_FILES_KEY = stringPreferencesKey("auto_backup_files")
         private val AUTO_BACKUP_LAST_KEY = androidx.datastore.preferences.core.longPreferencesKey("auto_backup_last")
         private val AUTO_BACKUP_FAILED_KEY = booleanPreferencesKey("auto_backup_failed")
+        private val PEOPLE_KEY = stringPreferencesKey("frequent_people")
+        private val HIDDEN_PEOPLE_KEY = androidx.datastore.preferences.core.stringSetPreferencesKey("hidden_people")
         private val DISMISSED_ALERTS_KEY = androidx.datastore.preferences.core.stringSetPreferencesKey("dismissed_alerts")
         private val LAST_BACKUP_KEY = androidx.datastore.preferences.core.longPreferencesKey("last_backup")
         private val DISMISSED_SUGGESTIONS_KEY = androidx.datastore.preferences.core.stringSetPreferencesKey("dismissed_suggestions")

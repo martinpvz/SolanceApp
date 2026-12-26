@@ -496,6 +496,32 @@ class AppFlowTest {
         waitFor("Ya no se detectan tus compras")
     }
 
+    /** Lo que se agrega como frecuente sigue ahí en la siguiente compra. */
+    @Test fun aNewPersonIsRememberedForTheNextPurchase() {
+        addCard()
+        val card = runBlocking { repository.getAllCards().first() }.single().id
+        fun openForm() {
+            compose.onNodeWithContentDescription("Agregar").performClick()
+            waitFor("Compra"); compose.onNodeWithText("Compra").performClick()
+            waitFor("Nueva compra")
+            compose.onNodeWithText("¿De quién es?").performScrollTo().performClick()
+            waitFor("Listo")
+        }
+        openForm()
+        compose.onNodeWithText("Persona").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Nombre").performTextInput("Lupita")
+        compose.onNodeWithText("Listo").performScrollTo().performClick()
+        waitFor("Lupita 100%")
+        runBlocking { assertEquals(listOf("Lupita"), preferences.frequentPeopleFlow.first { it.saved.isNotEmpty() }.saved) }
+        assertEquals(0, runBlocking { repository.getAllTransactions().first() }.count { it.cardId == card })
+        compose.activityRule.scenario.recreate()
+        waitFor("Lupita 100%")
+        compose.onNodeWithText("¿De quién es?").performScrollTo().performClick()
+        waitFor("Lupita")
+        runBlocking { preferences.updateFrequentPeople { com.example.solanceapp.data.model.FrequentPeople() } }
+    }
+
     /** Tocar dos veces el mismo aviso no apila pantallas, y con la app bloqueada su destino espera aunque se gire el teléfono. */
     @Test fun reminderLinksOpenOnceAndWaitForTheLock() {
         addCard()

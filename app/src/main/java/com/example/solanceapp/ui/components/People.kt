@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import com.example.solanceapp.data.model.FrequentPeople
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -140,16 +143,22 @@ internal fun SplitField(split: String, amount: Double, known: List<String>, lock
     if (open) SplitSheet(split, amount, known, locked, { onChange(it); open = false }, { open = false })
 }
 
-/** Da o quita a [index] de cinco en cinco; los demás ceden o reciben según lo que tenían. */
-internal fun stepPercent(percents: List<Int>, index: Int, up: Boolean): List<Int> {
-    val others = percents.size - 1
-    if (others < 1) return percents
+/** Da o quita a [index] de cinco en cinco; los demás ceden o reciben según lo que tenían. Nadie baja de su [floor]. */
+internal fun stepPercent(percents: List<Int>, index: Int, up: Boolean, floor: List<Int> = percents.map { 0 }): List<Int> {
+    if (percents.size < 2) return percents
+    val held = floor.sum() - floor[index]
     val now = percents[index]
-    val next = (if (up) now / 5 * 5 + 5 else (now + 4) / 5 * 5 - 5).coerceIn(1, 100 - others)
-    val rest = percents.filterIndexed { i, _ -> i != index }.map { it - 1 }
-    val shared = Split.portions((100 - next - others).toLong(), if (rest.sum() > 0) rest else rest.map { 1 }).map { it.toInt() + 1 }
-    return shared.toMutableList().apply { add(index, next) }
+    val next = (if (up) now / 5 * 5 + 5 else (now + 4) / 5 * 5 - 5).coerceIn(floor[index], 100 - held)
+    val others = percents.indices.filter { it != index }
+    val rest = others.map { (percents[it] - floor[it]).coerceAtLeast(0) }
+    val shared = Split.portions((100 - next - held).toLong(), if (rest.sum() > 0) rest else rest.map { 1 })
+    return percents.toMutableList().apply { this[index] = next; others.forEachIndexed { i, other -> this[other] = shared[i].toInt() + floor[other] } }
 }
+
+/** Las personas que se ofrecen al repartir y cómo se guardan. Sin nada guardado están las de siempre. */
+internal class PeopleBook(val people: FrequentPeople = FrequentPeople(), val onEdit: ((FrequentPeople) -> FrequentPeople) -> Unit = {})
+
+internal val LocalPeopleBook = staticCompositionLocalOf { PeopleBook() }
 
 /** Elige de quién es una compra y en qué proporción. [locked] ya puso dinero: no se puede quitar. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -163,6 +172,11 @@ internal fun SplitSheet(split: String, amount: Double, known: List<String>, lock
     var draft by rememberSaveable { mutableStateOf("") }
     var notice by rememberSaveable { mutableStateOf<String?>(null) }
 
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val book = LocalPeopleBook.current
+    val suggestions = remember(book.people, known) { book.people.suggestions(known) }
+    val floor = names.map { name -> if (locked.any { Split.same(it, name) }) 1 else 0 }
+
     fun people(list: List<String>) {
         names = list.sortedBy { it.isNotEmpty() }
         equal = true
@@ -171,6 +185,8 @@ internal fun SplitSheet(split: String, amount: Double, known: List<String>, lock
     }
     fun toggle(name: String) {
         when {
+            // Lo más común: tú la compraste, pero es toda de alguien más. Tocar «Tú» después la reparte.
+            names == listOf("") && name.isNotEmpty() -> people(listOf(name))
             names.none { Split.same(it, name) } -> if (names.size < Split.MAX_PEOPLE) people(names + name) else notice = "Son muchas personas para una compra."
             locked.any { Split.same(it, name) } -> notice = "$name ya puso dinero para esta compra. Para quitar a esa persona, primero elimina su pago."
             // Sin nadie más, vuelve a ser tuya.
@@ -181,27 +197,45 @@ internal fun SplitSheet(split: String, amount: Double, known: List<String>, lock
     fun add(): Boolean {
         val name = Split.cleanName(draft)
         if (name.isEmpty()) { notice = "Escribe el nombre de la otra persona."; return false }
-        if (names.none { Split.same(it, name) }) toggle(known.firstOrNull { Split.same(it, name) } ?: name)
-        if (names.none { Split.same(it, name) }) return false
+        val who = (names + suggestions).firstOrNull { FrequentPeople.key(it) == FrequentPeople.key(name) } ?: name
+        if (names.none { Split.same(it, who) }) toggle(who)
+        if (names.none { Split.same(it, who) }) return false
+        // Para no volver a escribirlo.
+        if (who !in suggestions) book.onEdit { it.with(who) }
         draft = ""; adding = false
         return true
     }
 
     SolSheet("¿De quién es?", onDismiss) {
-        Text("Es para llevar la cuenta: en la tarjeta sigue siendo una sola compra.", Modifier.padding(bottom = 16.dp), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(when {
+                editing -> "Toca a quien ya no quieras ver aquí. Sus compras no cambian."
+                names == listOf("") -> "Elige quién la va a pagar. En la tarjeta sigue siendo una sola compra."
+                names.size == 1 -> "Toda es de ${names.single()}. Si tú pones una parte, toca «Tú»."
+                else -> "Es para llevar la cuenta: en la tarjeta sigue siendo una sola compra."
+            }, Modifier.weight(1f).padding(end = 8.dp), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodyMedium)
+            if (!editing && suggestions.isNotEmpty()) IconBtn(SolIcons.Edit, "Editar la lista", { editing = true; adding = false; notice = null }, filled = false, tint = SolanceDesign.textDim)
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            (listOf("") + known.take(8) + names).distinctBy { it.lowercase(Locale.ROOT) }.forEach { name ->
-                SolChip(name.ifEmpty { "Tú" }, names.any { Split.same(it, name) }, { toggle(name) })
+            if (editing) {
+                suggestions.forEach { name ->
+                    SolChip(name, false, { book.onEdit { it.without(name) } }, Modifier.semantics { contentDescription = "Quitar a $name de la lista" }, SolIcons.Close)
+                }
+                SolChip("Terminar", true, { editing = false }, icon = SolIcons.Check)
+            } else {
+                (listOf("") + suggestions + names).distinctBy { it.lowercase(Locale.ROOT) }.forEach { name ->
+                    SolChip(name.ifEmpty { "Tú" }, names.any { Split.same(it, name) }, { toggle(name) })
+                }
+                if (!adding) SolChip("Persona", false, { adding = true }, icon = SolIcons.Add)
             }
-            if (!adding) SolChip("Persona", false, { adding = true }, icon = SolIcons.Add)
         }
         if (adding) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SolField(draft, { draft = it.take(24) }, "Nombre", Modifier.weight(1f), placeholder = "Ej. Papá", imeAction = ImeAction.Done, onDone = { add() })
+            SolField(draft, { draft = it.take(24) }, "Nombre", Modifier.weight(1f), placeholder = "Ej. Luis", imeAction = ImeAction.Done, onDone = { add() })
             PillButton("Agregar", { add() })
         }
         notice?.let { Text(it, Modifier.padding(top = 12.dp), color = SolanceDesign.warning, style = MaterialTheme.typography.titleSmall) }
         val colors = PeopleColors.current()
-        if (names.size > 1) ShareBar(names.zip(percents), colors, Modifier.padding(top = 18.dp, bottom = 6.dp))
+        if (names.size > 1) ShareBar(names.zip(percents).filter { it.second > 0 }, colors, Modifier.padding(top = 18.dp, bottom = 6.dp))
         val amounts = Split.portions(MoneyMath.toMinor(amount), if (equal) names.map { 1 } else percents)
         val roomy = LocalDensity.current.fontScale > 1.25f && names.size > 1
         names.forEachIndexed { index, name ->
@@ -209,9 +243,9 @@ internal fun SplitSheet(split: String, amount: Double, known: List<String>, lock
             val controls: @Composable () -> Unit = {
                 if (names.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
                     val who = name.ifEmpty { "tu parte" }
-                    IconBtn(SolIcons.Remove, "Bajar $who", { percents = stepPercent(percents, index, false); equal = false }, enabled = percents[index] > 1)
+                    IconBtn(SolIcons.Remove, "Bajar $who", { percents = stepPercent(percents, index, false, floor); equal = false }, enabled = percents[index] > floor[index])
                     Text("${percents[index]}%", Modifier.padding(horizontal = 4.dp).widthIn(min = 52.dp), color = SolanceDesign.text, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, maxLines = 1)
-                    IconBtn(SolIcons.Add, "Subir $who", { percents = stepPercent(percents, index, true); equal = false }, enabled = percents[index] < 101 - names.size)
+                    IconBtn(SolIcons.Add, "Subir $who", { percents = stepPercent(percents, index, true, floor); equal = false }, enabled = percents[index] < 100 - floor.sum() + floor[index])
                 } else Text("100%", color = SolanceDesign.text, style = MaterialTheme.typography.headlineMedium)
             }
             Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.End) {
@@ -245,6 +279,7 @@ internal fun SplitSheet(split: String, amount: Double, known: List<String>, lock
 }
 
 /** Las adicionales de una tarjeta: se agregan, se corrigen y se quitan aquí. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AdditionalsSheet(card: CreditCard, onSave: (AdditionalCard?, AdditionalCard) -> Unit, onDelete: (AdditionalCard) -> Unit, onDismiss: () -> Unit) {
     val cards = card.additionalCards
@@ -264,7 +299,12 @@ internal fun AdditionalsSheet(card: CreditCard, onSave: (AdditionalCard?, Additi
             }
         }
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SolField(name, { name = it.take(24) }, "¿Quién la trae?", placeholder = "Ej. Papá", icon = SolIcons.User)
+            val book = LocalPeopleBook.current
+            val used = cards.map { it.name }
+            FlowRow(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                remember(book.people, used) { book.people.suggestions(used) }.forEach { person -> SolChip(person, Split.same(person, name.trim()), { name = person }) }
+            }
+            SolField(name, { name = it.take(24) }, "¿Quién la trae?", placeholder = "Ej. Luis", icon = SolIcons.User)
             SolField(digits, { value -> digits = value.filter(Char::isDigit).take(4) }, "Últimos 4 dígitos", placeholder = "0000", icon = SolIcons.Card, keyboardType = KeyboardType.Number, imeAction = ImeAction.Done)
         }
         val cleaned = Split.cleanName(name)

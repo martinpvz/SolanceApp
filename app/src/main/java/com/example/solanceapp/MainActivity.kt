@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -51,6 +52,9 @@ import com.example.solanceapp.ui.screens.BiometricLockScreen
 import com.example.solanceapp.ui.screens.OnboardingScreen
 import com.example.solanceapp.ui.theme.LocalAccent
 import com.example.solanceapp.ui.theme.LocalHideAmounts
+import com.example.solanceapp.ui.components.LocalPeopleBook
+import com.example.solanceapp.ui.components.PeopleBook
+import com.example.solanceapp.data.model.FrequentPeople
 import com.example.solanceapp.ui.theme.SolanceAppTheme
 import com.example.solanceapp.ui.theme.accentColorFromName
 import com.example.solanceapp.utils.tryStart
@@ -84,6 +88,7 @@ class MainActivity : FragmentActivity() {
             CompositionLocalProvider(
                 LocalAccent provides accentColorFromName(startup.accent),
                 LocalHideAmounts provides startup.hideAmounts,
+                LocalPeopleBook provides rememberPeopleBook(preferencesRepository),
             ) {
                 SolanceAppTheme(dark) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -131,6 +136,13 @@ private fun ThemeMode.isDark(systemDark: Boolean) = when (this) {
     ThemeMode.LIGHT -> false
     ThemeMode.DARK -> true
     ThemeMode.SYSTEM -> systemDark
+}
+
+@Composable
+private fun rememberPeopleBook(preferences: UserPreferencesRepository): PeopleBook {
+    val people by preferences.frequentPeopleFlow.collectAsStateWithLifecycle(FrequentPeople())
+    val scope = rememberCoroutineScope()
+    return remember(people) { PeopleBook(people) { edit -> scope.launch { preferences.updateFrequentPeople(edit) } } }
 }
 
 @Composable
