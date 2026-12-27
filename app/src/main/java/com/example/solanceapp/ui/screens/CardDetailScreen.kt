@@ -1,5 +1,11 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.rewardNumber
+import com.example.solanceapp.utils.RewardsCalculator
+import com.example.solanceapp.utils.RewardTotal
+import com.example.solanceapp.data.model.RewardKind
+import com.example.solanceapp.ui.components.BigAmount
+import com.example.solanceapp.ui.components.toneSoft
 import androidx.compose.foundation.layout.offset
 import com.example.solanceapp.ui.components.AdditionalsSheet
 import com.example.solanceapp.ui.components.FlatRow
@@ -267,6 +273,7 @@ private fun CardDetailContent(
         }
         item(key = "credit") { CreditTile(card, state, tile.appear(3, list).padding(top = 8.dp)) }
         if (card.annualFee > 0 || state.waiver != null) item(key = "fee") { FeeTile(card, state, tile.appear(4, list).padding(top = 8.dp)) }
+        state.rewards?.let { rewards -> item(key = "rewards") { RewardTile(rewards, tile.appear(4, list).padding(top = 8.dp)) } }
         item(key = "cycle") {
             Tile(SolSky, tile.appear(4, list).padding(top = 8.dp).fillMaxWidth()) {
                 Text("Ciclo abierto", color = toneInk, style = MaterialTheme.typography.headlineMedium)
@@ -420,6 +427,27 @@ private fun CreditTile(card: CreditCard, state: CardDetailUiState, modifier: Mod
         }
     }
 }
+
+/** Millas, puntos o cashback que lleva el ciclo abierto. */
+@Composable
+private fun RewardTile(rewards: RewardTotal, modifier: Modifier) = Tile(SolLilac, modifier.fillMaxWidth()) {
+    if (rewards.missingRate) {
+        Text("Tus ${rewards.kind.many}", color = toneInk, style = MaterialTheme.typography.headlineMedium)
+        Text("Falta saber a cuánto está el dólar. Conéctate a internet un momento y se calculan solas.".let { if (rewards.kind == RewardKind.POINTS) it.replace("solas", "solos") else it },
+            Modifier.padding(top = 6.dp), color = toneInk, style = MaterialTheme.typography.titleSmall)
+        return@Tile
+    }
+    Text("En este ciclo llevas", color = toneInk, style = MaterialTheme.typography.titleSmall)
+    BigAmount(rewardNumber(rewards.kind, rewards.amount), Modifier.padding(vertical = 6.dp), 72.sp, toneInk)
+    Text(listOf(RewardsCalculator.unit(rewards.kind, rewards.amount), rewards.name).filter { it.isNotEmpty() }.joinToString(" "), color = toneInk, style = MaterialTheme.typography.titleMedium)
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rewards.worth?.takeIf { rewards.kind != RewardKind.CASHBACK && it >= 1 }?.let { MetricLine("Valen cerca de", money(it)) }
+        MetricLine("En el año", rewardNumber(rewards.kind, rewards.year))
+        Text(REWARDS_NOTE, color = toneSoft, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+internal const val REWARDS_NOTE = "Es un cálculo con lo que registraste. Tu banco puede contarlo distinto."
 
 /** Lo que cobra la tarjeta por tenerla y cuánto falta gastar para evitarlo. */
 @Composable

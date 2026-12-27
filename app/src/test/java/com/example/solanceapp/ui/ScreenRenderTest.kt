@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui
 
+import java.time.LocalDate
+import com.example.solanceapp.data.rates.DollarTable
+import com.example.solanceapp.data.rates.DollarRates
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -321,6 +324,56 @@ class DetailRenderTest : ScreenRenderer() {
     @Test fun paymentHistory() {
         val vm = PaymentHistoryViewModel(repository, handle("cardId" to 2L, "start" to 0L, "end" to 0L))
         show { PaymentHistoryScreen(vm, {}, { _, _ -> }) }; capture("payment_history")
+    }
+}
+
+class RewardsRenderTest : ScreenRenderer() {
+    private val dollar = DollarRates().apply { set(DollarTable(mapOf(LocalDate.now().minusDays(200).toEpochDay() to 19.85))) }
+    private val cards = SampleData.cards.map {
+        when (it.id) { 2L -> it.copy(rewards = "MILES|Aeroméxico Rewards|0|1|250|0|*=1.6;Viajes=2.4"); 3L -> it.copy(rewards = "POINTS|Recompensa Total Banorte|10|0|0|0|*=1.7"); else -> it }
+    }
+    private val rewarding = SampleData.repository(cards = cards)
+    private fun detail(rates: DollarRates = dollar) = CardDetailViewModel(rewarding, mockk(relaxed = true), handle("cardId" to 2L), rates = rates)
+
+    @Test @Config(qualifiers = "w411dp-h2700dp-xhdpi") fun form() {
+        val vm = AddEditCardViewModel(rewarding, mockk(relaxed = true), handle("cardId" to 2L), dollar)
+        show { AddEditCardScreen(vm, {}, isEdit = true) }; capture("rewards_form")
+        compose.onNodeWithText("Hoy está en", substring = true).assertExists()
+        compose.onNodeWithText("Por pesos").performClick(); settle()
+        compose.onNodeWithText("Hoy está en", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Cashback").performClick(); settle(); capture("rewards_form_cashback")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h3600dp-xhdpi", fontScale = 1.6f) fun formLarge() {
+        val vm = AddEditCardViewModel(rewarding, mockk(relaxed = true), handle("cardId" to 3L), dollar)
+        show(dark = false) { AddEditCardScreen(vm, {}, isEdit = true) }; capture("rewards_form_large")
+    }
+
+    @Test @Config(qualifiers = TALL) fun card() {
+        val vm = detail(); show { CardDetailScreen(vm, {}, {}, { _, _ -> }, { _, _, _ -> }) }; capture("rewards_card")
+        compose.onNodeWithText("millas Aeroméxico Rewards").assertExists()
+    }
+
+    @Test @Config(qualifiers = TALL) fun cardWithoutRate() {
+        val vm = detail(DollarRates()); show(dark = false) { CardDetailScreen(vm, {}, {}, { _, _ -> }, { _, _, _ -> }) }; capture("rewards_card_offline")
+        compose.onNodeWithText("Falta saber a cuánto está el dólar", substring = true).assertExists()
+    }
+
+    @Test @Config(qualifiers = TALL) fun purchase() {
+        val vm = TransactionDetailViewModel(rewarding, handle("cardId" to 2L, "transactionId" to 4L), rates = dollar)
+        show { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _, _ -> }, { _, _ -> }) }; capture("rewards_purchase")
+        // Se pagaron 249.99 dólares: 2.4 por cada uno.
+        compose.onNodeWithText("599 millas").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w411dp-h3900dp-xhdpi") fun analysis() {
+        val vm = CardsViewModel(rewarding, preferences, mockk(relaxed = true), rates = dollar)
+        show(dark = false) { AnalysisScreen(vm, {}, {}) }; capture("rewards_analysis")
+        compose.onNodeWithText("Lo que ganaste").assertExists()
+    }
+
+    @Test @Config(qualifiers = TALL) fun hidden() {
+        val vm = detail(); show { CompositionLocalProvider(LocalHideAmounts provides true) { CardDetailScreen(vm, {}, {}, { _, _ -> }, { _, _, _ -> }) } }; capture("rewards_hidden")
     }
 }
 

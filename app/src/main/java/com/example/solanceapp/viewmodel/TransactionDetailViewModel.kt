@@ -1,5 +1,6 @@
 package com.example.solanceapp.viewmodel
 
+import com.example.solanceapp.utils.RewardsCalculator
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,6 +15,7 @@ import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.utils.PersonBalance
 import com.example.solanceapp.utils.PersonPlan
 import com.example.solanceapp.utils.SharedPurchases
+import com.example.solanceapp.data.rates.DollarRates
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.di.ComputationDispatcher
 import com.example.solanceapp.utils.DuplicateCharges
@@ -40,6 +42,8 @@ data class TransactionDetailUiState(
     val isDeleted: Boolean = false,
     /** Ya devuelto. Una devolución con fecha futura todavía no cuenta. */
     val refunded: Double = 0.0,
+    /** Millas, puntos o pesos de cashback que da. */
+    val earned: Double = 0.0,
     val now: Long = System.currentTimeMillis(),
     /** Compra anterior con la que podría estar repetida. */
     val duplicateOf: Transaction? = null,
@@ -68,6 +72,7 @@ class TransactionDetailViewModel @Inject constructor(
     private val repository: FinanceRepository,
     savedStateHandle: SavedStateHandle,
     @ComputationDispatcher private val computation: CoroutineDispatcher = Dispatchers.Main,
+    private val rates: DollarRates = DollarRates(),
 ) : ViewModel() {
 
     private val cardId: Long = savedStateHandle.get<Long>("cardId") ?: 0L
@@ -87,7 +92,8 @@ class TransactionDetailViewModel @Inject constructor(
                 repository.getCardById(cardId),
                 repository.getTransactionsByCard(cardId),
                 repository.getPaymentsByCard(cardId),
-            ) { transaction, card, cardTransactions, cardPayments ->
+                rates.table,
+            ) { transaction, card, cardTransactions, cardPayments, dollar ->
                 if (transaction == null || card == null || transaction.cardId != card.id) {
                     return@combine TransactionDetailUiState(isLoading = false)
                 }
@@ -108,6 +114,7 @@ class TransactionDetailViewModel @Inject constructor(
                     payments = linkedPayments,
                     totalPaid = allocation.totalPaid,
                     refunded = allocation.refunded,
+                    earned = RewardsCalculator.earned(card, transaction, dollar, allocation.refunded),
                     generalPaid = allocation.generalPaid,
                     remainingAmount = allocation.remainingAmount,
                     isLoading = false,

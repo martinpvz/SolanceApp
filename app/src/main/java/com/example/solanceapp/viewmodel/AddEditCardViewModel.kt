@@ -7,7 +7,10 @@ import com.example.solanceapp.data.model.BankType
 import com.example.solanceapp.data.model.CardType
 import com.example.solanceapp.data.model.Cashback
 import com.example.solanceapp.data.model.CreditCard
+import com.example.solanceapp.data.model.Reward
+import com.example.solanceapp.data.model.RewardKind
 import com.example.solanceapp.data.model.WaiverPeriod
+import com.example.solanceapp.data.rates.DollarRates
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.notification.NotificationHelper
 import com.example.solanceapp.utils.MoneyMath
@@ -43,20 +46,31 @@ data class AddEditCardUiState(
     val hasWaiver: Boolean = false,
     val waiverPeriod: WaiverPeriod = WaiverPeriod.MONTHLY,
     val waiverSpend: String = "",
-    /** Porcentajes tal como se escriben; [Cashback.BASE] es el de todas las compras. */
-    val cashback: Map<String, String> = emptyMap(),
+    /** Nulo: no da nada por comprar. */
+    val rewardKind: RewardKind? = null,
+    /** Porcentajes, millas o puntos tal como se escriben; [Cashback.BASE] es el de todas las compras. */
+    val rates: Map<String, String> = emptyMap(),
+    val program: String = "",
+    val perDollar: Boolean = true,
+    /** El «por cada» del banco, en pesos. Por dólar, un tipo de cambio fijo; vacío usa el de cada día. */
+    val every: String = "",
+    val thousandWorth: String = "",
+    val rewardsInstallments: Boolean = false,
 )
 
 @HiltViewModel
 class AddEditCardViewModel @Inject constructor(
     private val repository: FinanceRepository,
     private val notificationHelper: NotificationHelper,
-    savedStateHandle: SavedStateHandle
+    savedStateHandle: SavedStateHandle,
+    rates: DollarRates = DollarRates(),
 ) : ViewModel() {
 
     private val cardId: Long? = savedStateHandle.get<Long>("cardId")
     private val _uiState = MutableStateFlow(AddEditCardUiState())
     val uiState: StateFlow<AddEditCardUiState> = _uiState.asStateFlow()
+    /** A cuánto está hoy, si ya se consultó. */
+    val dollarToday: Double? = rates.table.value.latest
     private var loadedCard: CreditCard? = null
 
     init {
@@ -69,6 +83,7 @@ class AddEditCardViewModel @Inject constructor(
             val card = repository.getCardById(id).firstOrNull()
             if (card != null) {
                 loadedCard = card
+                val reward = card.reward
                 _uiState.update {
                     it.copy(
                         cardNickname = card.cardNickname,
@@ -85,7 +100,13 @@ class AddEditCardViewModel @Inject constructor(
                         hasWaiver = card.waiverPeriod != null && card.waiverSpend > 0,
                         waiverPeriod = card.waiverPeriod ?: it.waiverPeriod,
                         waiverSpend = if (card.waiverSpend > 0) MoneyMath.formatEditable(card.waiverSpend) else "",
-                        cashback = Cashback.parse(card.cashback).mapValues { (_, percent) -> MoneyMath.formatEditable(percent) },
+                        rewardKind = reward?.kind,
+                        rates = reward?.rules.orEmpty().mapValues { (_, rate) -> Reward.plain(rate) },
+                        program = reward?.program.orEmpty(),
+                        perDollar = reward == null || reward.dollars || reward.kind == RewardKind.CASHBACK,
+                        every = reward?.takeIf { it.kind != RewardKind.CASHBACK }?.takeIf { it.every > 0 }?.let { MoneyMath.formatEditable(it.every) }.orEmpty(),
+                        thousandWorth = reward?.thousandWorth?.takeIf { it > 0 }?.let(MoneyMath::formatEditable).orEmpty(),
+                        rewardsInstallments = reward?.installments == true,
                         isLoading = false
                     )
                 }
@@ -180,12 +201,30 @@ class AddEditCardViewModel @Inject constructor(
 
     fun updateWaiverSpend(value: String) { if (MoneyMath.isValidInput(value)) _uiState.update { it.copy(waiverSpend = value) } }
 
-    fun updateCashback(category: String, percent: String) {
-        if (!MoneyMath.isValidInput(percent) || (percent.toDoubleOrNull() ?: 0.0) > 100) return
-        _uiState.update { it.copy(cashback = it.cashback + (category to percent)) }
+    fun updateRewardKind(kind: RewardKind?) = _uiState.update {
+        // Un 5% no son 5 millas: lo escrito solo sirve entre millas y puntos.
+        val keep = kind == null || it.rewardKind == null || kind == it.rewardKind || (kind != RewardKind.CASHBACK && it.rewardKind != RewardKind.CASHBACK)
+        it.copy(
+            rewardKind = kind, rates = if (keep) it.rates else emptyMap(), program = if (kind == it.rewardKind) it.program else "",
+        )
     }
 
-    fun removeCashback(category: String) = _uiState.update { it.copy(cashback = it.cashback - category) }
+    fun updateRate(category: String, rate: String) {
+        if (!MoneyMath.isValidInput(rate) || (rate.toDoubleOrNull() ?: 0.0) > 100) return
+        _uiState.update { it.copy(rates = it.rates + (category to rate)) }
+    }
+
+    fun removeRate(category: String) = _uiState.update { it.copy(rates = it.rates - category) }
+
+    fun updateProgram(value: String) = _uiState.update { it.copy(program = value.take(Reward.MAX_PROGRAM)) }
+
+    fun setPerDollar(value: Boolean) = _uiState.update { if (value == it.perDollar) it else it.copy(perDollar = value, every = "") }
+
+    fun updateEvery(value: String) { if (MoneyMath.isValidInput(value)) _uiState.update { it.copy(every = value) } }
+
+    fun updateThousandWorth(value: String) { if (MoneyMath.isValidInput(value)) _uiState.update { it.copy(thousandWorth = value) } }
+
+    fun setRewardsInstallments(value: Boolean) = _uiState.update { it.copy(rewardsInstallments = value) }
 
     fun saveCard() {
         val state = _uiState.value
@@ -239,6 +278,22 @@ class AddEditCardViewModel @Inject constructor(
             return
         }
 
+        val rules = state.rates.mapValues { it.value.toDoubleOrNull() ?: 0.0 }.filterValues { it > 0 }
+        val kind = state.rewardKind.takeIf { it != RewardKind.CASHBACK || rules.isNotEmpty() }
+        val every = state.every.toDoubleOrNull() ?: 0.0
+        if (kind != null && rules.isEmpty()) {
+            _uiState.update { it.copy(error = "Escribe cuántas ${kind.many} te da".let { text -> if (kind == RewardKind.POINTS) text.replace("cuántas", "cuántos") else text }) }
+            return
+        }
+        if (kind != null && kind != RewardKind.CASHBACK && !state.perDollar && every <= 0) {
+            _uiState.update { it.copy(error = "Escribe por cada cuántos pesos te dan ${kind.many}") }
+            return
+        }
+        val reward = kind?.let {
+            if (it == RewardKind.CASHBACK) Reward(it, rules, installments = state.rewardsInstallments)
+            else Reward(it, rules, state.program.trim(), every, state.perDollar, state.thousandWorth.toDoubleOrNull() ?: 0.0, state.rewardsInstallments)
+        }
+
         // Se bloquea antes de lanzar la corrutina: un doble toque no debe crear dos tarjetas.
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
@@ -264,7 +319,8 @@ class AddEditCardViewModel @Inject constructor(
                     annualFeeMonth = state.feeMonth.takeIf { state.hasFee },
                     waiverPeriod = state.waiverPeriod.takeIf { state.hasFee && state.hasWaiver },
                     waiverSpend = if (state.hasFee && state.hasWaiver) waiver else 0.0,
-                    cashback = Cashback.format(state.cashback.mapValues { it.value.toDoubleOrNull() ?: 0.0 }),
+                    cashback = if (kind == RewardKind.CASHBACK) Cashback.format(rules) else "",
+                    rewards = Reward.format(reward),
                 )
                 
                 val savedCardId = if (cardId != null) {

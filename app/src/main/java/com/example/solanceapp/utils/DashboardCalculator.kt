@@ -3,6 +3,7 @@ package com.example.solanceapp.utils
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.data.rates.DollarTable
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
@@ -46,6 +47,8 @@ data class DashboardSummary(
     val tags: List<ConsumptionBucket> = emptyList(),
     /** Lo que falta que paguen los demás, por persona y de cualquier mes. */
     val owedBy: List<Pair<String, Double>> = emptyList(),
+    /** Millas, puntos y cashback del mes, por programa. */
+    val rewards: List<RewardTotal> = emptyList(),
 )
 
 object DashboardCalculator {
@@ -55,6 +58,7 @@ object DashboardCalculator {
         cards: List<CreditCard> = emptyList(),
         /** Mes del resumen de consumo; lo que se debe hoy y la actividad anual no cambian con él. */
         month: YearMonth? = null,
+        dollar: DollarTable = DollarTable(),
     ): DashboardSummary {
         val thisMonth = YearMonth.from(Instant.ofEpochMilli(now).atZone(zone))
         val current = month?.takeIf { it < thisMonth } ?: thisMonth
@@ -133,6 +137,7 @@ object DashboardCalculator {
                 .groupBy({ it.first }, { it.second }).map { (tag, amounts) -> ConsumptionBucket(tag, MoneyMath.sumMajor(amounts)) }
                 .sortedByDescending { it.amount },
             owedBy = SharedPurchases.owed(purchases.map { allocations.getValue(it.id) }),
+            rewards = RewardsCalculator.byProgram(cards, spending, current, dollar, zone),
         )
     }
 }

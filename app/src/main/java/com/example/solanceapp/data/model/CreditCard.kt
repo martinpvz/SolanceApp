@@ -40,7 +40,11 @@ data class CreditCard(
     @ColumnInfo(defaultValue = "") val cashback: String = "",
     /** Tarjetas adicionales de la misma cuenta, ver [Additionals]. */
     @ColumnInfo(defaultValue = "") val additionals: String = "",
+    /** Millas o puntos que da, ver [Reward]. */
+    @ColumnInfo(defaultValue = "") val rewards: String = "",
 ) {
+    /** Lo que da por comprar; nulo si nada. */
+    val reward: Reward? get() = Reward.parse(rewards, cashback)
     val additionalCards: List<AdditionalCard> get() = Additionals.parse(additionals)
     fun hasEnding(digits: String): Boolean = lastFourDigits == digits || additionalCards.any { it.digits == digits }
 }

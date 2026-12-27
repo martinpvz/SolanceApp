@@ -188,7 +188,7 @@ class DataImporter(
             missingText("formatoFecha", "dd/MM/yyyy")
         }
         root.objects("cards").forEach { data ->
-            (data.get("card") as? JsonObject)?.apply { missingText("cashback", ""); missingText("additionals", "") }
+            (data.get("card") as? JsonObject)?.apply { missingText("cashback", ""); missingText("additionals", ""); missingText("rewards", "") }
             data.objects("transactions").forEach { it.missingText("tags", ""); it.missingText("split", ""); it.missingText("reminder", "") }
             data.objects("payments").forEach { it.missingText("kind", PaymentKind.PAYMENT.name) }
         }
@@ -212,7 +212,7 @@ class DataImporter(
         }
         exportData.cards.forEach { data ->
             val card: CreditCard? = data?.card
-            require(!missing(data, card, card?.cardNickname, card?.lastFourDigits, card?.cardType, card?.bankType, card?.cashback, card?.additionals, data?.transactions, data?.payments)) { "Tarjeta incompleta" }
+            require(!missing(data, card, card?.cardNickname, card?.lastFourDigits, card?.cardType, card?.bankType, card?.cashback, card?.additionals, card?.rewards, data?.transactions, data?.payments)) { "Tarjeta incompleta" }
             data.transactions.forEach { require(!missing(it, it?.description, it?.category, it?.notes, it?.tags, it?.split, it?.reminder)) { "Compra incompleta" } }
             data.payments.forEach { require(!missing(it, it?.notes, it?.kind)) { "Pago incompleto" } }
         }

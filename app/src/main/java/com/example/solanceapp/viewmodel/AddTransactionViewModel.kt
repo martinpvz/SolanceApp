@@ -10,6 +10,7 @@ import com.example.solanceapp.data.model.Split
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.utils.SharedPurchases
 import com.example.solanceapp.data.model.DetectionStatus
+import com.example.solanceapp.data.rates.DollarRates
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.data.repository.PlanningRepository
 import com.example.solanceapp.utils.AdvisorData
@@ -96,6 +97,7 @@ class AddTransactionViewModel @Inject constructor(
     private val repository: FinanceRepository,
     savedStateHandle: SavedStateHandle,
     private val planning: PlanningRepository? = null,
+    private val rates: DollarRates = DollarRates(),
 ) : ViewModel() {
 
     private val cardId: Long? = savedStateHandle.get<Long>("cardId")
@@ -141,7 +143,7 @@ class AddTransactionViewModel @Inject constructor(
                 // Una compra que ya pasó o que se abrió desde su tarjeta no necesita consejo.
                 if (cardId == null && detectedId == null) {
                     val cards = repository.getAllCards().firstOrNull().orEmpty()
-                    if (cards.size > 1) advisor = AdvisorData.of(cards, history, repository.getAllPayments().firstOrNull().orEmpty())
+                    if (cards.size > 1) advisor = AdvisorData.of(cards, history, repository.getAllPayments().firstOrNull().orEmpty(), rates.table.value.latest)
                 }
                 refreshAdvice()
                 estimatePesos()

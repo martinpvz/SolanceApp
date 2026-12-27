@@ -7,6 +7,7 @@ import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.preferences.CardSortOption
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
+import com.example.solanceapp.data.rates.DollarRates
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.di.ComputationDispatcher
 import com.example.solanceapp.notification.NotificationHelper
@@ -79,6 +80,7 @@ class CardsViewModel @Inject constructor(
     private val notificationHelper: NotificationHelper,
     // Hilt entrega el hilo de cálculo; el valor por defecto mantiene deterministas las pruebas.
     @ComputationDispatcher private val computation: CoroutineDispatcher = Dispatchers.Main,
+    private val rates: DollarRates = DollarRates(),
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CardsUiState(isLoading = true))
@@ -124,9 +126,9 @@ class CardsViewModel @Inject constructor(
                 repository.getAllTransactions(),
                 repository.getAllPayments(),
                 today,
-                selectedMonth,
-            ) { cards, transactions, payments, day, month ->
-                val dashboard = DashboardCalculator.calculate(transactions, payments, cards = cards, month = month)
+                combine(selectedMonth, rates.table, ::Pair),
+            ) { cards, transactions, payments, day, (month, dollar) ->
+                val dashboard = DashboardCalculator.calculate(transactions, payments, cards = cards, month = month, dollar = dollar)
                 val cardById = cards.associateBy { it.id }
                 val zone = ZoneId.systemDefault()
                 fun toRecent(tx: Transaction): RecentTx? {

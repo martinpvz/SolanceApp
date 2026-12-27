@@ -57,6 +57,7 @@ import com.example.solanceapp.ui.components.PeopleBook
 import com.example.solanceapp.data.model.FrequentPeople
 import com.example.solanceapp.ui.theme.SolanceAppTheme
 import com.example.solanceapp.ui.theme.accentColorFromName
+import com.example.solanceapp.data.rates.DollarUpdater
 import com.example.solanceapp.utils.tryStart
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.Flow
@@ -69,6 +70,9 @@ class MainActivity : FragmentActivity() {
 
     @Inject
     lateinit var preferencesRepository: UserPreferencesRepository
+
+    @Inject
+    lateinit var dollar: DollarUpdater
 
     /** Destino pendiente de una notificación; se abre al pasar el bloqueo. */
     private var linkedRoute by mutableStateOf<String?>(null)
@@ -97,6 +101,11 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        dollar.check()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

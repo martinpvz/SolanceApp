@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.components
 
+import com.example.solanceapp.data.model.RewardKind
+import com.example.solanceapp.utils.RewardsCalculator
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.example.solanceapp.data.model.Split
@@ -103,6 +105,14 @@ import kotlin.math.abs
 @Composable
 fun money(amount: Double): String =
     if (LocalHideAmounts.current) HIDDEN_AMOUNT else FormatUtils.formatCurrency(amount)
+
+/** Cuántas millas, puntos o pesos de cashback. También se ocultan: dicen cuánto gastas. */
+@Composable
+fun rewardNumber(kind: RewardKind, amount: Double): String = when {
+    !LocalHideAmounts.current -> RewardsCalculator.number(kind, amount)
+    kind == RewardKind.CASHBACK -> HIDDEN_AMOUNT
+    else -> "••••"
+}
 
 const val HIDDEN_AMOUNT = "$ ••••"
 

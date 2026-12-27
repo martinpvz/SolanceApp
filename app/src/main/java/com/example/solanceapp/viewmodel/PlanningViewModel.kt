@@ -12,6 +12,7 @@ import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.RecurringExpense
 import com.example.solanceapp.data.model.Transaction
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
+import com.example.solanceapp.data.rates.DollarRates
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.data.repository.PlanningRepository
 import com.example.solanceapp.di.ComputationDispatcher
@@ -133,6 +134,7 @@ class PlanningViewModel @Inject constructor(
     private val preferences: UserPreferencesRepository,
     @ComputationDispatcher private val computation: CoroutineDispatcher = Dispatchers.Main,
     private val access: NotificationAccess? = null,
+    private val rates: DollarRates = DollarRates(),
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(PlanningUiState())
     val uiState: StateFlow<PlanningUiState> = _uiState.asStateFlow()
@@ -149,7 +151,7 @@ class PlanningViewModel @Inject constructor(
         viewModelScope.launch {
             val detectionLost = if (access == null) flowOf(false)
                 else combine(preferences.bankNotificationsEnabled, canRead) { wanted, allowed -> wanted && !allowed }.distinctUntilChanged()
-            combine(finances, plans, today, detectionLost) { (cards, transactions, payments), plan, day, lost ->
+            combine(finances, plans, today, detectionLost, rates.table) { (cards, transactions, payments), plan, day, lost, dollar ->
                 val byId = cards.associateBy { it.id }
                 val month = YearMonth.from(day)
                 val spent = BudgetCalculator.statuses(
@@ -167,7 +169,7 @@ class PlanningViewModel @Inject constructor(
                     budgets = BudgetCalculator.statuses(plan.budgets, transactions, month, payments = payments),
                     alerts = listOfNotNull(HomeAlert.Detection.takeIf { lost }) + HomeAlert.find(cards, transactions, payments, plan.recurring, plan.pending, plan.seen.second, plan.seen.third, day,
                         confirmed = plan.saved.mapNotNullTo(HashSet()) { it.transactionId }),
-                    advice = if (cards.size > 1) AdvisorData.of(cards, transactions, payments).rank().filter { it.fits } else emptyList(),
+                    advice = if (cards.size > 1) AdvisorData.of(cards, transactions, payments, dollar.latest).rank().filter { it.fits } else emptyList(),
                     projection = FutureCommitments.project(cards, transactions, payments, plan.recurring),
                     spentByCategory = spent.filterValues { it > 0 },
                     today = day, isLoading = false, cards = cards,

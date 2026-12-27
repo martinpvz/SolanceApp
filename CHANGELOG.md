@@ -1,5 +1,17 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.9.0 (27 de diciembre, 2026)
+
+### Millas, puntos y cashback
+- Al crear o editar una tarjeta la app pregunta qué te da por comprar: nada, cashback, millas o puntos; cuántas te da por dólar o por cada tantos pesos; en qué categorías da más, y si también da en compras a meses.
+- Con eso calcula lo que ganas, también con las compras que ya tenías: en cada compra, por ciclo y por año en la tarjeta, y por programa en Análisis. Las devoluciones se descuentan. Es un cálculo: el banco puede contarlo distinto.
+- Si anotas cuánto valen mil millas o puntos, «Te conviene» las compara contra el cashback de tus otras tarjetas.
+- Van en el respaldo. Los respaldos anteriores se siguen abriendo y conservan su cashback.
+
+### Dólar de referencia
+- Si una tarjeta da por dólar, cada compra usa el tipo de cambio de su fecha (FIX de Banxico, consultado en frankfurter.dev; si no está, el promedio que publica ese servicio). También puedes poner uno fijo.
+- Es la primera vez que la app usa internet, y solo para eso: únicamente si hay una tarjeta que da por dólar, y solo pide una lista de fechas y precios. Tus compras no salen del teléfono. Sin conexión usa lo último que guardó.
+
 ## Versión 2.8.1 (26 de diciembre, 2026)
 
 ### Personas

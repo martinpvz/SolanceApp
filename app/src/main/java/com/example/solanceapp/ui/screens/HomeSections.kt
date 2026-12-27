@@ -334,7 +334,7 @@ internal fun AdviceCard(advice: List<CardAdvice>, modifier: Modifier, onBuy: (Lo
         }
     }
     if (comparing) SolSheet("Con cuál pagar hoy", { comparing = false }) {
-        Text("Primero la que te da más días sin intereses, más cashback o te ayuda a evitar una comisión.", Modifier.padding(bottom = 14.dp),
+        Text("Primero la que te da más días sin intereses, más recompensas o te ayuda a evitar una comisión.", Modifier.padding(bottom = 14.dp),
             color = SolanceDesign.text, style = MaterialTheme.typography.titleSmall)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             advice.forEachIndexed { index, option ->

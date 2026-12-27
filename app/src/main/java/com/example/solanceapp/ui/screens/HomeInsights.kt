@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.rewardNumber
+import com.example.solanceapp.utils.RewardsCalculator
+import com.example.solanceapp.ui.theme.SolLime
 import androidx.compose.ui.unit.coerceAtLeast
 import com.example.solanceapp.ui.components.FillPill
 import com.example.solanceapp.ui.components.FillTile
@@ -317,6 +320,21 @@ private fun AnalysisContent(
             StatTile(SolIcons.Store, summary.purchaseCount.toString(),
                 (if (summary.purchaseCount == 1) "compra" else "compras") + if (summary.refundsThisMonth > 0) ", ya sin ${roundMoney(summary.refundsThisMonth)} devueltos" else "", SolPink, half, size = 84)
             StatTile(SolIcons.Payment, roundMoney(summary.paymentsThisMonth), if (current) "pagaste este mes" else "pagaste en $monthName", SolMint, half, size = 84)
+        }
+
+        if (summary.rewards.isNotEmpty()) {
+            SectionTitle("Lo que ganaste", Modifier.padding(horizontal = 8.dp).padding(top = 18.dp))
+            val colors = listOf(SolSky, SolLilac, SolLime, SolMint)
+            summary.rewards.withIndex().chunked(2).forEach { pair ->
+                TileRow {
+                    pair.forEach { (index, reward) ->
+                        StatTile(SolIcons.Gift, rewardNumber(reward.kind, reward.amount),
+                            listOf(RewardsCalculator.unit(reward.kind, reward.amount), reward.name).filter { it.isNotEmpty() }.joinToString(" ") + "\n${rewardNumber(reward.kind, reward.year)} en ${selectedMonth.year}",
+                            colors[index % colors.size], Modifier.weight(1f).fillMaxHeight(), size = 84)
+                    }
+                }
+            }
+            Text(REWARDS_NOTE, Modifier.padding(horizontal = 8.dp), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
         }
 
         if (current && onOpenBudgets != null) {

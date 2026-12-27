@@ -228,6 +228,6 @@ class FeatureCalculatorsTest {
     @Test fun `a card without a fee has nothing to waive and one day is singular`() {
         val free = card.copy(annualFee = 0.0, waiverPeriod = WaiverPeriod.MONTHLY, waiverSpend = 200.0)
         assertNull(FeeWaiver.progress(free, emptyList(), emptyList(), LocalDate.parse("2026-12-22"), zone))
-        assertEquals("1 día para pagar", CardAdvice(card, 1, 0, 0.0, null, true).reason(null))
+        assertEquals("1 día para pagar", CardAdvice(card, 1, 0, null, null, true).reason(null))
     }
 }

@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.components.rewardNumber
+import com.example.solanceapp.utils.RewardsCalculator
 import com.example.solanceapp.ui.components.FlatRow
 import com.example.solanceapp.ui.components.IconBadge
 import com.example.solanceapp.ui.components.PeopleColors
@@ -179,7 +181,7 @@ fun TransactionDetailScreen(
                 if (state.stillOwed(transaction) > 0) item(key = "money-back") {
                     MoneyBackPanel(shared = transaction.isShared, onSplit = viewModel::openSplit) { onRefund(card.id, transaction.id) }
                 }
-                item(key = "details") { DetailsPanel(transaction, card, onOpenTag) }
+                item(key = "details") { DetailsPanel(transaction, card, state.earned, onOpenTag) }
                 if (state.payments.isNotEmpty() || receipts.isNotEmpty()) item(key = "payments") {
                     Text(if (state.refunded > 0) "Pagos y devoluciones" else "Pagos a esta compra", Modifier.padding(horizontal = 12.dp).padding(top = 18.dp).semantics { heading() },
                         color = tone.ink, style = MaterialTheme.typography.headlineLarge)
@@ -436,10 +438,12 @@ private fun MoneyBackTile(icon: ImageVector, title: String, detail: String, acti
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailsPanel(transaction: Transaction, card: CreditCard, onOpenTag: (String) -> Unit) {
+private fun DetailsPanel(transaction: Transaction, card: CreditCard, earned: Double, onOpenTag: (String) -> Unit) {
+    val reward = card.reward?.kind?.takeIf { RewardsCalculator.isAny(it, earned) }?.let { "${rewardNumber(it, earned)} ${RewardsCalculator.unit(it, earned)}" }
     Column(Modifier.padding(horizontal = 12.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         listOfNotNull(
             "Fecha" to FormatUtils.formatLongDate(transaction.date), "Categoría" to transaction.category, "Tarjeta" to "${card.cardNickname} · ${card.lastFourDigits}",
+            reward?.let { "Te da cerca de" to it },
             transaction.markedAsPaidDate?.takeIf { transaction.markedAsPaid }?.let { "Dinero apartado" to FormatUtils.formatDayMonthYear(it) },
         ).forEach { (label, value) ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

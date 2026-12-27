@@ -42,6 +42,10 @@ class MigrationTest {
         db.query("SELECT split, reminder FROM transactions").use { it.moveToFirst(); assertEquals("|1;Papá|1" to "", it.getString(0) to it.getString(1)) }
     }
 
+    @Test fun `version 14 cards keep their cashback and start without miles`() = migrates(from = 14) { db ->
+        db.query("SELECT cashback, rewards FROM credit_cards").use { it.moveToFirst(); assertEquals("1234" to "", it.getString(0) to it.getString(1)) }
+    }
+
     private fun migrates(from: Int, extra: (SQLiteDatabase) -> Unit = {}, check: (androidx.sqlite.db.SupportSQLiteDatabase) -> Unit = {}) {
         val context = RuntimeEnvironment.getApplication()
         val file = context.getDatabasePath("migration.db").apply { parentFile?.mkdirs(); delete() }

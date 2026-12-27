@@ -1,5 +1,8 @@
 package com.example.solanceapp.viewmodel
 
+import com.example.solanceapp.utils.NetSpending
+import com.example.solanceapp.utils.RewardTotal
+import com.example.solanceapp.utils.RewardsCalculator
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,6 +12,8 @@ import com.example.solanceapp.utils.CardPerson
 import com.example.solanceapp.utils.SharedPurchases
 import com.example.solanceapp.data.model.Payment
 import com.example.solanceapp.data.model.Transaction
+import com.example.solanceapp.data.rates.DollarRates
+import com.example.solanceapp.data.rates.DollarTable
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.notification.NotificationHelper
 import com.example.solanceapp.utils.BillingPeriod
@@ -76,6 +81,8 @@ data class CardDetailUiState(
     /** Devoluciones y bonificaciones del ciclo abierto: bajan el saldo sin ser pagos. */
     val currentPeriodRefunds: Double = 0.0,
     val waiver: WaiverProgress? = null,
+    /** Lo ganado en el ciclo abierto; nulo si la tarjeta no da nada. */
+    val rewards: RewardTotal? = null,
     val nextFee: LocalDate? = null,
     val duplicates: Set<Long> = emptySet(),
     /** Quién debe qué, tú primero. Vacío si la tarjeta es solo tuya. */
@@ -113,6 +120,7 @@ class CardDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     // Hilt entrega el hilo de cálculo; el valor por defecto mantiene deterministas las pruebas.
     @ComputationDispatcher private val computation: CoroutineDispatcher = Dispatchers.Main,
+    private val rates: DollarRates = DollarRates(),
 ) : ViewModel() {
 
     private val cardId: Long = savedStateHandle.get<Long>("cardId") ?: 0L
@@ -138,7 +146,8 @@ class CardDetailViewModel @Inject constructor(
                 repository.getTransactionsByCard(cardId),
                 repository.getPaymentsByCard(cardId),
                 today,
-            ) { card, transactions, payments, _ -> card?.let { buildState(it, transactions, payments) } }
+                rates.table,
+            ) { card, transactions, payments, _, dollar -> card?.let { buildState(it, transactions, payments, dollar) } }
                 .conflate()
                 .flowOn(computation)
                 .catch { error ->
@@ -168,6 +177,7 @@ class CardDetailViewModel @Inject constructor(
         card: CreditCard,
         transactions: List<Transaction>,
         payments: List<Payment>,
+        dollar: DollarTable,
     ): CardDetailUiState {
         val paymentsByTransaction = payments.filter { it.transactionId != null }.groupBy { it.transactionId!! }
         val allocations = PaymentAllocationCalculator.allocate(transactions, payments)
@@ -201,6 +211,7 @@ class CardDetailViewModel @Inject constructor(
             currentPeriodPayments = financials.openCyclePayments,
             currentPeriodRefunds = financials.openCycleRefunds,
             waiver = FeeWaiver.progress(card, transactions, payments),
+            rewards = financials.openCycle.let { RewardsCalculator.onCard(card, NetSpending.entries(transactions, payments), it.startDate, it.endDate, dollar) },
             nextFee = FeeWaiver.nextFee(card),
             duplicates = DuplicateCharges.find(transactions, payments).keys,
             people = SharedPurchases.onCard(card, transactions, allocations),

@@ -1,5 +1,8 @@
 package com.example.solanceapp.viewmodel
 
+import com.example.solanceapp.data.model.Cashback
+import com.example.solanceapp.data.model.RewardKind
+import com.example.solanceapp.data.model.Reward
 import androidx.lifecycle.SavedStateHandle
 import com.example.solanceapp.data.model.BankType
 import com.example.solanceapp.data.model.CardType
@@ -115,6 +118,27 @@ class RegressionTest {
         vm.saveCard()
         advanceUntilIdle()
         coVerify(exactly = 1) { repository.insertCard(any()) }
+    }
+
+    @Test fun `una tarjeta con millas se guarda como se configuro y se vuelve a abrir igual`() = runTest(dispatcher) {
+        val saved = slot<CreditCard>()
+        coEvery { repository.insertCard(capture(saved)) } returns 1L
+        val vm = AddEditCardViewModel(repository, reminders, handle())
+        vm.updateCardNickname("Viajera"); vm.updateLastFourDigits("1234"); vm.updateCreditLimit("1000"); vm.updateCutoffDay("15"); vm.updatePaymentDueDay("5")
+        vm.updateRewardKind(RewardKind.MILES); vm.saveCard(); advanceUntilIdle()
+        assertEquals("Escribe cuántas millas te da", vm.uiState.value.error)
+        vm.updateRate(Cashback.BASE, "2"); vm.updateRate("Viajes", "3"); vm.updateProgram("MileagePlus"); vm.setRewardsInstallments(true)
+        vm.setPerDollar(false); vm.saveCard(); advanceUntilIdle()
+        assertEquals("Escribe por cada cuántos pesos te dan millas", vm.uiState.value.error)
+        vm.setPerDollar(true); vm.saveCard(); advanceUntilIdle()
+        val reward = Reward(RewardKind.MILES, mapOf(Cashback.BASE to 2.0, "Viajes" to 3.0), "MileagePlus", 0.0, dollars = true, installments = true)
+        assertEquals(reward, saved.captured.reward); assertEquals("", saved.captured.cashback)
+
+        every { repository.getCardById(1) } returns flowOf(saved.captured.copy(id = 1))
+        val edit = AddEditCardViewModel(repository, reminders, handle("cardId" to 1L)); advanceUntilIdle()
+        assertEquals(listOf(RewardKind.MILES, mapOf(Cashback.BASE to "2", "Viajes" to "3"), "MileagePlus", true, "", true), edit.uiState.value.run { listOf(rewardKind, rates, program, perDollar, every, rewardsInstallments) })
+        // Al pasar a cashback, dos millas no se vuelven 2%.
+        edit.updateRewardKind(RewardKind.CASHBACK); assertTrue(edit.uiState.value.rates.isEmpty())
     }
 
     @Test fun `editar un cargo futuro no libera credito que no estaba usado`() = runTest(dispatcher) {

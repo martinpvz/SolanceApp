@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import com.example.solanceapp.data.database.AppDatabase
 import com.example.solanceapp.data.export.BackupSchedule
+import com.example.solanceapp.data.rates.DollarUpdater
 import com.example.solanceapp.data.preferences.UserPreferencesRepository
 import com.example.solanceapp.notification.PlanningScheduler
 import com.example.solanceapp.notification.ReminderScheduler
@@ -32,6 +33,7 @@ class SolanceApplication : Application() {
     @Inject lateinit var planning: Lazy<PlanningScheduler>
     @Inject lateinit var reminders: Lazy<ReminderScheduler>
     @Inject lateinit var widget: Lazy<WidgetUpdater>
+    @Inject lateinit var dollar: Lazy<DollarUpdater>
     @Inject lateinit var preferences: UserPreferencesRepository
     @Inject lateinit var backup: BackupSchedule
 
@@ -49,6 +51,7 @@ class SolanceApplication : Application() {
             keepWatching("retirar recordatorios atendidos") { reminders.get().clearOutdated() }
             keepWatching("actualizar el widget") { widget.get().watch() }
             launchSafely("programar el respaldo automático") { if (preferences.autoBackupFlow.first().folder != null) backup.start() }
+            keepWatching("consultar el dólar") { dollar.get().watch() }
             keepWatching("retirar avisos revisados") { scheduler.clearReviewed() }
         }
     }

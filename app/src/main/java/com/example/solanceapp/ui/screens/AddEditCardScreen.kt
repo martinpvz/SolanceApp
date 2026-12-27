@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import com.example.solanceapp.ui.components.cardSwatch
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.drawBehind
@@ -18,6 +20,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.solanceapp.data.model.Cashback
+import com.example.solanceapp.data.model.Reward
+import com.example.solanceapp.data.model.RewardKind
 import com.example.solanceapp.data.model.WaiverPeriod
 import com.example.solanceapp.ui.components.CategorySheet
 import com.example.solanceapp.ui.components.FormSwitch
@@ -123,7 +127,7 @@ fun AddEditCardScreen(
                         placeholder = "5", keyboardType = KeyboardType.Number, error = state.paymentDueDayError, imeAction = ImeAction.Done)
                 }
                 FeeFields(state, viewModel, gutter, chips)
-                CashbackFields(state.cashback, viewModel, gutter)
+                RewardFields(state, viewModel, gutter, chips)
             }
             BigButton(if (isEdit) "Guardar cambios" else "Agregar tarjeta", viewModel::saveCard,
                 gutter.fillMaxWidth().navigationBarsPadding().padding(vertical = 12.dp), enabled = !state.isLoading && !state.isSaved)
@@ -206,19 +210,45 @@ private fun FeeFields(state: AddEditCardUiState, viewModel: AddEditCardViewModel
     }
 }
 
-/** Cashback general y por categoría. Sirve para recomendar la tarjeta que más te regresa. */
+/** Cashback, millas o puntos, en general y por categoría. Sirve para saber cuánto ganas y qué tarjeta conviene. */
 @Composable
-private fun CashbackFields(rules: Map<String, String>, viewModel: AddEditCardViewModel, modifier: Modifier) {
+private fun RewardFields(state: AddEditCardUiState, viewModel: AddEditCardViewModel, modifier: Modifier, chips: PaddingValues) {
+    val kind = state.rewardKind
+    Eyebrow("Qué te da por comprar", Modifier.padding(horizontal = 24.dp).padding(top = 14.dp))
+    LazyRow(contentPadding = chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(listOf(null) + RewardKind.entries) { SolChip(it?.label ?: "Nada", kind == it, { viewModel.updateRewardKind(it) }) }
+    }
+    if (kind == null) return
+    val units = kind != RewardKind.CASHBACK
     var picking by rememberSaveable { mutableStateOf(false) }
-    if (picking) CategorySheet("¿En qué categoría?", null, { picking = false; if (it !in rules) viewModel.updateCashback(it, "") }, { picking = false })
-    SolField(rules[Cashback.BASE].orEmpty(), { viewModel.updateCashback(Cashback.BASE, it) }, "Cashback en todas tus compras, en % (opcional)", modifier,
-        placeholder = "0", keyboardType = KeyboardType.Decimal, icon = SolIcons.Gift, imeAction = ImeAction.Done)
-    rules.filterKeys { it != Cashback.BASE }.forEach { (category, percent) ->
+    if (picking) CategorySheet("¿En qué categoría?", null, { picking = false; if (it !in state.rates) viewModel.updateRate(it, "") }, { picking = false })
+    if (units) {
+        SolField(state.program, viewModel::updateProgram, "Programa (opcional)", modifier, placeholder = "Ej. ${Reward.programs(kind).first()}", icon = SolIcons.Gift)
+        LazyRow(contentPadding = chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(Reward.programs(kind)) { name -> SolChip(name, state.program == name, { viewModel.updateProgram(if (state.program == name) "" else name) }) }
+        }
+        SegmentedControl(listOf(true, false), state.perDollar, viewModel::setPerDollar, { if (it) "Por dólar" else "Por pesos" }, modifier.padding(top = 6.dp))
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SolField(state.rates[Cashback.BASE].orEmpty(), { viewModel.updateRate(Cashback.BASE, it) }, if (state.perDollar) "${kind.label} por dólar" else "${kind.label} que da", Modifier.weight(1f), placeholder = "1", keyboardType = KeyboardType.Decimal)
+            SolField(state.every, viewModel::updateEvery, if (state.perDollar) "Tipo de cambio" else "Por cada", Modifier.weight(1f),
+                placeholder = if (state.perDollar) "Automático" else "10", keyboardType = KeyboardType.Decimal, prefix = "$".takeIf { !state.perDollar || state.every.isNotEmpty() }, imeAction = ImeAction.Done)
+        }
+        if (state.perDollar) Text(
+            if (state.every.isNotEmpty()) "Se usará ese para todas tus compras. Déjalo vacío para usar el de cada día."
+            else "Cada compra usa el dólar de referencia de su fecha." + viewModel.dollarToday?.let { " Hoy está en ${FormatUtils.formatCurrency(it)}." }.orEmpty(),
+            Modifier.padding(horizontal = 24.dp), color = toneInk, style = MaterialTheme.typography.bodyMedium)
+    } else SolField(state.rates[Cashback.BASE].orEmpty(), { viewModel.updateRate(Cashback.BASE, it) }, "En todas tus compras, en %", modifier,
+        placeholder = "1", keyboardType = KeyboardType.Decimal, icon = SolIcons.Gift, imeAction = ImeAction.Done)
+    state.rates.filterKeys { it != Cashback.BASE }.forEach { (category, rate) ->
         Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SolField(percent, { viewModel.updateCashback(category, it) }, "$category, en %", Modifier.weight(1f), placeholder = "5",
+            SolField(rate, { viewModel.updateRate(category, it) }, if (units) "$category, ${kind.many}" else "$category, en %", Modifier.weight(1f), placeholder = if (units) "2" else "5",
                 keyboardType = KeyboardType.Decimal, icon = categoryIcon(category), imeAction = ImeAction.Done)
-            IconBtn(SolIcons.Close, "Quitar cashback de $category", { viewModel.removeCashback(category) }, filled = false)
+            IconBtn(SolIcons.Close, "Quitar $category", { viewModel.removeRate(category) }, filled = false)
         }
     }
-    TextLink("Agregar cashback por categoría", { picking = true }, modifier)
+    TextLink("Agregar una categoría que da más", { picking = true }, modifier)
+    if (units) SolField(state.thousandWorth, viewModel::updateThousandWorth, "Cuánto valen 1,000 ${kind.many} (opcional)", modifier,
+        placeholder = "100", keyboardType = KeyboardType.Decimal, prefix = "$", imeAction = ImeAction.Done)
+    FormSwitch("¿También en compras a meses?", state.rewardsInstallments, viewModel::setRewardsInstallments, SolIcons.Calendar, modifier,
+        detail = "Varios bancos ya no dan nada en meses sin intereses")
 }
