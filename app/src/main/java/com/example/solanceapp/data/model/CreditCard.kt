@@ -55,9 +55,10 @@ enum class WaiverPeriod(val label: String) { MONTHLY("Cada mes"), YEARLY("En el 
 object Cashback {
     const val BASE = "*"
 
-    fun parse(stored: String): Map<String, Double> = stored.split(';').mapNotNull { rule ->
+    /** [max] es 100 en porcentajes; en puntos hay bancos que dan más de cien por cada tantos pesos. */
+    fun parse(stored: String, max: Double = 100.0): Map<String, Double> = stored.split(';').mapNotNull { rule ->
         val name = rule.substringBefore('=')
-        rule.substringAfter('=', "").toDoubleOrNull()?.takeIf { name.isNotBlank() && it > 0 && it <= 100 }?.let { name to it }
+        rule.substringAfter('=', "").toDoubleOrNull()?.takeIf { name.isNotBlank() && it > 0 && it <= max }?.let { name to it }
     }.toMap()
 
     fun format(rules: Map<String, Double>): String = rules.filterValues { it > 0 }.entries

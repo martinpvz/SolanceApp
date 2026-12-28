@@ -11,6 +11,9 @@ import com.example.solanceapp.data.model.Reward
 import com.example.solanceapp.data.model.RewardKind
 import com.example.solanceapp.data.model.WaiverPeriod
 import com.example.solanceapp.data.rates.DollarRates
+import com.example.solanceapp.data.rates.DollarTable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import com.example.solanceapp.data.repository.FinanceRepository
 import com.example.solanceapp.notification.NotificationHelper
 import com.example.solanceapp.utils.MoneyMath
@@ -70,8 +73,10 @@ class AddEditCardViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(AddEditCardUiState())
     val uiState: StateFlow<AddEditCardUiState> = _uiState.asStateFlow()
     /** A cuánto está hoy, si ya se consultó. */
-    val dollarToday: Double? = rates.table.value.latest
+    val dollarToday: Flow<Double?> = rates.table.map { it.latest }
     private var loadedCard: CreditCard? = null
+    /** Lo último que se eligió además de «Nada»: de ahí son las tasas escritas. */
+    private var lastKind: RewardKind? = null
 
     init {
         cardId?.let { loadCard(it) }
@@ -84,6 +89,7 @@ class AddEditCardViewModel @Inject constructor(
             if (card != null) {
                 loadedCard = card
                 val reward = card.reward
+                lastKind = reward?.kind
                 _uiState.update {
                     it.copy(
                         cardNickname = card.cardNickname,
@@ -201,16 +207,22 @@ class AddEditCardViewModel @Inject constructor(
 
     fun updateWaiverSpend(value: String) { if (MoneyMath.isValidInput(value)) _uiState.update { it.copy(waiverSpend = value) } }
 
-    fun updateRewardKind(kind: RewardKind?) = _uiState.update {
+    fun updateRewardKind(kind: RewardKind?) {
         // Un 5% no son 5 millas: lo escrito solo sirve entre millas y puntos.
-        val keep = kind == null || it.rewardKind == null || kind == it.rewardKind || (kind != RewardKind.CASHBACK && it.rewardKind != RewardKind.CASHBACK)
-        it.copy(
-            rewardKind = kind, rates = if (keep) it.rates else emptyMap(), program = if (kind == it.rewardKind) it.program else "",
-        )
+        // «Nada» no borra: si fue un toque sin querer, al volver sigue ahí.
+        val from = lastKind ?: kind
+        if (kind != null) lastKind = kind
+        _uiState.update {
+            if (kind == null) it.copy(rewardKind = null)
+            else it.copy(
+                rewardKind = kind, rates = if ((kind == RewardKind.CASHBACK) == (from == RewardKind.CASHBACK)) it.rates else emptyMap(),
+                program = if (kind == from) it.program else "",
+            )
+        }
     }
 
     fun updateRate(category: String, rate: String) {
-        if (!MoneyMath.isValidInput(rate) || (rate.toDoubleOrNull() ?: 0.0) > 100) return
+        if (!MoneyMath.isValidInput(rate) || (rate.toDoubleOrNull() ?: 0.0) > Reward.maxRate(_uiState.value.rewardKind ?: RewardKind.CASHBACK)) return
         _uiState.update { it.copy(rates = it.rates + (category to rate)) }
     }
 
@@ -279,19 +291,32 @@ class AddEditCardViewModel @Inject constructor(
         }
 
         val rules = state.rates.mapValues { it.value.toDoubleOrNull() ?: 0.0 }.filterValues { it > 0 }
-        val kind = state.rewardKind.takeIf { it != RewardKind.CASHBACK || rules.isNotEmpty() }
+        val kind = state.rewardKind
         val every = state.every.toDoubleOrNull() ?: 0.0
+        val worth = state.thousandWorth.toDoubleOrNull() ?: 0.0
         if (kind != null && rules.isEmpty()) {
-            _uiState.update { it.copy(error = "Escribe cuántas ${kind.many} te da".let { text -> if (kind == RewardKind.POINTS) text.replace("cuántas", "cuántos") else text }) }
+            _uiState.update { it.copy(error = when (kind) {
+                RewardKind.CASHBACK -> "Escribe qué porcentaje te regresa"
+                RewardKind.MILES -> "Escribe cuántas millas te da"
+                RewardKind.POINTS -> "Escribe cuántos puntos te da"
+            }) }
             return
         }
-        if (kind != null && kind != RewardKind.CASHBACK && !state.perDollar && every <= 0) {
+        if (kind != null && kind != RewardKind.CASHBACK && !state.perDollar && every !in Reward.PESOS) {
             _uiState.update { it.copy(error = "Escribe por cada cuántos pesos te dan ${kind.many}") }
+            return
+        }
+        if (kind != null && kind != RewardKind.CASHBACK && state.perDollar && state.every.isNotEmpty() && !DollarTable.isSane(every)) {
+            _uiState.update { it.copy(error = "Revisa el tipo de cambio, o déjalo vacío para usar el de cada día") }
+            return
+        }
+        if (kind != null && kind != RewardKind.CASHBACK && worth > Reward.PESOS.endInclusive) {
+            _uiState.update { it.copy(error = "Revisa cuánto valen 1,000 ${kind.many}") }
             return
         }
         val reward = kind?.let {
             if (it == RewardKind.CASHBACK) Reward(it, rules, installments = state.rewardsInstallments)
-            else Reward(it, rules, state.program.trim(), every, state.perDollar, state.thousandWorth.toDoubleOrNull() ?: 0.0, state.rewardsInstallments)
+            else Reward(it, rules, state.program.trim(), every, state.perDollar, worth, state.rewardsInstallments)
         }
 
         // Se bloquea antes de lanzar la corrutina: un doble toque no debe crear dos tarjetas.

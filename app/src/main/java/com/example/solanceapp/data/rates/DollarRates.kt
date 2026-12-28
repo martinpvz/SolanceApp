@@ -26,6 +26,9 @@ class DollarTable(days: Map<Long, Double> = emptyMap()) {
 
     operator fun plus(other: Map<Long, Double>) = DollarTable(days + other)
 
+    override fun equals(other: Any?) = other is DollarTable && other.days == days
+    override fun hashCode() = days.hashCode()
+
     fun format(): String = days.entries.joinToString("\n") { "${it.key}=${it.value}" }
 
     companion object {

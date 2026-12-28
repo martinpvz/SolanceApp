@@ -1,5 +1,6 @@
 package com.example.solanceapp.data.model
 
+import com.example.solanceapp.data.rates.DollarTable
 import java.math.BigDecimal
 
 enum class RewardKind(val label: String, val one: String, val many: String) {
@@ -29,7 +30,7 @@ data class Reward(
 
     /** De cada cien pesos, cuántos regresan: así se compara contra otra tarjeta. Cero si no se sabe cuánto valen. */
     fun percent(category: String?, dollar: Double?): Double =
-        if (kind == RewardKind.CASHBACK) rate(category) else (if (followsDollar) dollar else every)?.let { rate(category) / it * thousandWorth / 10 } ?: 0.0
+        if (kind == RewardKind.CASHBACK) rate(category) else (if (followsDollar) dollar else every)?.takeIf { it > 0 }?.let { rate(category) / it * thousandWorth / 10 } ?: 0.0
 
     /** «1% de cashback», «2 millas por dólar en Viajes», «1.7 puntos por cada $10». Nulo si no da nada. */
     fun describe(category: String?): String? {
@@ -42,12 +43,17 @@ data class Reward(
 
     companion object {
         const val MAX_PROGRAM = 30
+        const val MAX_RATE = 10_000.0
+        /** Topes de «por cada» y de lo que valen mil: más que eso es un error de dedo. */
+        val PESOS = 0.01..1_000_000.0
         /** Los programas más comunes en México, para no escribirlos. */
         fun programs(kind: RewardKind): List<String> = when (kind) {
             RewardKind.CASHBACK -> emptyList()
             RewardKind.MILES -> listOf("MileagePlus", "Aeroméxico Rewards")
             RewardKind.POINTS -> listOf("Recompensa Total Banorte", "Puntos BBVA", "Puntos Premia Banamex", "Membership Rewards", "Aeroméxico Rewards", "Unique Rewards", "Scotia Rewards")
         }
+
+        fun maxRate(kind: RewardKind): Double = if (kind == RewardKind.CASHBACK) 100.0 else MAX_RATE
 
         internal fun plain(value: Double): String = BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
 
@@ -67,9 +73,12 @@ data class Reward(
             val installments = fields.getOrNull(5) == "1"
             if (kind == RewardKind.CASHBACK) return Cashback.parse(cashback).takeIf { it.isNotEmpty() }?.let { Reward(kind, it, installments = installments) }
             fun number(index: Int) = fields.getOrNull(index)?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+            val dollars = fields.getOrNull(3) == "1"
+            // Un tipo de cambio imposible vale como ninguno: se usa el de cada día.
+            val every = if (dollars) number(2)?.takeIf(DollarTable::isSane) ?: 0.0 else number(2)?.takeIf { it in PESOS } ?: return null
             return Reward(
-                kind, Cashback.parse(fields.getOrNull(6).orEmpty()).ifEmpty { return null }, fields[1],
-                number(2)?.takeIf { it > 0 || fields[3] == "1" } ?: return null, fields[3] == "1", number(4) ?: 0.0, installments,
+                kind, Cashback.parse(fields.getOrNull(6).orEmpty(), MAX_RATE).ifEmpty { return null }, fields[1],
+                every, dollars, number(4)?.takeIf { it in PESOS } ?: 0.0, installments,
             )
         }
     }

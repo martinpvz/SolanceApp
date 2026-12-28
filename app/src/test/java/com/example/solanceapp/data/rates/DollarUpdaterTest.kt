@@ -64,6 +64,42 @@ class DollarUpdaterTest {
         assertEquals("Y se guarda para usarse sin internet", 19.9, DollarTable.parse(file.readText()).latest!!, 0.0)
     }
 
+    @Test fun `an incomplete row does not lose the rest`() {
+        val rows = """[{"date":"2026-12-22","base":"USD","quote":"MXN","rate":null},{"base":"USD"},7,{"date":"ayer","base":"USD","quote":"MXN","rate":19},${row("2026-12-24", 19.851)}]"""
+        assertEquals(mapOf(LocalDate.parse("2026-12-24").toEpochDay() to 19.851), DollarUpdater.parse(rows))
+    }
+
+    @Test fun `a source with less history is asked for it only once`() = runBlocking {
+        val today = LocalDate.parse("2026-12-27"); val from = LocalDate.parse("2020-01-01")
+        assertTrue(updater { "[${row("2024-05-02", 17.0)},${row("2026-12-24", 19.851)}]" }.refresh(from, today, now = 100_000_000))
+        // Al abrir la app otra vez se lee lo guardado y solo se pide lo nuevo.
+        val again = updater { "[${row("2026-12-24", 19.851)}]" }; again.load()
+        val before = rates.table.value
+        assertTrue(again.refresh(from, today, now = 200_000_000)); assertTrue(again.refresh(from, today, now = 200_000_001))
+        assertEquals(2, asked.size)
+        assertTrue("from=2026-12-21" in asked.last())
+        assertTrue("Si no hay nada nuevo, nadie recalcula", before === rates.table.value)
+        assertEquals(listOf("dollar.txt"), folder.root.list()!!.toList())
+        // Un archivo de la versión anterior, sin esa línea, también se entiende.
+        file.writeText("20811=19.851"); again.load()
+        assertEquals(19.851, rates.table.value.latest!!, 0.0)
+    }
+
+    @Test fun `returning to the app during a download does not start another`() = runBlocking {
+        every { finance.getAllCards() } returns flowOf(listOf(card.copy(rewards = "MILES|A|0|1|0|0|*=2")))
+        every { finance.getAllTransactions() } returns flowOf(emptyList())
+        val today = LocalDate.now(); var running = 0
+        val updater = DollarUpdater(file, finance, rates) {
+            asked += it; assertEquals(1, ++running); kotlinx.coroutines.delay(300); running--
+            "[${row(today.withDayOfYear(1).minusDays(1).toString(), 18.0)},${row(today.toString(), 19.5)}]"
+        }
+        val job = launch { updater.watch() }
+        repeat(4) { kotlinx.coroutines.delay(50); updater.check() }
+        withTimeout(5_000) { rates.table.first { !it.isEmpty } }; kotlinx.coroutines.delay(400)
+        assertEquals(1, asked.size)
+        job.cancel()
+    }
+
     @Test fun `without Banxico another source answers and without internet nothing breaks`() = runBlocking {
         val day = LocalDate.parse("2026-12-27")
         assertTrue(updater { if ("BANXICO" in it) "[]" else "[${row("2026-12-24", 19.8)}]" }.refresh(day.withDayOfYear(1), day))

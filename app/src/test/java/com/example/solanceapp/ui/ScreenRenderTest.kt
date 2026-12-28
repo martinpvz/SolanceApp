@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui
 
+import com.example.solanceapp.data.repository.FinanceRepository
 import java.time.LocalDate
 import com.example.solanceapp.data.rates.DollarTable
 import com.example.solanceapp.data.rates.DollarRates
@@ -333,7 +334,9 @@ class RewardsRenderTest : ScreenRenderer() {
         when (it.id) { 2L -> it.copy(rewards = "MILES|Aeroméxico Rewards|0|1|250|0|*=1.6;Viajes=2.4"); 3L -> it.copy(rewards = "POINTS|Recompensa Total Banorte|10|0|0|0|*=1.7"); else -> it }
     }
     private val rewarding = SampleData.repository(cards = cards)
-    private fun detail(rates: DollarRates = dollar) = CardDetailViewModel(rewarding, mockk(relaxed = true), handle("cardId" to 2L), rates = rates)
+    /** En pesos y con millas: sin tipo de cambio no se puede calcular. */
+    private val inPesos = SampleData.repository(cards = cards, transactions = SampleData.transactions.map { if (it.id == 4L) it.copy(originalAmount = null, originalCurrency = null) else it })
+    private fun detail(rates: DollarRates = dollar, repository: FinanceRepository = rewarding) = CardDetailViewModel(repository, mockk(relaxed = true), handle("cardId" to 2L), rates = rates)
 
     @Test @Config(qualifiers = "w411dp-h2700dp-xhdpi") fun form() {
         val vm = AddEditCardViewModel(rewarding, mockk(relaxed = true), handle("cardId" to 2L), dollar)
@@ -355,8 +358,26 @@ class RewardsRenderTest : ScreenRenderer() {
     }
 
     @Test @Config(qualifiers = TALL) fun cardWithoutRate() {
-        val vm = detail(DollarRates()); show(dark = false) { CardDetailScreen(vm, {}, {}, { _, _ -> }, { _, _, _ -> }) }; capture("rewards_card_offline")
+        val vm = detail(DollarRates(), inPesos); show(dark = false) { CardDetailScreen(vm, {}, {}, { _, _ -> }, { _, _, _ -> }) }; capture("rewards_card_offline")
         compose.onNodeWithText("Falta saber a cuánto está el dólar", substring = true).assertExists()
+    }
+
+    @Test @Config(qualifiers = "w411dp-h3900dp-xhdpi") fun analysisWithoutRate() {
+        val vm = CardsViewModel(inPesos, preferences, mockk(relaxed = true))
+        show { AnalysisScreen(vm, {}, {}) }; capture("rewards_analysis_offline")
+        compose.onNodeWithText("Faltan compras por contar", substring = true).assertExists()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h3900dp-xhdpi", fontScale = 1.6f) fun formLargeDollar() {
+        val vm = AddEditCardViewModel(rewarding, mockk(relaxed = true), handle("cardId" to 2L), dollar)
+        show { AddEditCardScreen(vm, {}, isEdit = true) }; capture("rewards_form_large_dollar")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h2600dp-xhdpi", fontScale = 1.6f) fun purchaseLongNames() {
+        val long = SampleData.repository(cards = cards.map { it.copy(cardNickname = "La tarjeta de los viajes largos") })
+        val vm = TransactionDetailViewModel(long, handle("cardId" to 2L, "transactionId" to 4L), rates = dollar)
+        show { TransactionDetailScreen(vm, {}, { _, _ -> }, { _, _, _ -> }, { _, _ -> }) }; capture("rewards_purchase_large")
+        compose.onNodeWithText("Tarjeta").assertExists()
     }
 
     @Test @Config(qualifiers = TALL) fun purchase() {
@@ -374,6 +395,7 @@ class RewardsRenderTest : ScreenRenderer() {
 
     @Test @Config(qualifiers = TALL) fun hidden() {
         val vm = detail(); show { CompositionLocalProvider(LocalHideAmounts provides true) { CardDetailScreen(vm, {}, {}, { _, _ -> }, { _, _, _ -> }) } }; capture("rewards_hidden")
+        compose.onNodeWithContentDescription("••••", substring = true).assertDoesNotExist()
     }
 }
 

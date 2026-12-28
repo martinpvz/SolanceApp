@@ -1,5 +1,7 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.ui.text.style.TextAlign
+import com.example.solanceapp.data.model.RewardKind
 import com.example.solanceapp.ui.components.rewardNumber
 import com.example.solanceapp.utils.RewardsCalculator
 import com.example.solanceapp.ui.components.FlatRow
@@ -439,7 +441,7 @@ private fun MoneyBackTile(icon: ImageVector, title: String, detail: String, acti
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailsPanel(transaction: Transaction, card: CreditCard, earned: Double, onOpenTag: (String) -> Unit) {
-    val reward = card.reward?.kind?.takeIf { RewardsCalculator.isAny(it, earned) }?.let { "${rewardNumber(it, earned)} ${RewardsCalculator.unit(it, earned)}" }
+    val reward = card.reward?.kind?.takeIf { RewardsCalculator.isAny(it, earned) }?.let { "${rewardNumber(it, earned)} ${if (LocalHideAmounts.current && it != RewardKind.CASHBACK) it.many else RewardsCalculator.unit(it, earned)}" }
     Column(Modifier.padding(horizontal = 12.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         listOfNotNull(
             "Fecha" to FormatUtils.formatLongDate(transaction.date), "Categoría" to transaction.category, "Tarjeta" to "${card.cardNickname} · ${card.lastFourDigits}",
@@ -447,8 +449,8 @@ private fun DetailsPanel(transaction: Transaction, card: CreditCard, earned: Dou
             transaction.markedAsPaidDate?.takeIf { transaction.markedAsPaid }?.let { "Dinero apartado" to FormatUtils.formatDayMonthYear(it) },
         ).forEach { (label, value) ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(label, Modifier.weight(1f), color = toneInk, style = MaterialTheme.typography.bodyMedium)
-                Text(value, color = toneInk, style = MaterialTheme.typography.titleMedium)
+                Text(label, color = toneInk, style = MaterialTheme.typography.bodyMedium)
+                Text(value, Modifier.weight(1f), color = toneInk, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.End)
             }
         }
         if (transaction.tagList.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

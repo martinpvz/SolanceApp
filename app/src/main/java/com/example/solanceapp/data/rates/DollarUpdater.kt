@@ -16,6 +16,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -34,12 +35,14 @@ class DollarUpdater(private val file: File, private val finance: FinanceReposito
 
     private val opened = MutableStateFlow(0)
     private var checkedAt = 0L
+    /** Desde cuándo se pidió la última lista completa: si el servicio no llega tan atrás, no se vuelve a pedir. */
+    private var askedFrom: LocalDate? = null
 
     /** Se volvió a la app: quizá ya se publicó el de hoy. */
     fun check() { opened.value++ }
 
     suspend fun watch() {
-        withContext(Dispatchers.IO) { if (file.exists()) rates.set(DollarTable.parse(file.readText())) }
+        withContext(Dispatchers.IO) { load() }
         val needed = combine(finance.getAllCards(), finance.getAllTransactions()) { cards, purchases ->
             val ids = cards.filter { it.reward?.followsDollar == true }.map { it.id }.toSet()
             if (ids.isEmpty()) return@combine null
@@ -49,7 +52,8 @@ class DollarUpdater(private val file: File, private val finance: FinanceReposito
         }.distinctUntilChanged()
         combine(needed, opened, ::Pair).collectLatest { (from, _) ->
             var wait = 60_000L
-            while (from != null && !refresh(from)) {
+            // Volver a la app a media descarga no la tira: termina, y lo siguiente ya la encuentra hecha.
+            while (from != null && !withContext(NonCancellable) { refresh(from) }) {
                 delay(wait)
                 wait = (wait * 3).coerceAtMost(60 * 60_000L)
             }
@@ -60,7 +64,7 @@ class DollarUpdater(private val file: File, private val finance: FinanceReposito
     internal suspend fun refresh(from: LocalDate, today: LocalDate = LocalDate.now(), now: Long = System.currentTimeMillis()): Boolean {
         val table = rates.table.value
         val start = from.coerceAtLeast(today.minusYears(MAX_YEARS)).coerceAtMost(today)
-        val covered = table.first?.let { it <= start.plusDays(MAX_GAP) } == true
+        val covered = !table.isEmpty && (table.first!! <= start.plusDays(MAX_GAP) || askedFrom?.let { it <= start } == true)
         if (covered && (table.last == today || now - checkedAt < CHECK_EVERY)) return true
         // Los días de sobra traen el último publicado aunque hoy sea festivo.
         val since = if (covered) table.last!!.minusDays(3) else start.minusDays(MAX_GAP)
@@ -75,17 +79,34 @@ class DollarUpdater(private val file: File, private val finance: FinanceReposito
             }
         } ?: return false
         val updated = table + days
-        rates.set(updated)
         checkedAt = now
+        if (covered && updated == table) return true
+        if (!covered) askedFrom = start
+        rates.set(updated)
         try {
-            withContext(Dispatchers.IO) { file.writeText(updated.format()) }
+            withContext(Dispatchers.IO) { save(updated) }
         } catch (error: IOException) {
             Log.w("DollarUpdater", "No se pudo guardar el dólar", error)
         }
         return true
     }
 
+    internal fun load() {
+        if (!file.exists()) return
+        val text = file.readText()
+        askedFrom = text.lineSequence().first().removePrefix(FROM).toLongOrNull()?.let(LocalDate::ofEpochDay)
+        rates.set(DollarTable.parse(text))
+    }
+
+    /** Se escribe aparte y se cambia de golpe: si se corta a la mitad, queda lo anterior. */
+    private fun save(table: DollarTable) {
+        val fresh = File(file.path + ".new")
+        fresh.writeText("$FROM${askedFrom?.toEpochDay() ?: ""}\n${table.format()}")
+        if (!fresh.renameTo(file)) throw IOException("No se pudo reemplazar ${file.name}")
+    }
+
     internal companion object {
+        const val FROM = "desde="
         const val HOST = "https://api.frankfurter.dev/v2/rates"
         /** Primero el FIX de Banxico; si no está, el que se arma con varios bancos centrales. */
         val SOURCES = listOf("&providers=BANXICO", "")
@@ -94,10 +115,13 @@ class DollarUpdater(private val file: File, private val finance: FinanceReposito
         const val CHECK_EVERY = 3 * 60 * 60_000L
         const val MAX_CHARS = 2_000_000
 
+        /** Un renglón incompleto se salta; los demás sirven. */
         fun parse(json: String): Map<Long, Double> = JsonParser.parseString(json).asJsonArray.mapNotNull { item ->
-            val row = item.asJsonObject
-            if (row["base"].asString != "USD" || row["quote"].asString != "MXN") return@mapNotNull null
-            row["rate"].asDouble.takeIf(DollarTable::isSane)?.let { LocalDate.parse(row["date"].asString).toEpochDay() to it }
+            runCatching {
+                val row = item.asJsonObject
+                if (row["base"].asString != "USD" || row["quote"].asString != "MXN") return@runCatching null
+                row["rate"].asDouble.takeIf(DollarTable::isSane)?.let { LocalDate.parse(row["date"].asString).toEpochDay() to it }
+            }.getOrNull()
         }.toMap()
 
         suspend fun download(address: String): String = withContext(Dispatchers.IO) {

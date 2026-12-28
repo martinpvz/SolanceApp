@@ -1,5 +1,7 @@
 package com.example.solanceapp.viewmodel
 
+import com.example.solanceapp.data.rates.DollarTable
+import com.example.solanceapp.data.rates.DollarRates
 import com.example.solanceapp.data.model.Cashback
 import com.example.solanceapp.data.model.RewardKind
 import com.example.solanceapp.data.model.Reward
@@ -138,7 +140,29 @@ class RegressionTest {
         val edit = AddEditCardViewModel(repository, reminders, handle("cardId" to 1L)); advanceUntilIdle()
         assertEquals(listOf(RewardKind.MILES, mapOf(Cashback.BASE to "2", "Viajes" to "3"), "MileagePlus", true, "", true), edit.uiState.value.run { listOf(rewardKind, rates, program, perDollar, every, rewardsInstallments) })
         // Al pasar a cashback, dos millas no se vuelven 2%.
-        edit.updateRewardKind(RewardKind.CASHBACK); assertTrue(edit.uiState.value.rates.isEmpty())
+        edit.updateRewardKind(null); edit.updateRewardKind(RewardKind.MILES)
+        assertEquals("«Nada» sin querer no borra", "MileagePlus" to "2", edit.uiState.value.run { program to rates[Cashback.BASE] })
+        edit.updateRewardKind(null); edit.updateRewardKind(RewardKind.CASHBACK); assertTrue(edit.uiState.value.rates.isEmpty())
+        edit.saveCard(); assertEquals("Escribe qué porcentaje te regresa", edit.uiState.value.error)
+        edit.updateRate(Cashback.BASE, "150"); assertTrue("Más de 100% no existe", edit.uiState.value.rates.isEmpty())
+        edit.updateRewardKind(RewardKind.POINTS); edit.updateRate(Cashback.BASE, "150"); edit.updateEvery("0"); edit.saveCard()
+        assertEquals("Revisa el tipo de cambio, o déjalo vacío para usar el de cada día", edit.uiState.value.error)
+        edit.setPerDollar(false); edit.updateEvery("1000"); edit.updateThousandWorth("9999999"); edit.saveCard()
+        assertEquals("Revisa cuánto valen 1,000 puntos", edit.uiState.value.error)
+    }
+
+    @Test fun `el consejo se actualiza al llegar el dolar y al pasar la compra a meses`() = runTest(dispatcher) {
+        val miles = card.copy(id = 2, rewards = "MILES|A|0|1|900|0|*=2")
+        stub(emptyList())
+        every { repository.getAllCards() } returns flowOf(listOf(card.copy(id = 1, cashback = "*=1"), miles))
+        every { repository.getAllPayments() } returns flowOf(emptyList())
+        val rates = DollarRates()
+        val vm = AddTransactionViewModel(repository, handle(), rates = rates); advanceUntilIdle()
+        assertEquals(1L, vm.uiState.value.advice.first().card.id)
+        rates.set(DollarTable(mapOf(20_000L to 20.0))); advanceUntilIdle()
+        assertEquals("2 por dólar valen 9 de cada 100", 2L, vm.uiState.value.advice.first().card.id)
+        vm.toggleInstallment(true); advanceUntilIdle()
+        assertTrue("A meses ninguna de las dos da", vm.uiState.value.advice.all { it.reward == null })
     }
 
     @Test fun `editar un cargo futuro no libera credito que no estaba usado`() = runTest(dispatcher) {

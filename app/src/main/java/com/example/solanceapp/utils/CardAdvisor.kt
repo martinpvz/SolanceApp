@@ -60,7 +60,10 @@ data class CardAdvice(val card: CreditCard, val days: Int, val dueDate: Long, va
 
 /** Lo que se necesita saber de las tarjetas para recomendar una. */
 class AdvisorData(val cards: List<CreditCard>, val available: Map<Long, Double>, val waivers: Map<Long, WaiverProgress>, val dollar: Double? = null) {
-    fun rank(amount: Double? = null, category: String? = null): List<CardAdvice> = CardAdvisor.rank(cards, available, waivers, amount, category, dollar = dollar)
+    fun rank(amount: Double? = null, category: String? = null, installments: Boolean = false): List<CardAdvice> =
+        CardAdvisor.rank(cards, available, waivers, amount, category, dollar = dollar, installments = installments)
+
+    fun with(dollar: Double?) = AdvisorData(cards, available, waivers, dollar)
 
     companion object {
         fun of(cards: List<CreditCard>, transactions: List<Transaction>, payments: List<Payment>, dollar: Double? = null): AdvisorData {
@@ -84,7 +87,7 @@ object CardAdvisor {
 
     fun rank(
         cards: List<CreditCard>, availableByCard: Map<Long, Double>, waivers: Map<Long, WaiverProgress>,
-        amount: Double? = null, category: String? = null, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault(), dollar: Double? = null,
+        amount: Double? = null, category: String? = null, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault(), dollar: Double? = null, installments: Boolean = false,
     ): List<CardAdvice> {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         return cards.map { card ->
@@ -92,7 +95,7 @@ object CardAdvisor {
             val available = availableByCard[card.id] ?: card.creditLimit
             CardAdvice(
                 card, ChronoUnit.DAYS.between(today, Instant.ofEpochMilli(due).atZone(zone).toLocalDate()).toInt(), due,
-                card.reward, waivers[card.id], available > 0 && available >= (amount ?: 0.0),
+                card.reward?.takeIf { !installments || it.installments }, waivers[card.id], available > 0 && available >= (amount ?: 0.0),
             )
         }.sortedWith(compareByDescending<CardAdvice> { it.fits }.thenByDescending {
             it.days * PERCENT_PER_DAY + (it.reward?.percent(category, dollar) ?: 0.0) + if ((it.waiver?.missing ?: 0.0) > 0) WAIVER_BONUS else 0.0

@@ -1,5 +1,8 @@
 package com.example.solanceapp.ui.screens
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import com.example.solanceapp.ui.components.cardSwatch
@@ -211,6 +214,7 @@ private fun FeeFields(state: AddEditCardUiState, viewModel: AddEditCardViewModel
 }
 
 /** Cashback, millas o puntos, en general y por categoría. Sirve para saber cuánto ganas y qué tarjeta conviene. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RewardFields(state: AddEditCardUiState, viewModel: AddEditCardViewModel, modifier: Modifier, chips: PaddingValues) {
     val kind = state.rewardKind
@@ -228,14 +232,17 @@ private fun RewardFields(state: AddEditCardUiState, viewModel: AddEditCardViewMo
             items(Reward.programs(kind)) { name -> SolChip(name, state.program == name, { viewModel.updateProgram(if (state.program == name) "" else name) }) }
         }
         SegmentedControl(listOf(true, false), state.perDollar, viewModel::setPerDollar, { if (it) "Por dólar" else "Por pesos" }, modifier.padding(top = 6.dp))
-        Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val dollarToday by viewModel.dollarToday.collectAsStateWithLifecycle(null)
+        // Con letra grande no caben juntos: van uno debajo del otro.
+        val stacked = LocalDensity.current.fontScale > 1.3f
+        FlowRow(modifier, maxItemsInEachRow = if (stacked) 1 else 2, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SolField(state.rates[Cashback.BASE].orEmpty(), { viewModel.updateRate(Cashback.BASE, it) }, if (state.perDollar) "${kind.label} por dólar" else "${kind.label} que da", Modifier.weight(1f), placeholder = "1", keyboardType = KeyboardType.Decimal)
             SolField(state.every, viewModel::updateEvery, if (state.perDollar) "Tipo de cambio" else "Por cada", Modifier.weight(1f),
                 placeholder = if (state.perDollar) "Automático" else "10", keyboardType = KeyboardType.Decimal, prefix = "$".takeIf { !state.perDollar || state.every.isNotEmpty() }, imeAction = ImeAction.Done)
         }
         if (state.perDollar) Text(
             if (state.every.isNotEmpty()) "Se usará ese para todas tus compras. Déjalo vacío para usar el de cada día."
-            else "Cada compra usa el dólar de referencia de su fecha." + viewModel.dollarToday?.let { " Hoy está en ${FormatUtils.formatCurrency(it)}." }.orEmpty(),
+            else "Cada compra usa el dólar de referencia de su fecha." + dollarToday?.let { " Hoy está en ${FormatUtils.formatCurrency(it)}." }.orEmpty(),
             Modifier.padding(horizontal = 24.dp), color = toneInk, style = MaterialTheme.typography.bodyMedium)
     } else SolField(state.rates[Cashback.BASE].orEmpty(), { viewModel.updateRate(Cashback.BASE, it) }, "En todas tus compras, en %", modifier,
         placeholder = "1", keyboardType = KeyboardType.Decimal, icon = SolIcons.Gift, imeAction = ImeAction.Done)

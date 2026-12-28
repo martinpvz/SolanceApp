@@ -1,5 +1,7 @@
 package com.example.solanceapp.viewmodel
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -146,6 +148,7 @@ class AddTransactionViewModel @Inject constructor(
                     if (cards.size > 1) advisor = AdvisorData.of(cards, history, repository.getAllPayments().firstOrNull().orEmpty(), rates.table.value.latest)
                 }
                 refreshAdvice()
+                watchDollar()
                 estimatePesos()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -155,9 +158,17 @@ class AddTransactionViewModel @Inject constructor(
         }
     }
 
+    /** Al abrir la app el dólar puede llegar después que el formulario. */
+    private fun watchDollar() {
+        if (advisor?.cards?.any { it.reward?.followsDollar == true } != true) return
+        viewModelScope.launch {
+            rates.table.map { it.latest }.distinctUntilChanged().collect { advisor = advisor?.with(it); refreshAdvice() }
+        }
+    }
+
     private fun refreshAdvice() {
         val data = advisor ?: return
-        _uiState.update { it.copy(advice = data.rank(it.amount.toDoubleOrNull(), it.category)) }
+        _uiState.update { it.copy(advice = data.rank(it.amount.toDoubleOrNull(), it.category, it.isInstallment)) }
     }
 
     private fun loadDetected(id: Long) {
@@ -405,6 +416,7 @@ class AddTransactionViewModel @Inject constructor(
                 installmentMonthlyAmount = monthlyAmount
             )
         }
+        refreshAdvice()
     }
     
     fun updateInstallmentMonths(months: Int) {

@@ -1,6 +1,5 @@
 package com.example.solanceapp.ui.screens
 
-import com.example.solanceapp.ui.components.cardTone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

@@ -111,10 +111,11 @@ fun money(amount: Double): String =
 fun rewardNumber(kind: RewardKind, amount: Double): String = when {
     !LocalHideAmounts.current -> RewardsCalculator.number(kind, amount)
     kind == RewardKind.CASHBACK -> HIDDEN_AMOUNT
-    else -> "••••"
+    else -> HIDDEN_DOTS
 }
 
-const val HIDDEN_AMOUNT = "$ ••••"
+private const val HIDDEN_DOTS = "••••"
+const val HIDDEN_AMOUNT = "$ $HIDDEN_DOTS"
 
 /** Dentro de una hoja o un diálogo, que en oscuro ya son del color de los campos. */
 internal val LocalRaised = staticCompositionLocalOf { false }
@@ -313,7 +314,7 @@ fun MetricLine(label: String, value: String, modifier: Modifier = Modifier, valu
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), color = toneSoft, style = MaterialTheme.typography.titleSmall)
-        Text(value, color = valueColor, style = AmountStyle)
+        Text(value, if (HIDDEN_DOTS in value) Modifier.semantics { contentDescription = "Monto oculto" } else Modifier, color = valueColor, style = AmountStyle)
     }
 }
 
@@ -452,7 +453,7 @@ private fun BigAmount(text: String, modifier: Modifier, size: TextUnit, color: C
             Text(whole, Modifier.rolling(roll, 0, color, layouts[0], old?.first), color = color, style = style, maxLines = 1, softWrap = false, onTextLayout = { layouts[0][0] = it })
             if ('.' in text) Text("." + text.substringAfter('.'), Modifier.rolling(roll, whole.length, color, layouts[1], old?.second), color = color, style = minor, maxLines = 1, softWrap = false, onTextLayout = { layouts[1][0] = it })
         },
-        modifier = modifier.clearAndSetSemantics { contentDescription = spoken },
+        modifier = modifier.clearAndSetSemantics { contentDescription = if (HIDDEN_DOTS in spoken) "Monto oculto" else spoken },
         measurePolicy = remember(wanted, size) { AmountPolicy(wanted, size) },
     )
 }

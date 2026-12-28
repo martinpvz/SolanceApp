@@ -94,12 +94,51 @@ class RewardsTest {
 
     @Test fun `a card shows its cycle, its year and what they are worth`() {
         val spending = NetSpending.entries(listOf(buy(2_000.0, "2026-12-16"), buy(1_800.0, "2026-12-11", id = 2)), emptyList(), now)
-        val total = RewardsCalculator.onCard(card(perDollar.copy(thousandWorth = 250.0)), spending, at("2026-12-15"), at("2027-01-14"), table, zone)!!
+        val total = RewardsCalculator.onCard(card(perDollar.copy(thousandWorth = 250.0)), spending, at("2026-12-15"), at("2027-01-14"), table, zone, now)!!
         assertEquals(200.0, total.amount, 1e-9)
         assertEquals(50.0, total.worth!!, 1e-9)
-        assertEquals("El ciclo termina el año que entra", 0.0, total.year, 0.0)
-        assertTrue(RewardsCalculator.onCard(card(perDollar), spending, at("2026-12-15"), at("2027-01-14"), DollarTable(), zone)!!.missingRate)
+        assertEquals("El ciclo cierra en enero, pero el año es el de hoy", 400.0, total.year, 1e-9)
+        assertEquals(2026, total.calendarYear)
+        assertTrue(RewardsCalculator.onCard(card(perDollar), spending, at("2026-12-15"), at("2027-01-14"), DollarTable(), zone, now)!!.missingRate)
         assertNull(RewardsCalculator.onCard(card(null), spending, 0, now, table, zone))
+    }
+
+    @Test fun `without a rate only purchases in pesos are missing`() {
+        val hotel = buy(2_000.0, "2026-12-16", usd = 95.0)
+        fun total(vararg purchases: Transaction) = RewardsCalculator.onCard(card(perDollar), NetSpending.entries(purchases.toList(), emptyList(), now), at("2026-12-15"), at("2027-01-14"), DollarTable(), zone, now)!!
+        assertEquals(190.0 to false, total(hotel).let { it.amount to it.missingRate })
+        assertEquals("Lo que sí se sabe se muestra", 190.0 to true, total(hotel, buy(500.0, "2026-12-17", id = 2)).let { it.amount to it.missingRate })
+        assertEquals("A meses no da: no falta nada", false, total(hotel, buy(500.0, "2026-12-17", id = 2, months = 3)).missingRate)
+        val program = RewardsCalculator.byProgram(listOf(card(perDollar)), NetSpending.entries(listOf(buy(500.0, "2026-12-17")), emptyList(), now), YearMonth.parse("2026-12"), DollarTable(), zone).single()
+        assertTrue("Análisis puede avisarlo", program.missingRate)
+    }
+
+    @Test fun `cards without a program never mix and names are not repeated`() {
+        val none = perTen.copy(program = "")
+        val cards = listOf(card(none, 1, name = "Oro"), card(none, 2, name = "Oro"), card(perTen.copy(program = "Oro"), 3), card(perTen.copy(program = "Aeromexico Rewards"), 4), card(perTen.copy(program = "Aeroméxico Rewards"), 5))
+        val spending = NetSpending.entries((1L..5L).map { buy(100.0 * it, "2026-12-15", id = it, cardId = it) }, emptyList(), now)
+        val totals = RewardsCalculator.byProgram(cards, spending, YearMonth.parse("2026-12"), table, zone)
+        assertEquals(listOf("Aeroméxico Rewards" to 153.0, "Oro" to 51.0, "Oro" to 34.0, "Oro" to 17.0), totals.map { it.name to Math.round(it.amount * 100) / 100.0 })
+        fun label(name: String, amount: Double = 5.0, hidden: Boolean = false, kind: RewardKind = RewardKind.POINTS) = RewardsCalculator.label(RewardTotal(kind, name, amount, amount, null), hidden)
+        assertEquals(listOf("Puntos BBVA", "puntos Unique Rewards", "punto", "puntos", "de cashback"), listOf(label("Puntos BBVA"), label("Unique Rewards"), label("", 1.0), label("", 1.0, hidden = true), label("", 1.0, true, RewardKind.CASHBACK)))
+    }
+
+    @Test fun `impossible numbers from a backup cannot break the advice`() {
+        assertNull(Reward.parse("POINTS|A|1e-300|0|1e300|0|*=1", ""))
+        val huge = Reward.parse("POINTS|A|10|0|1e300|0|*=1", "")!!
+        assertEquals(0.0, huge.percent(null, null), 0.0)
+        assertTrue("Un dólar imposible se cambia por el de cada día", Reward.parse("MILES|A|1e-9|1|250|0|*=1", "")!!.followsDollar)
+        assertEquals(0.0, perDollar.copy(thousandWorth = 250.0).percent(null, 0.0), 0.0)
+        assertEquals(150.0, Reward.parse(Reward.format(perTen.copy(rules = mapOf(Cashback.BASE to 150.0), every = 1_000.0)), "")!!.rate(null), 0.0)
+        assertTrue("En cashback el tope sigue en cien", Cashback.parse("*=150").isEmpty())
+    }
+
+    @Test fun `a purchase in installments ignores rewards that do not apply`() {
+        val cash = card(null, 1, "*=5"); val monthly = card(Reward(RewardKind.CASHBACK, mapOf(Cashback.BASE to 1.0), installments = true), 2, "*=1")
+        fun best(installments: Boolean) = CardAdvisor.rank(listOf(cash, monthly), emptyMap(), emptyMap(), null, null, now, zone, installments = installments)
+        assertEquals(1L, best(false).first().card.id)
+        assertEquals(2L, best(true).first().card.id)
+        assertNull(best(true).last().reward)
     }
 
     @Test fun `miles are compared with cashback only when their worth is known`() {

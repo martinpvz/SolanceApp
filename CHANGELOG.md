@@ -1,5 +1,21 @@
 # 📝 Changelog - SolanceApp
 
+## Versión 2.9.1 (28 de diciembre, 2026)
+
+### Millas, puntos y cashback
+- Tras el corte de diciembre la tarjeta ya no dice cero en el año: cuenta el año en curso y dice cuál es.
+- Pasar por «Nada» ya no convierte un 5% de cashback en 5 millas, y si fue sin querer no borra lo escrito.
+- Se pueden poner más de cien puntos por cada tantos pesos. Un tipo de cambio o un valor imposible, o un cashback vacío, se avisan al guardar.
+- Dos tarjetas sin programa ya no se suman por llamarse igual. «Puntos BBVA» ya no sale como «puntos Puntos BBVA».
+- «Te conviene» no cuenta la recompensa de una tarjeta que no da en compras a meses, y se actualiza cuando llega el tipo de cambio.
+- Sin tipo de cambio, lo comprado en dólares se muestra y Análisis avisa de lo que falta por contar.
+- Con los montos ocultos el lector de pantalla dice «Monto oculto», y ya no se nota si es una sola milla.
+- Con letra grande, los campos y los nombres largos caben completos.
+
+### Dólar de referencia
+- Volver a la app a media descarga no empieza otra. Si el servicio no tiene años tan atrás, no se vuelve a pedir todo.
+- Lo guardado se reemplaza de golpe, sin riesgo de quedar a medias, y un renglón incompleto no tira los demás.
+
 ## Versión 2.9.0 (27 de diciembre, 2026)
 
 ### Millas, puntos y cashback

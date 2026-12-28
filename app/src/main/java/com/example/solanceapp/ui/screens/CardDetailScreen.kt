@@ -1,5 +1,6 @@
 package com.example.solanceapp.ui.screens
 
+import com.example.solanceapp.ui.theme.LocalHideAmounts
 import com.example.solanceapp.ui.components.rewardNumber
 import com.example.solanceapp.utils.RewardsCalculator
 import com.example.solanceapp.utils.RewardTotal
@@ -431,19 +432,20 @@ private fun CreditTile(card: CreditCard, state: CardDetailUiState, modifier: Mod
 /** Millas, puntos o cashback que lleva el ciclo abierto. */
 @Composable
 private fun RewardTile(rewards: RewardTotal, modifier: Modifier) = Tile(SolLilac, modifier.fillMaxWidth()) {
-    if (rewards.missingRate) {
+    val pending = "Falta saber a cuánto está el dólar para contar tus compras en pesos. Conéctate a internet un momento."
+    // Lo comprado en dólares sí se sabe: solo se espera si no hay nada que mostrar.
+    if (rewards.missingRate && !RewardsCalculator.isAny(rewards.kind, rewards.year)) {
         Text("Tus ${rewards.kind.many}", color = toneInk, style = MaterialTheme.typography.headlineMedium)
-        Text("Falta saber a cuánto está el dólar. Conéctate a internet un momento y se calculan solas.".let { if (rewards.kind == RewardKind.POINTS) it.replace("solas", "solos") else it },
-            Modifier.padding(top = 6.dp), color = toneInk, style = MaterialTheme.typography.titleSmall)
+        Text(pending, Modifier.padding(top = 6.dp), color = toneInk, style = MaterialTheme.typography.titleSmall)
         return@Tile
     }
     Text("En este ciclo llevas", color = toneInk, style = MaterialTheme.typography.titleSmall)
     BigAmount(rewardNumber(rewards.kind, rewards.amount), Modifier.padding(vertical = 6.dp), 72.sp, toneInk)
-    Text(listOf(RewardsCalculator.unit(rewards.kind, rewards.amount), rewards.name).filter { it.isNotEmpty() }.joinToString(" "), color = toneInk, style = MaterialTheme.typography.titleMedium)
+    Text(RewardsCalculator.label(rewards, LocalHideAmounts.current), color = toneInk, style = MaterialTheme.typography.titleMedium)
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rewards.worth?.takeIf { rewards.kind != RewardKind.CASHBACK && it >= 1 }?.let { MetricLine("Valen cerca de", money(it)) }
-        MetricLine("En el año", rewardNumber(rewards.kind, rewards.year))
-        Text(REWARDS_NOTE, color = toneSoft, style = MaterialTheme.typography.bodySmall)
+        MetricLine("En ${rewards.calendarYear}", rewardNumber(rewards.kind, rewards.year))
+        Text(if (rewards.missingRate) pending else REWARDS_NOTE, color = toneSoft, style = MaterialTheme.typography.bodySmall)
     }
 }
 

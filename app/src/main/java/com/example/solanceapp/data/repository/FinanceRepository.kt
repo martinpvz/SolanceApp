@@ -9,6 +9,7 @@ import com.example.solanceapp.data.dao.InstallmentPaymentDao
 import com.example.solanceapp.data.database.AppDatabase
 import com.example.solanceapp.data.model.Cashback
 import com.example.solanceapp.data.model.Reward
+import com.example.solanceapp.data.model.RewardKind
 import com.example.solanceapp.data.model.CreditCard
 import com.example.solanceapp.data.model.MerchantRule
 import com.example.solanceapp.data.model.RecurringExpense
@@ -502,7 +503,8 @@ class FinanceRepository(
             // Sin anualidad no hay nada que perdonar.
             waiverSpend = if (fee > 0) goal else 0.0,
             annualFeeMonth = card.annualFeeMonth.takeIf { fee > 0 }, waiverPeriod = card.waiverPeriod.takeIf { fee > 0 && goal > 0 },
-            cashback = Cashback.format(Cashback.parse(card.cashback)),
+            // Una tarjeta que da millas o puntos no da también cashback.
+            cashback = if (card.reward == null || card.reward?.kind == RewardKind.CASHBACK) Cashback.format(Cashback.parse(card.cashback)) else "",
             rewards = Reward.format(card.reward),
             additionals = Additionals.format(card.additionalCards.filter { it.digits != card.lastFourDigits }),
         )

@@ -325,16 +325,17 @@ private fun AnalysisContent(
         if (summary.rewards.isNotEmpty()) {
             SectionTitle("Lo que ganaste", Modifier.padding(horizontal = 8.dp).padding(top = 18.dp))
             val colors = listOf(SolSky, SolLilac, SolLime, SolMint)
-            summary.rewards.withIndex().chunked(2).forEach { pair ->
+            val hidden = LocalHideAmounts.current
+            summary.rewards.filter { RewardsCalculator.isAny(it.kind, it.year) }.withIndex().chunked(2).forEach { pair ->
                 TileRow {
                     pair.forEach { (index, reward) ->
                         StatTile(SolIcons.Gift, rewardNumber(reward.kind, reward.amount),
-                            listOf(RewardsCalculator.unit(reward.kind, reward.amount), reward.name).filter { it.isNotEmpty() }.joinToString(" ") + "\n${rewardNumber(reward.kind, reward.year)} en ${selectedMonth.year}",
+                            RewardsCalculator.label(reward, hidden) + if (hidden) "" else "\n${rewardNumber(reward.kind, reward.year)} en ${selectedMonth.year}",
                             colors[index % colors.size], Modifier.weight(1f).fillMaxHeight(), size = 84)
                     }
                 }
             }
-            Text(REWARDS_NOTE, Modifier.padding(horizontal = 8.dp), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
+            Text(if (summary.rewards.any { it.missingRate }) "Faltan compras por contar: conéctate a internet un momento para saber a cuánto está el dólar." else REWARDS_NOTE, Modifier.padding(horizontal = 8.dp), color = SolanceDesign.textDim, style = MaterialTheme.typography.bodySmall)
         }
 
         if (current && onOpenBudgets != null) {
